@@ -1,5 +1,5 @@
 'use strict';
-/* Viewer: one shared WebGL canvas moved between stages, studio orbit controls, thumbnails */
+/* Viewer: one shared WebGL canvas moved between stages (dish page, VR view, editor), studio orbit controls, thumbnails */
 const Viewer = (() => {
   const { M4, V } = E3;
   let canvas = null, R = null, failed = false, ctrl = null, raf = 0, host = null, ro = null;
@@ -30,7 +30,9 @@ const Viewer = (() => {
     resize();
     try {
       const f = ctrl.frame(t, canvas.width, canvas.height);
-      if (f) R.render(f.scene, f.cam, { clear: f.clear || [0, 0, 0, 0] });
+      // f.views: several viewports (one per eye in the headset view); the first one clears the canvas
+      if (f && f.views) f.views.forEach((v, i) => R.render(f.scene, v.cam, { x: v.x, y: v.y, w: v.w, h: v.h, clear: i === 0 ? f.clear || [0, 0, 0, 0] : false }));
+      else if (f) R.render(f.scene, f.cam, { clear: f.clear || [0, 0, 0, 0] });
     } catch (e) { console.error(e); return; }
     if (ctrl.animating ? ctrl.animating() : true) raf = requestAnimationFrame(loop);
   }
@@ -142,7 +144,7 @@ const Viewer = (() => {
   /* thumbnails: rendered once per dish with the shared context, cached as blob URLs */
   const thumbs = new Map(), waiting = new Map();
   let queue = [], busy = false, target = null;
-  const TS = 288;
+  const TS = 360;
   function thumb(key) { return thumbs.get(key) || null; }
   function requestThumb(key, cb) {
     if (thumbs.has(key)) { cb && cb(thumbs.get(key)); return; }

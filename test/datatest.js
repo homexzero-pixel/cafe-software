@@ -1,5 +1,6 @@
 const fs = require('fs'), vm = require('vm');
-const ctx = { console, Math, Date, Intl, JSON, Object, Array, Number, String, Map, Set, Promise, setTimeout, clearTimeout, queueMicrotask, Infinity, window: {}, document: {}, Float32Array, Float64Array, Int32Array, Uint8Array, Uint16Array, Uint32Array, parseInt };
+const mem = {}; const localStorage = { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: (k) => { delete mem[k]; } };
+const ctx = { console, Math, Date, Intl, JSON, Object, Array, Number, String, Map, Set, Promise, setTimeout, clearTimeout, queueMicrotask, Infinity, window: { localStorage }, document: {}, Float32Array, Float64Array, Int32Array, Uint8Array, Uint16Array, Uint32Array, parseInt };
 vm.createContext(ctx);
 const path = require('path'); const rd = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
 vm.runInContext(rd('engine.js') + rd('data.js') + '\nthis.Data = Data;', ctx);
@@ -35,3 +36,53 @@ const use = D.consumption([{id:'cappuccino', qty:2}], byId); assert(use.beans ==
 const sbi = {}; stock.forEach(s => sbi[s.id] = s);
 console.log('food cost cappuccino paise', D.foodCost(byId['cappuccino'], sbi), 'pizza', D.foodCost(byId['margherita'], sbi));
 const so = D.sampleOrders(menu, D.SETTINGS, 1000, 14); console.log('sample orders', so.length, so[0].id, so[so.length-1].id, new Date(so[so.length-1].createdAt).toString());
+assert(so.every((o) => o.token >= 1) && so.filter((o) => D.dayKey(o.createdAt) === D.dayKey(so[0].createdAt)).every((o, i) => o.token === i + 1), 'sample orders get daily tokens from 1');
+
+// manual stock switch hides a dish everywhere
+const off = Object.assign({}, byId['cappuccino'], { soldOut: true });
+const so2 = D.dishStatus(off, sm, D.SETTINGS, at(9));
+assert(!so2.ok && so2.reason === 'out' && so2.hidden && !D.visible(off) && D.visible(byId['cappuccino']), 'out-of-stock switch hides the dish');
+assert(!D.visible(Object.assign({}, byId['cappuccino'], { active: false })), 'off-menu dish is hidden');
+
+// add-ons: unit price and stock use
+assert(D.lineUnit(byId['cappuccino'], ['shot', 'oat']) === 270 && D.lineUnit(byId['cappuccino'], []) === 180, 'add-ons raise the unit price: ' + D.lineUnit(byId['cappuccino'], ['shot', 'oat']));
+assert(D.lineUnit(byId['cappuccino'], [{ id: 'vanilla', name: 'Vanilla syrup', price: 30 }]) === 210, 'add-ons as objects');
+const use2 = D.consumption([{ id: 'cappuccino', qty: 2, ex: ['shot'] }], byId); assert(use2.beans === 54 && use2.milk === 300, 'add-on recipe uses stock: beans ' + use2.beans);
+assert(D.lineKey('cappuccino', ' less sugar ', ['oat', 'shot']) === D.lineKey('cappuccino', 'less sugar', ['shot', 'oat']), 'line key ignores add-on order');
+assert(D.extraOk({ recipe: [{ ing: 'mango', qty: 40 }] }, sm) === false && D.extraOk({ recipe: [{ ing: 'beans', qty: 9 }] }, sm) === true, 'add-on availability follows stock');
+
+// accounts: phone clean-up, sha-256, one-time PIN
+assert(D.sha256('abc') === 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad', 'sha-256 test vector');
+assert(D.sha256('') === 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', 'sha-256 of empty string');
+assert(D.cleanPhone('+91 98765 43210') === '9876543210' && D.cleanPhone('09876543210') === '9876543210' && D.cleanPhone('12345') === null && D.cleanPhone('5876543210') === null, 'phone numbers');
+assert(D.fmtPhone('9876543210') === '+91 98765 43210', 'phone format');
+
+// loyalty points are derived from paid orders
+const pset = Object.assign({}, D.SETTINGS);
+const po = [
+  { phone: '9876543210', total: 44100, status: 'served', pay: { status: 'paid' } },
+  { phone: '9876543210', total: 20000, status: 'new', pay: { status: 'unpaid' }, redeem: 10 },
+  { phone: '9876543210', total: 50000, status: 'cancelled', pay: { status: 'refunded' }, redeem: 5 },
+  { phone: '9999999999', total: 90000, status: 'served', pay: { status: 'paid' } },
+];
+const pts = D.points('9876543210', po, pset);
+assert(pts.earned === 22 && pts.used === 10 && pts.balance === 12 && pts.pending === 10, 'points: ' + JSON.stringify(pts));
+assert(D.redeemable(120, 30000, pset) === 120 && D.redeemable(120, 10000, pset) === 50 && D.redeemable(40, 30000, pset) === 0, 'redeem limits');
+assert(D.redeemable(500, 30000, Object.assign({}, pset, { loyalty: false })) === 0, 'loyalty off');
+const bp = D.bill([{ price: 300, qty: 1 }], { rate: 5, disc: 5000 }); assert(bp.disc === 5000 && bp.taxable === 25000 && bp.cgst === 625 && bp.total === 26300 && bp.round === 50, 'points discount comes off before GST: ' + JSON.stringify(bp));
+
+(async () => {
+  const r1 = await D.signIn({ name: 'Asha', phone: '98765 43210', pin: '1234' });
+  assert(r1.ok && r1.created && r1.customer.pin !== '1234' && r1.customer.pin.length === 64, 'new phone creates an account with a hashed PIN');
+  const r2 = await D.signIn({ name: '', phone: '+919876543210', pin: '1234' });
+  assert(r2.ok && !r2.created && r2.customer.name === 'Asha', 'same phone and PIN signs in, no name needed');
+  const r3 = await D.signIn({ name: '', phone: '9876543210', pin: '4321' });
+  assert(!r3.ok && r3.field === 'pin', 'wrong PIN is refused');
+  const r4 = await D.signIn({ name: '', phone: '9123456789', pin: '1111' });
+  assert(!r4.ok && r4.field === 'name', 'new account needs a name');
+  const c = await D.api.getCustomer('9876543210'); await D.api.putCustomer(Object.assign({}, c, { pin: null }));
+  const r5 = await D.signIn({ name: '', phone: '9876543210', pin: '5555' });
+  assert(r5.ok && r5.customer.name === 'Asha' && r5.customer.pin === D.pinHash('9876543210', '5555'), 'after a staff reset the next PIN is saved');
+  const t1 = await D.api.nextNo(), t2 = await D.api.nextNo();
+  assert(t2.no === t1.no + 1 && t1.token >= 1 && t2.token === t1.token + 1, 'order numbers and daily tokens count up: ' + JSON.stringify([t1, t2]));
+})();
