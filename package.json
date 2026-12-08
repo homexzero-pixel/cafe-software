@@ -1,5 +1,5 @@
 {
-  "name": "kaapi-marble-cafe",
+  "name": "vista-cafe",
   "version": "1.0.0",
   "private": true,
   "description": "Café software: an ordering app for table QR codes and takeaway (3D and VR menu, tokens with live timers, ready alerts, bills in the app) and billing software (order queue, counter billing, stock switches, GST reports).",

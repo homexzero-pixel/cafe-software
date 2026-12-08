@@ -540,14 +540,14 @@ const Staff = (() => {
   async function posCharge(method) {
     const lines = posLines(); if (!lines.length) return;
     for (const l of lines) { const st = status(X().menuById[l.id]); if (!st.ok) { toast(`${l.name}: ${st.label}. Remove it to continue.`, 'warn'); return; } }
-    const b = posBill(), ref = (set().prefix || 'KM') + 'P' + Date.now().toString(36).toUpperCase().slice(-5);
+    const b = posBill(), ref = (set().prefix || 'VC') + 'P' + Date.now().toString(36).toUpperCase().slice(-5);
     if (method === 'later') { const o = await createPosOrder({ method: 'counter', status: 'unpaid' }); if (o) receiptDialog(o); return; }
     payDialog({ amount: b.total, ref, method, title: `New bill · ${D.money(b.total)}`, onDone: async (pay) => { const o = await createPosOrder(pay); if (!o) return false; setTimeout(() => receiptDialog(o, pay.change), 60); return true; } });
   }
   async function createPosOrder(pay) {
     const lines = posLines(), b = posBill(), cu = posCustomer(), s = set();
     try {
-      const { no, token } = await D.api.nextNo(), now = Date.now(), ids = D.orderIds(no, s.prefix || 'KM', now);
+      const { no, token } = await D.api.nextNo(), now = Date.now(), ids = D.orderIds(no, s.prefix || 'VC', now);
       const order = Object.assign({
         id: ids.id, no, inv: ids.inv, token, createdAt: now, table: pos.type === 'dine-in' && pos.table ? +pos.table : null, type: pos.type, source: 'pos', customer: null,
         phone: cu ? cu.phone : null, custName: cu ? cu.name || '' : '',
@@ -1017,7 +1017,7 @@ const Staff = (() => {
     const int = (n, lo, hi, def) => Math.max(lo, Math.min(hi, parseInt(v(n), 10) || def));
     const patch = {
       name: v('name'), tagline: v('tagline'), address: v('address'), phone: v('phone'), gstin: v('gstin').toUpperCase(), fssai: v('fssai'), gstRate: +v('gstRate'), sac: v('sac'), taxInclusive: v('taxInclusive'),
-      upiId: v('upiId'), upiName: v('upiName'), prefix: v('prefix').toUpperCase().replace(/[^A-Z]/g, '') || 'KM', tables: int('tables', 1, 99, 12), timeMenus: v('timeMenus'), pin: v('pin'),
+      upiId: v('upiId'), upiName: v('upiName'), prefix: v('prefix').toUpperCase().replace(/[^A-Z]/g, '') || 'VC', tables: int('tables', 1, 99, 12), timeMenus: v('timeMenus'), pin: v('pin'),
       takeaway: v('takeaway'), waitAlert: int('waitAlert', 1, 120, 15), loyalty: v('loyalty'), earnPer: int('earnPer', 1, 10000, 20), minRedeem: int('minRedeem', 0, 100000, 50),
     };
     if (!patch.name) return toast('Enter the café name', 'warn');

@@ -3,12 +3,12 @@
 const Data = (() => {
   /* ---------------- defaults ---------------- */
   const SETTINGS = {
-    name: 'Kaapi & Marble', tagline: 'coffee and bakery',
+    name: 'Vista Cafe', tagline: 'coffee and bakery',
     address: 'Shop 1, Sample Street, Bengaluru 560001', phone: '+91 90000 00000',
     gstin: '29AAAAA0000A1Z5', fssai: '00000000000000', sac: '996331',
     gstRate: 5, taxInclusive: false,
-    upiId: 'yourcafe@upi', upiName: 'Kaapi & Marble',
-    prefix: 'KM', tables: 12, pin: '1234', portalUrl: '', timeMenus: true,
+    upiId: 'yourcafe@upi', upiName: 'Vista Cafe',
+    prefix: 'VC', tables: 12, pin: '1234', portalUrl: '', timeMenus: true,
     takeaway: true, // accept online takeaway orders
     loyalty: true, earnPer: 20, minRedeem: 50, // 1 point for every ₹20 paid, 1 point = ₹1 off
     waitAlert: 15, // minutes before a waiting ticket turns red

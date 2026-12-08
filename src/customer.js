@@ -588,7 +588,7 @@ const Cust = (() => {
   async function createOrder(pay) {
     const s = set(), lines = cartLines(), b = cartBill();
     const { no, token } = await D.api.nextNo();
-    const now = Date.now(), ids = D.orderIds(no, s.prefix || 'KM', now), takeaway = cart.type === 'takeaway';
+    const now = Date.now(), ids = D.orderIds(no, s.prefix || 'VC', now), takeaway = cart.type === 'takeaway';
     const order = Object.assign({
       id: ids.id, no, inv: ids.inv, token, createdAt: now, table: takeaway ? null : cart.table, type: cart.type,
       source: 'portal', customer: who(), phone: me ? me.phone : null, custName: me ? me.name || '' : '',
@@ -630,7 +630,7 @@ const Cust = (() => {
   }
   const upiLink = (amount, ref, note) => { const s = set(); return `upi://pay?pa=${encodeURIComponent((s.upiId || '').trim().toLowerCase()).replace('%40', '@')}&pn=${encodeURIComponent(s.upiName || s.name)}&am=${(amount / 100).toFixed(2)}&cu=INR&tn=${encodeURIComponent(note)}&tr=${encodeURIComponent(ref)}`; };
   function upiSheet(total, existing) {
-    const s = set(), ref = existing ? existing.id : (s.prefix || 'KM') + 'T' + Date.now().toString(36).toUpperCase().slice(-6);
+    const s = set(), ref = existing ? existing.id : (s.prefix || 'VC') + 'T' + Date.now().toString(36).toUpperCase().slice(-6);
     const link = upiLink(total, ref, existing ? `Order ${existing.id}` : `${s.name} order`);
     modal({
       title: `Pay ${D.money(total)} by UPI`, sheet: sheetish(), back: true,

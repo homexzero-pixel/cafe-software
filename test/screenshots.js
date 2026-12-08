@@ -15,7 +15,7 @@ async function liveOrders(page) {
     const mk = async (o) => {
       const lines = o.items.map(([id, qty, note]) => ({ id, name: M[id].name, price: M[id].price, base: M[id].price, qty, note: note || '', veg: M[id].veg, model: M[id].model, ex: [] }));
       const b = D.bill(lines, { rate: s.gstRate, incl: s.taxInclusive });
-      const { no, token } = await D.api.nextNo(), at = now - o.ago * min, ids = D.orderIds(no, s.prefix || 'KM', at);
+      const { no, token } = await D.api.nextNo(), at = now - o.ago * min, ids = D.orderIds(no, s.prefix || 'VC', at);
       const log = [{ s: 'new', at }]; for (const [st, m] of o.log || []) log.push({ s: st, at: now - m * min });
       await D.api.putOrder(Object.assign({ id: ids.id, no, inv: ids.inv, token, createdAt: at, table: o.table || null, type: o.table ? 'dine-in' : 'takeaway', source: o.source || 'portal', customer: null,
         phone: o.phone || null, custName: o.name || '', items: lines, status: o.status, log, use: D.consumption(lines, M), pay: o.pay || { method: 'counter', status: 'unpaid' }, note: '',

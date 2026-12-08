@@ -1,4 +1,4 @@
-# Kaapi & Marble: café ordering app and billing software
+# Vista Cafe: ordering app and billing software
 
 One web page, two apps for an Indian café, in a light brown and white theme.
 

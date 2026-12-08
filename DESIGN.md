@@ -1,4 +1,4 @@
-# Kaapi & Marble: design notes
+# Vista Cafe: design notes
 
 Subject: an Indian café with a coffee bar and bakery.
 Customer app: find a dish, see it in 3D, order in a few taps, then follow the token until it is ready.

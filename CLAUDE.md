@@ -1,4 +1,4 @@
-# Kaapi & Marble: café ordering app and billing software
+# Vista Cafe: ordering app and billing software
 
 Two apps in one page for an Indian café, in a light brown and white theme:
 - **Customer app** (phones, tablets, desktop): opened from a table's QR code (dine-in) or as the online ordering app (takeaway by default). Menu with search and categories, a dish page with a 3D model and every detail (price and offer, size, kcal, prep time, what's inside, allergens, add-ons), a VR view, cart with the GST bill, UPI / card / pay at the counter. Every order gets a daily token number with a live timer. Guests are alerted when staff press Ready, and the bill appears in the app when staff press Paid. Optional sign-in asks once for name, phone and a 4-digit PIN, keeps orders and loyalty points, and offers to install the app.
@@ -49,7 +49,7 @@ Document paths: `cafe/settings`, `menu/{id}`, `stock/{id}`, `orders/{id}`, `ledg
 - **Dish**: `name, category, price` (rupees, before GST), `was` (price before an offer, 0 for none), `veg, model, kcal, prep, size, from, to` ("HH:MM" or empty for all day), `desc, inside, allergens[], tags[], active, soldOut` (the stock in/out switch), `sort, recipe: [{ing, qty}]` (per serving, in the ingredient's unit), `extras: [{id, name, price, recipe}]` (add-ons).
 - **Ingredient**: `name, unit` (g, ml, pc, slice), `base, baseAt` (counted quantity and when), `reorder, cost` (₹ per unit), `supplier`.
 - **Ledger entry**: `at, ing, type` (purchase, waste, count), `qty` (signed), `cost, note`.
-- **Order**: `id` (KM-1043), `no, inv` (KM/26-27/1043), `token` (daily, from 1), `createdAt, table, type` (dine-in, takeaway), `source` (portal, pos), `customer, phone, custName, pickupAt, items[]` (`{id, name, price, base, qty, note, veg, model, ex[]}`), money fields `sub, disc, taxable, cgst, sgst, round, total` (integer paise), `rate, incl, redeem, earn` (points), `status` (new, preparing, ready, served, cancelled), `log[]` (`{s, at}`), `use` (ingredient consumption snapshot), `pay {method, status, ref, last4, ...}` with status unpaid, pending (guest says they paid by UPI), paid or refunded, `demo` for sample sales.
+- **Order**: `id` (VC-1043), `no, inv` (VC/26-27/1043), `token` (daily, from 1), `createdAt, table, type` (dine-in, takeaway), `source` (portal, pos), `customer, phone, custName, pickupAt, items[]` (`{id, name, price, base, qty, note, veg, model, ex[]}`), money fields `sub, disc, taxable, cgst, sgst, round, total` (integer paise), `rate, incl, redeem, earn` (points), `status` (new, preparing, ready, served, cancelled), `log[]` (`{s, at}`), `use` (ingredient consumption snapshot), `pay {method, status, ref, last4, ...}` with status unpaid, pending (guest says they paid by UPI), paid or refunded, `demo` for sample sales.
 - **Customer** (`customers/{phone}`): `name, phone, pin` (SHA-256 of `km|phone|PIN`, never the PIN), `createdAt, last`.
 - **Counter** (`meta/counter`): `{no, at, day, token}`. `nextNo()` returns `{no, token}`; the token restarts at 1 each day.
 
@@ -65,6 +65,7 @@ Document paths: `cafe/settings`, `menu/{id}`, `stock/{id}`, `orders/{id}`, `ledg
 - **Points are derived too**: `Data.points()` adds up `earn` on paid orders and subtracts `redeem`. 1 point = ₹1; a cart may use at most half its item total.
 - **Order flow**: new → preparing (Start) → ready (guest alerted) → served. Paid is separate: it sets `pay.status` to paid, can also mark a ready order served, and shows the bill in the guest's app.
 - **Sign-in asks for the PIN once.** The signed-in guest is kept in `localStorage` (`km.me`); never ask again on the same device.
+- Internal keys keep the short name `km` from the café's first name on purpose (`km.*` in localStorage, `km-cafe` channel, `km-` cache names, the `km|` PIN salt). Renaming them would sign every guest out and stop every saved PIN from matching.
 - `route(KEEP)` in `app.js` redraws without closing open sheets; use it for redraws after data loads.
 - Escape every data string with `UI.esc()` when building HTML.
 - Copy style: sentence case, plain verbs, no all-caps labels.

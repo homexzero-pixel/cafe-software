@@ -18,7 +18,7 @@ assert(b.disc === 3000 && b.taxable === 27000 && b.total === 28400 - 50 || b.tot
 assert(D.money(44100) === '₹441' && D.money(20896, true) === '₹208.96', 'money format ' + D.money(44100) + ' ' + D.money(20896, true));
 assert(D.money(12345600) === '₹1,23,456', 'indian grouping ' + D.money(12345600));
 assert(D.fy(new Date(2026, 10, 19)) === '26-27' && D.fy(new Date(2027, 1, 1)) === '26-27' && D.fy(new Date(2027, 3, 1)) === '27-28', 'financial year');
-const ids = D.orderIds(1043, 'KM', new Date(2026,10,19).getTime()); assert(ids.id === 'KM-1043' && ids.inv === 'KM/26-27/1043', 'ids ' + ids.inv);
+const ids = D.orderIds(1043, 'VC', new Date(2026,10,19).getTime()); assert(ids.id === 'VC-1043' && ids.inv === 'VC/26-27/1043', 'ids ' + ids.inv);
 const menu = D.defaultMenu(), stock = D.defaultStock(1000);
 const sm = D.computeStock(stock, [{createdAt: 2000, status:'new', use:{milk: 500}}, {createdAt: 500, status:'new', use:{milk: 999}}, {createdAt: 3000, status:'cancelled', use:{milk: 400}}], [{at: 1500, ing:'milk', qty: 1000}]);
 assert(sm.milk.qty === 18000 + 1000 - 500, 'stock: base + purchase - used (ignoring pre-base and cancelled) = ' + sm.milk.qty);
