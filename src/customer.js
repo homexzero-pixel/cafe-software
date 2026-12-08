@@ -267,10 +267,10 @@ const Cust = (() => {
   function topbar() {
     return `<header class="t-top">
       <div class="t-hi"><h1>${greeting()}${me && me.name ? `, <em>${esc(firstName(me.name))}</em>` : ''}</h1><p>${esc(D.dateLong(Date.now()))}</p></div>
-      <label class="t-search">${icon('search')}<input type="search" placeholder="Search the menu" value="${esc(q)}" data-in="q" aria-label="Search the menu"></label>
-      <button class="t-chip" data-act="veg" aria-pressed="${vegOnly}">${vmark(true)}Veg only</button>
-      <button class="t-chip where" data-act="mode">${icon(cart.type === 'dine-in' ? 'dine' : 'takeaway', 'sm')}<span>${esc(cart.type === 'dine-in' ? (cart.table ? `Table ${cart.table}` : 'Dine-in') : 'Takeaway')}</span>${icon('chevD', 'sm')}</button>
-      ${acctBtn()}
+      <label class="t-search">${icon('search')}<input type="search" placeholder="Search coffee, food and more" value="${esc(q)}" data-in="q" aria-label="Search the menu"></label>
+      <div class="t-tools"><button class="t-chip" data-act="veg" aria-pressed="${vegOnly}">${vmark(true)}Veg only</button>
+        <button class="t-chip where" data-act="mode">${icon(cart.type === 'dine-in' ? 'dine' : 'takeaway', 'sm')}<span>${esc(cart.type === 'dine-in' ? (cart.table ? `Table ${cart.table}` : 'Dine-in') : 'Takeaway')}</span>${icon('chevD', 'sm')}</button>
+        ${acctBtn()}</div>
     </header>`;
   }
   function tabHome() {
@@ -750,10 +750,11 @@ const Cust = (() => {
     billSheet(o);
   }
   // live alerts for this guest's orders: kitchen started, ready, paid (bill), served, cancelled
-  function watchMine() {
+  // alert: false while another screen (the billing software) is open in this tab, so only remember the state
+  function watchMine(alert) {
     for (const o of myOrders()) {
       const prev = lastSeen[o.id], prevPay = lastSeen[o.id + ':pay'], pay = o.pay && o.pay.status;
-      if (prev !== undefined) {
+      if (prev !== undefined && alert) {
         if (prev !== o.status) {
           if (o.status === 'ready') onReady(o);
           else if (o.status === 'preparing') toast(`Token ${o.token}: the kitchen is preparing your order`, 'info', 3200);
@@ -844,8 +845,9 @@ const Cust = (() => {
     startTicker();
   }
   function onData() {
-    watchMine();
-    if (!root || !root.isConnected || !document.body.classList.contains('c-mode')) return;
+    const here = !!root && root.isConnected && document.body.classList.contains('c-mode');
+    watchMine(here);
+    if (!here) return;
     refresh();
     if (openSheet && openSheet.refresh) openSheet.refresh();
     if (VR.isOpen()) VR.update({ dishes: shown() });

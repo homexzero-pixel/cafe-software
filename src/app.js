@@ -1,45 +1,54 @@
 'use strict';
-/* Boot + hash router. Views: #welcome, customer (#table-N, #menu, #ar, #cart, #bills), staff (#staff, #staff-orders, ...) */
+/* Boot and hash router.
+   Customer app: #welcome, #table-N (a table's QR code), #order (online ordering, takeaway by default), #home, #menu, #cart, #orders, #account, #saved.
+   Billing software: #staff (online and QR orders), #staff-pos (counter billing), #staff-bills, #staff-menu, #staff-stock, #staff-customers,
+   #staff-reports, #staff-tables, #staff-setup, #staff-today. */
 (() => {
   const { $, esc, icon, toast } = UI;
-  let app = null;
+  const CUST = ['home', 'menu', 'cart', 'orders', 'account', 'saved'];
+  let app = null, current = '';
+
   function welcome() {
     document.body.classList.remove('c-mode', 's-mode');
     const s = Data.state.settings, m = Data.state.mode;
-    const note = m === 'cloud' ? 'Orders sync live between every device signed in to Claude. Open the customer portal on your phone and the café manager on a laptop, then watch an order arrive.'
+    const note = m === 'cloud' ? 'Orders sync live between every device signed in to Claude. Open the customer app on your phone and the billing software on a laptop, then place an order.'
       : m === 'connecting' ? 'Connecting to the shared café database…'
         : m === 'local-preview' ? 'Sign in to Claude to sync orders between devices. Until then, everything is saved in this browser.'
           : 'Running in this browser. Orders sync between tabs on this device. Connect a shared database to sync phones and the counter.';
-    app.onclick = null; app.oninput = null; app.onchange = null; app.onkeydown = null;
-    app.innerHTML = `<div class="welcome"><div class="welcome-in">
-      <span class="plate lg">${esc(s.name)}</span>
-      <h1>A menu guests can see on their table</h1>
-      <p class="lead">Two apps in one link. Guests open the camera, swipe through dishes in 3D, order and pay. Staff run billing, the kitchen board, stock and GST reports.</p>
+    app.onclick = null; app.oninput = null; app.onchange = null; app.onkeydown = null; app.onsubmit = null;
+    app.innerHTML = `<div class="welcome"><div class="w-in">
+      <div class="w-brand"><span class="mark">${icon('cup')}</span><b>${esc(s.name)}</b></div>
+      <h1>Order at the table, ahead for <em>takeaway</em>, and bill at the counter</h1>
+      <p class="lead">One link for the whole café. Guests scan the QR code on their table or open the online app, look at every dish in 3D and VR, order, follow their token live and get the bill on their phone. Staff run the order queue, counter billing, stock and GST reports.</p>
       <div class="doors">
-        <a class="door c" href="#table-3">${icon('camera', 'lg')}<h2>Customer portal</h2><p>What guests see after scanning the QR code on their table.</p><span class="go">Open as Table 3</span></a>
-        <a class="door" href="#staff">${icon('register', 'lg')}<h2>Café manager</h2><p>Billing, kitchen tickets, bills, menu, recipe-based stock, reports and table QR codes.</p><span class="go">Open the staff software</span></a>
+        <a class="door" href="#table-3"><span class="door-ic">${icon('qr', 'lg')}</span><h2>Table QR menu</h2><p>What guests see after scanning the QR code on Table 3. Orders reach the counter with a token and a live timer.</p><span class="go">Open as Table 3 ${icon('arrowR', 'sm')}</span></a>
+        <a class="door" href="#order"><span class="door-ic">${icon('takeaway', 'lg')}</span><h2>Online ordering app</h2><p>Takeaway by default. Guests sign in once with their phone number and a 4-digit PIN, earn points and can install the app.</p><span class="go">Open the app ${icon('arrowR', 'sm')}</span></a>
+        <a class="door s" href="#staff"><span class="door-ic">${icon('register', 'lg')}</span><h2>Billing software</h2><p>Online and QR orders with live timers, counter billing, bills, stock switches, the menu, reports and table QR codes.</p><span class="go">Open billing ${icon('arrowR', 'sm')}</span></a>
       </div>
-      <div class="tables">Jump to a table ${Array.from({ length: Math.min(8, s.tables || 12) }, (_, i) => `<a href="#table-${i + 1}">${i + 1}</a>`).join('')}</div>
-      <div class="mode-note">${icon('info', 'sm')}<span>${note}</span></div></div></div>`;
+      <div class="w-tables">Jump to a table ${Array.from({ length: Math.min(8, s.tables || 12) }, (_, i) => `<a href="#table-${i + 1}">${i + 1}</a>`).join('')}</div>
+      <div class="w-note">${icon('info', 'sm')}<span>${esc(note)}</span></div></div></div>`;
   }
-  let current = '';
+
+  function go(where) { if (where !== 'cust') Cust.leave(); if (where !== 'staff') Staff.leave(); current = where; }
   function route() {
-    const h = (location.hash || '').slice(1);
+    const h = decodeURIComponent((location.hash || '').slice(1));
     UI.closeAll();
     let m;
-    if ((m = /^table-(\d{1,3})$/.exec(h))) { Staff.leave(); current = 'cust'; Cust.show('menu', +m[1]); return; }
-    if (['menu', 'cart', 'bills', 'ar'].includes(h)) { Staff.leave(); current = 'cust'; Cust.show(h); return; }
-    if (h === 'staff' || h.startsWith('staff-')) { Cust.leave(); current = 'staff'; Staff.show(h === 'staff' ? 'overview' : h.slice(6)); return; }
-    Cust.leave(); Staff.leave(); current = 'welcome'; welcome();
+    if ((m = /^table-(\d{1,3})$/.exec(h))) { go('cust'); Cust.show('home', { table: +m[1] }); return; }
+    if (h === 'order') { go('cust'); Cust.show('home', { online: true }); return; }
+    if (CUST.includes(h) || ['bills', 'ar', 'vr'].includes(h)) { go('cust'); Cust.show(h === 'bills' ? 'orders' : CUST.includes(h) ? h : 'home'); return; }
+    if (h === 'staff' || h.startsWith('staff-')) { go('staff'); Staff.show(h === 'staff' ? 'orders' : h.slice(6)); return; }
+    go('welcome'); welcome();
   }
+
   let pending = false;
   function onData() {
     if (pending) return; pending = true;
     requestAnimationFrame(() => {
       pending = false;
       Staff.watch();
-      if (current === 'cust') Cust.onData(); else if (current === 'staff') Staff.onData(); else welcome();
-      if (current !== 'cust') Cust.onData();
+      if (current === 'staff') Staff.onData(); else if (current === 'welcome') welcome();
+      Cust.onData(); // follows this guest's orders on every screen (ready and paid alerts)
     });
   }
   Data.onWriteError((e) => {
@@ -52,18 +61,26 @@
   });
   async function waitForRuntime(ms) {
     const t0 = Date.now();
-    while (Date.now() - t0 < ms) { if (typeof window.claude === 'object' && window.claude && typeof window.claude.use === 'function') return true; await new Promise((r) => setTimeout(r, 60)); }
+    while (Date.now() - t0 < ms) { if (UI.inClaude()) return true; await new Promise((r) => setTimeout(r, 60)); }
     return false;
+  }
+  // installable app: a service worker (not inside the Claude preview) and the browser's install prompt
+  function pwa() {
+    window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); Cust.setInstall(e); });
+    window.addEventListener('appinstalled', () => { Cust.setInstall(null); toast('App installed. Open it from your home screen.'); });
+    if (!('serviceWorker' in navigator) || UI.inClaude() || !/^https?:$/.test(location.protocol)) return;
+    navigator.serviceWorker.register('sw.js').catch(() => { /* hosting without sw.js: the app still works */ });
   }
   async function boot() {
     app = $('#app');
     Cust.mount(app); Staff.mount(app);
     Data.on(onData);
     window.addEventListener('hashchange', route);
+    pwa();
     route();
     await waitForRuntime(900);
     await Data.init();
-    Cust.primeSeen();
+    Cust.ready();
     if (Viewer.ok()) for (const [k] of Dishes.LIST) Viewer.requestThumb(k);
     route();
   }
