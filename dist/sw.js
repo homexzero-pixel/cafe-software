@@ -1,6 +1,6 @@
 /* Service worker: makes the café app installable and lets it open without a connection, with the last page it loaded.
    The build stamps a new cache name into this file whenever index.html changes. */
-const CACHE = 'km-84322a4500';
+const CACHE = 'km-8d5d9a0c72';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {

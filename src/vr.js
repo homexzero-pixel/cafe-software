@@ -303,7 +303,7 @@ const VR = (() => {
 
   function onClick(e) {
     const t = e.target;
-    const mb = t.closest('[data-mode]'); if (mb) { setMode(mb.dataset.mode); return; }
+    const mb = t.closest('.vr-modes [data-mode]'); if (mb) { setMode(mb.dataset.mode); return; }
     const vi = t.closest('[data-vi]'); if (vi) { const i = +vi.dataset.vi; if (i !== o.index) show(i, i > o.index ? 1 : -1); return; }
     const b = t.closest('[data-v]'); if (!b) return;
     const a = b.dataset.v, d = dish();

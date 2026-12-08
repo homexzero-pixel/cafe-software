@@ -261,9 +261,9 @@ const Staff = (() => {
       </button>
       <ul class="tkt-items">${(o.items || []).map((l) => `<li><b>${l.qty}×</b><span>${esc(l.name)}${(l.ex || []).length ? `<small>+ ${esc(l.ex.map((x) => x.name).join(', '))}</small>` : ''}${l.note ? `<small class="note">${esc(l.note)}</small>` : ''}</span></li>`).join('')}</ul>
       ${o.pickupAt && o.status !== 'served' ? `<div class="tkt-pick">${icon('clock', 'sm')}Pick up around ${esc(D.time12(o.pickupAt))}</div>` : ''}
-      <div class="tkt-pay"><b class="money">${D.money(o.total)}</b>${payChip}<span class="grow"></span>
+      <div class="tkt-pay"><b class="money">${D.money(o.total)}</b>${payChip}<span class="tkt-tools">
         <button class="icon-b" data-kot="${id}" aria-label="Kitchen ticket for token ${esc(o.token || '')}" title="Kitchen ticket">${icon(UI.canPrint() ? 'print' : 'download', 'sm')}</button>
-        <button class="icon-b danger" data-cancel="${id}" aria-label="Cancel token ${esc(o.token || '')}" title="Cancel order">${icon('trash', 'sm')}</button></div>
+        <button class="icon-b danger" data-cancel="${id}" aria-label="Cancel token ${esc(o.token || '')}" title="Cancel order">${icon('trash', 'sm')}</button></span></div>
       <div class="tkt-acts">${acts.join('')}</div>
     </article>`;
   }

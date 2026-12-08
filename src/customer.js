@@ -619,7 +619,7 @@ const Cust = (() => {
     UI.closeAll();
     UI.vibrate(60);
     if (location.hash !== '#orders') location.hash = 'orders'; else { view = 'orders'; render(); }
-    setTimeout(() => orderSheet(o.id, true), 120);
+    setTimeout(() => { if (view === 'orders' && document.body.classList.contains('c-mode')) orderSheet(o.id, true); }, 120);
   }
   const upiLink = (amount, ref, note) => { const s = set(); return `upi://pay?pa=${encodeURIComponent((s.upiId || '').trim().toLowerCase()).replace('%40', '@')}&pn=${encodeURIComponent(s.upiName || s.name)}&am=${(amount / 100).toFixed(2)}&cu=INR&tn=${encodeURIComponent(note)}&tr=${encodeURIComponent(ref)}`; };
   function upiSheet(total, existing) {
