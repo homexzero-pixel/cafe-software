@@ -1,363 +1,654 @@
 'use strict';
-/* Customer portal: menu, dish sheet, AR table view, cart, payment, bills */
+/* Customer app for phones, tablets and the web: home, menu, dish page with 3D and a VR view, cart with the GST bill,
+   one-time PIN sign-in, tokens with live timers, ready and payment alerts, bills in the app, points, saved dishes, install. */
 const Cust = (() => {
   const { $, $$, esc, icon, vmark, toast, modal } = UI;
   const D = Data;
-  let root = null, view = 'menu', cat = 'All', q = '', vegOnly = false, payMethod = 'upi';
-  let cart = { lines: [], table: null, type: 'dine-in' };
-  let heroKey = null, openSheet = null, lastSeen = {};
-  const CK = 'km.cart.v2', IDK = 'km.cid';
+  const CK = 'km.cart.v3', IDK = 'km.cid', MEK = 'km.me', SVK = 'km.saved', IHK = 'km.install.hide';
+  let root = null, view = 'home', cat = 'All', q = '', vegOnly = false, sortBy = 'menu', payMethod = 'counter';
+  let cart = { lines: [], table: null, tableAt: 0, type: 'takeaway', pickup: 0, usePts: true };
+  let me = null, saved = [], phoneOrders = [], unwatch = null, openSheet = null, ticker = 0, installEvt = null, lastView = '', lastLayout = '';
+  const lastSeen = {};
 
-  /* ---------- persistence (this device only: cart + who I am) ---------- */
-  try { const c = JSON.parse(D.safeLS.get(CK) || 'null'); if (c && Array.isArray(c.lines)) cart = Object.assign(cart, c); } catch (e) { /* ignore */ }
+  /* ---------- this device: cart, account, saved dishes ---------- */
+  const readJSON = (k, def) => { try { const v = JSON.parse(D.safeLS.get(k) || 'null'); return v == null ? def : v; } catch (e) { return def; } };
+  const c0 = readJSON(CK, null); if (c0 && Array.isArray(c0.lines)) cart = Object.assign(cart, c0);
+  me = readJSON(MEK, null); if (!me || !D.cleanPhone(me.phone)) me = null;
+  saved = readJSON(SVK, []); if (!Array.isArray(saved)) saved = [];
   const saveCart = () => D.safeLS.set(CK, JSON.stringify(cart));
-  let localId = D.safeLS.get(IDK);
-  if (!localId) { localId = D.rid('c_'); D.safeLS.set(IDK, localId); }
-  const me = () => D.state.uid || localId;
+  const saveMe = () => (me ? D.safeLS.set(MEK, JSON.stringify(me)) : D.safeLS.del(MEK));
+  const saveSaved = () => D.safeLS.set(SVK, JSON.stringify(saved));
+  let deviceId = D.safeLS.get(IDK);
+  if (!deviceId) { deviceId = D.rid('c_'); D.safeLS.set(IDK, deviceId); }
+  const who = () => D.state.uid || deviceId;
 
   /* ---------- helpers ---------- */
-  const S = () => D.state, X = () => D.derived();
-  const qty = (id) => cart.lines.filter((l) => l.id === id).reduce((s, l) => s + l.qty, 0);
-  const lineCount = () => cart.lines.reduce((s, l) => s + l.qty, 0);
-  const cartLines = () => cart.lines.map((l) => { const d = X().menuById[l.id]; return d ? Object.assign({}, l, { name: d.name, price: d.price, veg: d.veg, model: d.model }) : null; }).filter(Boolean);
-  const cartBill = () => D.bill(cartLines(), { rate: S().settings.gstRate, incl: S().settings.taxInclusive });
-  const reserveFor = (exceptId) => { const r = {}; for (const l of cart.lines) { if (l.id === exceptId) continue; const d = X().menuById[l.id]; if (!d) continue; for (const x of d.recipe || []) r[x.ing] = (r[x.ing] || 0) + x.qty * l.qty; } return r; };
-  const status = (d) => D.dishStatus(d, X().stockMap, S().settings, new Date());
-  const cats = () => { const set = []; for (const d of S().menu) if (!set.includes(d.category)) set.push(d.category); return set; };
-  function add(d, n = 1, note = '') {
-    const st = status(d);
-    if (n > 0 && !st.ok) { toast(`${d.name}: ${st.label}`, 'warn'); return false; }
-    if (n > 0) {
-      const after = D.dishStatus(d, X().stockMap, S().settings, new Date(), reserveFor(null));
-      if (!after.ok) { toast(`Only ${qty(d.id)} ${d.name} left today`, 'warn'); return false; }
+  const S = () => D.state, X = () => D.derived(), set = () => D.state.settings;
+  const mq = (w) => !!(window.matchMedia && window.matchMedia(`(min-width: ${w}px)`).matches);
+  const layout = () => (mq(1024) ? 'wide' : mq(720) ? 'tab' : 'phone');
+  const status = (d) => D.dishStatus(d, X().stockMap, set(), new Date());
+  const shown = () => S().menu.filter(D.visible);
+  const cats = () => { const out = []; for (const d of shown()) if (!out.includes(d.category)) out.push(d.category); return out; };
+  const qty = (id) => cart.lines.reduce((s, l) => s + (l.id === id ? l.qty : 0), 0);
+  const count = () => cart.lines.reduce((s, l) => s + l.qty, 0);
+  const firstName = (n) => String(n || '').trim().split(/\s+/)[0] || '';
+  const items = (o) => (o.items || []).reduce((s, l) => s + l.qty, 0);
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
+  const when = (t) => (D.startOfDay() === D.startOfDay(t) ? `Today ${D.time12(t)}` : `${D.dateShort(t)}, ${D.time12(t)}`);
+  const whereOf = (o) => (o.table ? `Table ${o.table}` : 'Takeaway');
+  const whereLabel = () => (cart.type === 'dine-in' ? (cart.table ? `Table ${cart.table} · Dine-in` : 'Dine-in · choose your table') : 'Takeaway · order ahead');
+  const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
+  const emptyBox = (ic, h, p, extra = '') => `<div class="empty"><span class="empty-ic">${icon(ic)}</span><h2>${esc(h)}</h2>${p ? `<p>${esc(p)}</p>` : ''}${extra}</div>`;
+  const loading = () => `<div class="empty"><span class="empty-ic spin">${icon('cup')}</span><h2>Loading the menu</h2></div>`;
+  const noMatch = () => emptyBox('search', 'No dishes match', 'Try another word or clear the filters.', '<button class="btn ghost sm" data-act="clear">Clear filters</button>');
+
+  function cartLines() {
+    const out = [];
+    for (const l of cart.lines) {
+      const d = X().menuById[l.id]; if (!d) continue;
+      const ex = D.pickExtras(d, l.ex);
+      out.push({ key: l.key, id: d.id, name: d.name, price: D.lineUnit(d, l.ex), base: d.price, qty: l.qty, note: l.note || '', veg: d.veg, model: d.model, ex: ex.map((x) => ({ id: x.id, name: x.name, price: x.price })) });
     }
-    let l = cart.lines.find((x) => x.id === d.id && (x.note || '') === (note || ''));
-    if (!l && n < 0) l = cart.lines.find((x) => x.id === d.id);
-    if (!l && n > 0) { l = { id: d.id, qty: 0, note: note || '' }; cart.lines.push(l); }
+    return out;
+  }
+  const reserve = () => D.consumption(cart.lines, X().menuById);
+  // a signed-in guest's orders: the live window plus the per-phone subscription (complete history, for points)
+  function phoneList() {
+    if (!me) return [];
+    const m = new Map();
+    for (const o of S().orders) if (o.phone === me.phone) m.set(o.id, o);
+    for (const o of phoneOrders) m.set(o.id, o);
+    return [...m.values()];
+  }
+  function myOrders() {
+    const m = new Map(), id = who();
+    for (const o of S().orders) if (o.customer === id || o.customer === deviceId) m.set(o.id, o);
+    for (const o of phoneList()) m.set(o.id, o);
+    return [...m.values()].sort((a, b) => b.createdAt - a.createdAt);
+  }
+  const pts = () => (me ? D.points(me.phone, phoneList(), set()) : { balance: 0, earned: 0, used: 0, pending: 0 });
+  function cartBill() {
+    const lines = cartLines(), s = set();
+    const sub = lines.reduce((a, l) => a + Math.round(l.price * 100) * l.qty, 0);
+    const redeem = me && cart.usePts ? D.redeemable(pts().balance, sub, s) : 0;
+    const b = D.bill(lines, { rate: s.gstRate, incl: s.taxInclusive, disc: redeem * 100 });
+    b.redeem = redeem;
+    return b;
+  }
+  const paidish = (o) => !!o.pay && (o.pay.status === 'paid' || o.pay.status === 'refunded');
+  const isActive = (o) => o.status !== 'cancelled' && Date.now() - o.createdAt < 12 * 36e5 && (o.status !== 'served' || !paidish(o));
+  const readyAt = (o) => { const l = (o.log || []).find((x) => x.s === 'ready'); return l ? l.at : 0; };
+  const untilOf = (o) => readyAt(o) || (o.status === 'served' || o.status === 'cancelled' ? ((o.log || []).slice(-1)[0] || {}).at || 0 : 0);
+  function timer(o, cls = 'since') { const u = untilOf(o); return `<span class="${cls}" data-since="${o.createdAt}"${u ? ` data-until="${u}"` : ''}>${UI.mmss(o.createdAt, u || undefined)}</span>`; }
+  function stText(o) {
+    const p = o.pay || {};
+    if (o.status === 'cancelled') return ['bad', 'Cancelled'];
+    if (o.status === 'ready') return ['ok', o.type === 'takeaway' ? 'Ready to collect' : 'Ready'];
+    if (o.status === 'served') return paidish(o) || p.status === 'pending' ? ['', o.type === 'takeaway' ? 'Collected' : 'Served'] : ['warn', 'Pay at the counter'];
+    if (o.status === 'preparing') return ['info', 'Preparing'];
+    return ['new', 'Order received'];
+  }
+  function msgOf(o) {
+    const p = o.pay || {}, done = p.status === 'paid', ta = o.type === 'takeaway';
+    if (o.status === 'cancelled') return 'This order was cancelled. Please ask the staff if you need help.';
+    if (p.status === 'refunded') return 'This order was refunded.';
+    if (p.status === 'pending' && o.status !== 'ready') return 'Your UPI payment is being confirmed by the staff.';
+    if (o.status === 'new' || o.status === 'preparing') return ta ? (done ? 'We’ll let you know the moment it’s ready to collect.' : 'We’ll let you know when it’s ready. Pay at the counter when you collect it.') : (done ? `We’ll bring it to Table ${o.table}.` : `We’ll bring it to Table ${o.table}. Pay at the counter before you leave.`);
+    if (o.status === 'ready') return ta ? (done ? `It’s ready. Show token ${o.token} at the counter to collect it.` : `It’s ready. Show token ${o.token} at the counter, pay and collect it.`) : (done ? 'It’s ready and on its way to your table.' : 'It’s ready and on its way to your table. Pay at the counter before you leave.');
+    if (!done) return 'Please pay at the counter. Your bill appears here as soon as it’s paid.';
+    return 'Paid. Thank you! Your bill is in this order.';
+  }
+  const payText = (o) => { const p = o.pay || {}; return p.method === 'card' ? `Paid by card${p.last4 ? ' ending ' + p.last4 : ''}` : p.method === 'upi' ? 'Paid by UPI' : p.method === 'cash' ? 'Paid in cash' : 'Paid'; };
+
+  /* ---------- cart, with stock checks ---------- */
+  function add(d, n = 1, note = '', ex = []) {
+    if (!d) return false;
+    const s = status(d);
+    if (n > 0 && !s.ok) { toast(`${d.name}: ${s.label}`, 'warn'); return false; }
+    const key = D.lineKey(d.id, note, ex);
+    let l = cart.lines.find((x) => x.key === key);
+    if (n > 0) {
+      const r = reserve();
+      if (!D.dishStatus(d, X().stockMap, set(), new Date(), r).ok) { toast(`Only ${qty(d.id)} ${d.name} left right now`, 'warn'); return false; }
+      for (const x of D.pickExtras(d, ex)) if (!D.extraOk(x, X().stockMap, r)) { toast(`${x.name} has run out`, 'warn'); return false; }
+      if (!l) { l = { key, id: d.id, qty: 0, note: String(note || '').trim(), ex: D.exIds(ex) }; cart.lines.push(l); }
+    } else if (!l) l = cart.lines.slice().reverse().find((x) => x.id === d.id);
     if (!l) return false;
     l.qty += n;
     if (l.qty <= 0) cart.lines = cart.lines.filter((x) => x !== l);
-    saveCart(); refreshBits(); return true;
+    saveCart(); refresh();
+    return true;
+  }
+  function bumpLine(key, n) {
+    const l = cart.lines.find((x) => x.key === key); if (!l) return;
+    if (n > 0) { add(X().menuById[l.id], 1, l.note, l.ex); return; }
+    l.qty += n; if (l.qty <= 0) cart.lines = cart.lines.filter((x) => x !== l);
+    saveCart(); refresh();
+  }
+  function toggleSaved(id) {
+    const on = !saved.includes(id);
+    saved = on ? [...saved, id] : saved.filter((x) => x !== id);
+    saveSaved(); refresh();
+    toast(on ? 'Saved for next time' : 'Removed from saved', 'ok', 1400);
   }
 
-  /* ---------- layout ---------- */
-  function nav() {
-    const n = lineCount();
-    const item = (h, ic, label, extra = '') => `<a href="#${h}" ${view === h ? 'aria-current="page"' : ''} ${extra}>${ic}<span>${label}</span></a>`;
-    return `<nav class="bnav" aria-label="Customer">
-      ${item('menu', icon('utensils'), 'Menu')}
-      <a href="#ar" class="cam" ${view === 'ar' ? 'aria-current="page"' : ''}><span class="ring">${icon('camera')}</span><span>Table view</span></a>
-      <a href="#cart" ${view === 'cart' ? 'aria-current="page"' : ''}>${icon('bag')}<span>Order</span>${n ? `<span class="badge">${n}</span>` : ''}</a>
-      ${item('bills', icon('receipt'), 'Bills')}
-    </nav>`;
+  /* ---------- pieces ---------- */
+  const stepper = (id, n, cls = '') => `<div class="stepper ${cls}" role="group" aria-label="Quantity"><button data-dec="${esc(id)}" aria-label="One less">${icon('minus', 'sm')}</button><span>${n}</span><button data-inc="${esc(id)}" aria-label="One more">${icon('plus', 'sm')}</button></div>`;
+  function card(d) {
+    const s = status(d), n = qty(d.id), best = (d.tags || []).includes('Bestseller'), fav = saved.includes(d.id), offer = d.was > d.price;
+    const act = !s.ok ? `<span class="pc-off">${esc(s.short || s.label)}</span>` : n ? stepper(d.id, n, 'sm') : `<button class="pc-add" data-inc="${esc(d.id)}" aria-label="Add ${esc(d.name)}">${icon('plus')}</button>`;
+    return `<article class="pc${s.ok ? '' : ' off'}">
+      <button class="pc-img" data-open="${esc(d.id)}" aria-label="${esc(d.name)}, see details">${Viewer.img(d.model, '')}
+        ${best ? `<span class="pc-badge">${icon('star', 'fill')}Bestseller</span>` : offer ? `<span class="pc-badge offer">${Math.round((1 - d.price / d.was) * 100)}% off</span>` : ''}</button>
+      <button class="pc-fav" data-fav="${esc(d.id)}" aria-pressed="${fav}" aria-label="${fav ? 'Remove' : 'Save'} ${esc(d.name)}">${icon('heart', fav ? 'fill' : '')}</button>
+      <div class="pc-b"><button class="pc-n" data-open="${esc(d.id)}" tabindex="-1">${vmark(d.veg)}<span>${esc(d.name)}</span></button>
+        <div class="pc-s">${esc(d.size ? `${d.size} · ${d.category}` : d.category)}</div>
+        <div class="pc-f"><span class="pc-p">${D.rupees(d.price)}${offer ? `<s>${D.rupees(d.was)}</s>` : ''}</span>${act}</div>
+        ${s.ok && s.low ? `<span class="pc-low">Only ${s.portions} left</span>` : ''}</div>
+    </article>`;
   }
-  function tableLabel() { return cart.type === 'takeaway' ? 'Takeaway' : cart.table ? `Table ${cart.table}` : 'Choose table'; }
-  function cartbar() {
-    const n = lineCount();
-    if (!n || view !== 'menu') return '';
-    const b = cartBill();
-    return `<button class="cartbar" data-act="go-cart"><span class="grow"><b>${n} item${n > 1 ? 's' : ''} ${D.money(b.sub)}</b><small>Plus GST, no service charge</small></span><span class="btn saffron sm">View order</span></button>`;
+  function mrow(d) {
+    const s = status(d), n = qty(d.id), offer = d.was > d.price;
+    const act = !s.ok ? `<span class="pc-off">${esc(s.short || s.label)}</span>` : n ? stepper(d.id, n, 'sm') : `<button class="btn sm add-o" data-inc="${esc(d.id)}" aria-label="Add ${esc(d.name)}">${icon('plus', 'sm')}Add</button>`;
+    const tags = (d.tags || []).map((t) => `<span class="tagc ${t === 'Bestseller' ? 'best' : ''}">${t === 'Bestseller' ? icon('star', 'fill sm') : ''}${esc(t)}</span>`).join('');
+    return `<article class="mrow${s.ok ? '' : ' off'}">
+      <button class="mrow-img" data-open="${esc(d.id)}" aria-label="${esc(d.name)}, see details">${Viewer.img(d.model, '')}</button>
+      <div class="mrow-b"><button class="mrow-n" data-open="${esc(d.id)}" tabindex="-1">${vmark(d.veg)}<span>${esc(d.name)}</span></button>
+        <p>${esc(d.desc || '')}</p>
+        <div class="mrow-m">${d.kcal ? `<span>${d.kcal} kcal</span>` : ''}${d.prep ? `<span>${d.prep} min</span>` : ''}${tags}</div>
+        <div class="mrow-f"><span class="pc-p">${D.rupees(d.price)}${offer ? `<s>${D.rupees(d.was)}</s>` : ''}</span>${act}</div>
+        ${s.ok && s.low ? `<span class="pc-low">Only ${s.portions} left</span>` : ''}</div>
+    </article>`;
   }
-
-  function menuView() {
-    const s = S().settings;
-    const pick = S().menu.find((d) => status(d).ok && (d.tags || []).includes('Bestseller')) || S().menu.find((d) => status(d).ok) || S().menu[0];
-    heroKey = pick ? pick.model : 'cappuccino';
-    return `<header class="c-head">
-      <div class="c-top"><span class="plate">${esc(s.name)}</span><button class="tbl-chip" data-act="table">${icon(cart.type === 'takeaway' ? 'takeaway' : 'dine', 'sm')}${esc(tableLabel())}</button></div>
-      <div class="hero">
-        <div class="hero-copy"><h1>See it on your table</h1><p>Open the camera and swipe through today’s dishes in 3D.</p><a class="btn saffron" href="#ar">${icon('camera')}Open camera</a></div>
-        <div class="hero-stage"><div class="stage" data-stage="hero" role="img" aria-label="${esc(pick ? pick.name : '')} in 3D"></div></div>
-      </div>
-    </header>
-    <div class="c-tools">
-      <div class="row"><label class="search grow">${icon('search')}<input type="search" placeholder="Search dishes" value="${esc(q)}" data-in="q" aria-label="Search dishes"></label>
-      <button class="vtoggle" data-act="veg" aria-pressed="${vegOnly}">${vmark(true)}Veg only</button></div>
-      <div class="cats" role="toolbar" aria-label="Categories">${['All', ...cats()].map((c) => `<button class="cat" data-cat="${esc(c)}" aria-pressed="${cat === c}">${esc(c)}</button>`).join('')}</div>
-    </div>
-    <main id="menu-list">${menuList()}</main>`;
-  }
-  function menuList() {
-    if (!S().ready) return `<div class="empty">${icon('clock')}<h2>Loading the menu</h2></div>`;
-    if (!S().menu.length) return `<div class="empty">${icon('utensils')}<h2>The menu is being set up</h2><p>Please ask the staff, or check back in a minute.</p></div>`;
+  const chips = () => `<div class="chips" role="toolbar" aria-label="Categories">${['All', ...cats()].map((c) => `<button class="chip-c" data-cat="${esc(c)}" aria-pressed="${cat === c && !q.trim()}">${esc(c)}</button>`).join('')}</div>`;
+  function filtered() {
     const ql = q.trim().toLowerCase();
-    const groups = {};
-    for (const d of S().menu) {
-      if (cat !== 'All' && d.category !== cat) continue;
-      if (vegOnly && !d.veg) continue;
-      if (ql && !(d.name + ' ' + d.desc + ' ' + d.category).toLowerCase().includes(ql)) continue;
-      (groups[d.category] = groups[d.category] || []).push(d);
+    const list = shown().filter((d) => (ql || cat === 'All' || d.category === cat) && (!vegOnly || d.veg)
+      && (!ql || `${d.name} ${d.desc} ${d.category} ${(d.tags || []).join(' ')} ${d.inside || ''}`.toLowerCase().includes(ql)));
+    if (sortBy === 'low') list.sort((a, b) => a.price - b.price);
+    else if (sortBy === 'high') list.sort((a, b) => b.price - a.price);
+    else if (sortBy === 'fast') list.sort((a, b) => (a.prep || 99) - (b.prep || 99));
+    const ok = (d) => (status(d).ok ? 0 : 1);
+    return list.sort((a, b) => ok(a) - ok(b)); // stable sort: available dishes first, chosen order kept
+  }
+  const acctBtn = (cls = '') => (me ? `<button class="c-avatar ${cls}" data-act="account" aria-label="Your account">${esc(UI.initials(me.name)) || icon('user')}</button>`
+    : `<button class="c-signin ${cls}" data-act="signin">${icon('user', 'sm')}Sign in</button>`);
+  function promos() {
+    const s = set(), cards = [];
+    for (const d of shown().filter((x) => x.was > x.price && status(x).ok).slice(0, 2)) {
+      cards.push(`<button class="promo" data-open="${esc(d.id)}"><span class="promo-t"><span class="tagp">Offer</span><b>${esc(d.name)} for ${D.rupees(d.price)}</b><small>Usually ${D.rupees(d.was)}</small></span><span class="promo-img">${Viewer.img(d.model, '')}</span></button>`);
     }
-    const keys = Object.keys(groups);
-    if (!keys.length) return `<div class="empty">${icon('search')}<h2>No dishes match</h2><p>Try another word or clear the filters.</p><button class="btn ghost" data-act="clear">Clear filters</button></div>`;
-    return keys.map((k) => {
-      const list = groups[k].map((d) => ({ d, s: status(d) })).sort((a, b) => (b.s.ok - a.s.ok));
-      const avail = list.filter((x) => x.s.ok).length;
-      return `<section aria-labelledby="sec-${esc(k)}"><div class="sec-h"><h2 id="sec-${esc(k)}">${esc(k)}</h2><span>${avail} of ${list.length} available now</span></div>
-        <div class="list">${list.map(({ d, s }) => dishRow(d, s)).join('')}</div></section>`;
-    }).join('');
+    if (s.loyalty !== false) {
+      cards.push(`<button class="promo alt" data-act="${me ? 'account' : 'signin'}"><span class="promo-t"><span class="tagp">Points</span><b>${me ? `You have ${pts().balance} points` : 'Earn points on every order'}</b><small>1 point for every ₹${esc(s.earnPer)} you pay. ${me ? 'Use them for money off.' : 'Sign in with your phone.'}</small></span><span class="promo-ic">${icon('ticket')}</span></button>`);
+    }
+    return cards.length ? `<div class="promos">${cards.join('')}</div>` : '';
   }
-  function dishRow(d, s) {
-    const n = qty(d.id);
-    let act;
-    if (!s.ok) act = `<span class="offlbl ${s.reason === 'time' ? 'time' : ''}">${esc(s.short || s.label)}</span>`;
-    else if (n) act = `<div class="stepper" role="group" aria-label="${esc(d.name)} quantity"><button data-dec="${d.id}" aria-label="Remove one">${icon('minus', 'sm')}</button><span>${n}</span><button data-inc="${d.id}" aria-label="Add one more">${icon('plus', 'sm')}</button></div>`;
-    else act = `<button class="addbtn" data-inc="${d.id}" aria-label="Add ${esc(d.name)}">${icon('plus', 'sm')}Add</button>`;
-    const tags = (d.tags || []).filter((t) => t !== 'Bestseller').map((t) => `<span class="tag">${esc(t)}</span>`).join('');
-    return `<div class="dish${s.ok ? '' : ' off'}">
-      <button class="open" data-open="${d.id}" aria-label="${esc(d.name)} details"></button>
-      <button class="th" data-open="${d.id}" tabindex="-1" aria-hidden="true">${Viewer.img(d.model, '')}</button>
-      <div><div class="dish-n">${vmark(d.veg)}<span>${esc(d.name)}</span></div>
-        <div class="dish-d">${esc(d.desc || '')}</div>
-        <div class="dish-m">${d.kcal ? `<span>${d.kcal} kcal</span>` : ''}${d.prep ? `<span>${d.prep} min</span>` : ''}${(d.tags || []).includes('Bestseller') ? '<span class="tag">Bestseller</span>' : ''}${tags}</div></div>
-      <div class="dish-r"><div class="dish-p">${D.rupees(d.price)}</div>${act}${s.ok && s.low ? `<div class="leftlbl">Only ${s.portions} left</div>` : ''}</div>
-    </div>`;
+  function modeNote() {
+    if (cart.type === 'takeaway' && cart.table && Date.now() - (cart.tableAt || 0) < 3 * 36e5) return `<div class="mode-note">${icon('table')}<span class="grow">At Table ${esc(cart.table)}? Order to your table instead.</span><button class="btn xs" data-act="dinein">Dine-in</button></div>`;
+    if (set().takeaway === false && cart.type === 'takeaway') return `<div class="mode-note warn">${icon('info')}<span class="grow">Takeaway orders are paused right now. You can still order at a table.</span></div>`;
+    return '';
   }
+  const isStandalone = () => !!((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true);
+  const installState = () => (isStandalone() ? 'installed' : installEvt ? 'prompt' : UI.inClaude() ? 'preview'
+    : /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'ios' : 'manual');
+  function installCard() {
+    if (installState() === 'installed' || D.safeLS.get(IHK)) return '';
+    return `<div class="install-card"><span class="mark">${icon('cup')}</span><span class="grow"><b>Get the ${esc(set().name)} app</b><small>Order ahead and follow your token live.</small></span><button class="btn sm" data-act="install">${icon('install', 'sm')}Install</button><button class="x" data-act="hide-install" aria-label="Hide">${icon('x', 'sm')}</button></div>`;
+  }
+  function activeStrip() {
+    const act = myOrders().filter(isActive);
+    if (!act.length) return '';
+    return `<div class="actives">${act.slice(0, 3).map(activeO).join('')}</div>`;
+  }
+  const activeO = (o) => { const [k, t] = stText(o); return `<button class="active-o ${k}" data-order="${esc(o.id)}"><span class="tok"><small>Token</small><b>${esc(o.token || '–')}</b></span><span class="grow"><b>${esc(t)}</b><small>${esc(whereOf(o))} · ${plural(items(o), 'item')} · ${D.money(o.total)}</small></span>${timer(o)}</button>`; };
 
-  function cartView() {
-    const lines = cartLines(), s = S().settings;
-    if (!lines.length) {
-      return `<div class="page-h"><h1>Your order</h1></div><div class="empty">${icon('bag')}<h2>Nothing here yet</h2><p>Add dishes from the menu, or see them on your table first.</p>
-        <div class="row" style="justify-content:center;margin-top:14px"><a class="btn" href="#menu">Browse the menu</a><a class="btn ghost" href="#ar">${icon('camera')}Open camera</a></div></div>`;
-    }
-    const b = cartBill();
-    const blocked = lines.filter((l) => !status(X().menuById[l.id]).ok);
-    const rate = s.gstRate;
-    return `<div class="page-h"><a class="btn icon quiet sm" href="#menu" aria-label="Back to menu">${icon('back')}</a><h1>Your order</h1></div>
-    <div class="c-pad" style="display:grid;gap:14px">
-      <div class="row wrap"><div class="seg" role="group" aria-label="Order type"><button data-type="dine-in" aria-pressed="${cart.type === 'dine-in'}">Dine-in</button><button data-type="takeaway" aria-pressed="${cart.type === 'takeaway'}">Takeaway</button></div>
-        <span class="grow"></span>${cart.type === 'dine-in' ? `<button class="btn quiet sm" data-act="table">${icon('dine', 'sm')}${esc(tableLabel())}</button>` : ''}</div>
-      <div class="panel">${lines.map((l, i) => {
-        const st = status(X().menuById[l.id]);
-        return `<div class="cart-line"><span>${Viewer.img(l.model, '')}</span>
-          <div><div class="dish-n" style="font-size:15px">${vmark(l.veg)}<span class="nm">${esc(l.name)}</span></div>
-          <div class="note">${st.ok ? '' : `<span style="color:var(--danger);font-weight:600">${esc(st.label)}. Remove to continue.</span> `}${l.note ? esc(l.note) + ' ' : ''}<button data-note="${i}">${l.note ? 'Edit note' : 'Add note'}</button></div>
-          <div class="faint money" style="font-size:13px">${D.rupees(l.price)} each</div></div>
-          <div style="display:grid;justify-items:end;gap:6px"><b class="money">${D.money(Math.round(l.price * 100) * l.qty)}</b>
-          <div class="stepper"><button data-ldec="${i}" aria-label="Remove one">${icon('minus', 'sm')}</button><span>${l.qty}</span><button data-linc="${i}" aria-label="Add one more">${icon('plus', 'sm')}</button></div></div></div>`;
-      }).join('')}</div>
-      <div><a class="btn ghost sm" href="#menu">${icon('plus', 'sm')}Add more dishes</a></div>
-      <div class="panel" style="padding:14px 16px">
-        <table class="sumtbl"><tbody>
-          <tr><td>Item total</td><td>${D.money(b.sub, true)}</td></tr>
-          ${b.incl ? `<tr class="sub"><td>Includes GST ${rate}%</td><td>${D.money(b.cgst + b.sgst, true)}</td></tr>` : `<tr class="sub"><td>CGST ${rate / 2}%</td><td>${D.money(b.cgst, true)}</td></tr><tr class="sub"><td>SGST ${rate / 2}%</td><td>${D.money(b.sgst, true)}</td></tr>`}
-          ${b.round ? `<tr class="sub"><td>Round off</td><td>${b.round > 0 ? '+' : '−'}${D.money(Math.abs(b.round), true)}</td></tr>` : ''}
-          <tr class="total"><td>To pay</td><td>${D.money(b.total)}</td></tr></tbody></table>
-        <div class="note-line">${icon('info', 'sm')}<span>${b.incl ? 'Prices include GST.' : `GST at ${rate}% is added to menu prices.`} No service charge is added to your bill.</span></div>
+  /* ---------- views ---------- */
+  function heroHead() {
+    return `<header class="c-hero">
+      <div class="c-hero-top">
+        <button class="c-where" data-act="mode" aria-label="Order type: ${esc(whereLabel())}. Change"><small>${esc(whereLabel())}</small><b>${esc(set().name)}${icon('chevD', 'sm')}</b></button>
+        ${acctBtn()}
       </div>
-      <div><h2 style="font-size:17px;margin:4px 0 10px">How would you like to pay?</h2>
-      <div class="paymethods" role="radiogroup" aria-label="Payment method">
-        ${pm('upi', 'upi', 'UPI', 'Scan and pay with any UPI app')}
-        ${pm('card', 'card', 'Card', 'Debit or credit card')}
-        ${pm('counter', 'store', 'Pay at counter', 'Cash, UPI or card when you leave')}
-      </div></div>
-      <button class="btn saffron lg block placebtn" data-act="place" ${blocked.length ? 'disabled' : ''}>Place order ${D.money(b.total)}</button>
+      <h1 class="c-greet">${greeting()}${me && me.name ? `, <em>${esc(firstName(me.name))}</em>` : ''}</h1>
+      <div class="c-searchrow"><label class="c-search">${icon('search')}<input type="search" placeholder="Search coffee, food and more" value="${esc(q)}" data-in="q" aria-label="Search the menu" enterkeyhint="search"></label>
+        <button class="c-filter" data-act="filter" aria-label="Filters" ${vegOnly || sortBy !== 'menu' ? 'data-on="1"' : ''}>${icon('sliders')}</button></div>
+      ${promos()}
+    </header>`;
+  }
+  function homeView() {
+    return `${heroHead()}<div class="c-wrap">${modeNote()}${activeStrip()}${installCard()}${chips()}<div id="c-list">${listHtml()}</div></div>`;
+  }
+  function listHtml() {
+    if (!S().ready) return loading();
+    if (!shown().length) return emptyBox('utensils', 'The menu is being set up', 'Please ask the staff, or check back in a minute.');
+    const L = layout();
+    if (L !== 'phone') return gridSections();
+    const list = filtered();
+    if (!list.length) return noMatch();
+    if (view === 'menu') {
+      const groups = {};
+      for (const d of list) (groups[d.category] = groups[d.category] || []).push(d);
+      return cats().filter((c) => groups[c]).map((c) => `<section class="msec"><div class="sec-h"><h2>${esc(c)}</h2><span>${groups[c].filter((d) => status(d).ok).length} of ${groups[c].length} available</span></div><div class="mlist">${groups[c].map(mrow).join('')}</div></section>`).join('');
+    }
+    return `<div class="sec-h"><h2>${q.trim() ? 'Results' : cat === 'All' ? 'Today’s menu' : esc(cat)}</h2><span>${plural(list.length, 'dish', 'dishes')}</span></div><div class="pgrid">${list.map(card).join('')}</div>`;
+  }
+  function gridSections() {
+    const list = filtered();
+    if (!list.length) return noMatch();
+    if (cat !== 'All' || q.trim()) return `<div class="sec-h"><h2>${q.trim() ? `Results for “${esc(q.trim())}”` : esc(cat)}</h2><span>${plural(list.length, 'dish', 'dishes')}</span></div><div class="pgrid">${list.map(card).join('')}</div>`;
+    const groups = {};
+    for (const d of list) (groups[d.category] = groups[d.category] || []).push(d);
+    return cats().filter((c) => groups[c]).map((c) => `<section class="gsec"><div class="sec-h"><h2>${esc(c)}</h2><span>${plural(groups[c].length, 'dish', 'dishes')}</span></div><div class="pgrid">${groups[c].map(card).join('')}</div></section>`).join('');
+  }
+  function menuView() {
+    return `<header class="c-ph"><h1>Menu</h1>${acctBtn('sm')}</header>
+      <div class="menu-tools"><div class="row"><label class="c-search light">${icon('search')}<input type="search" placeholder="Search the menu" value="${esc(q)}" data-in="q" aria-label="Search the menu" enterkeyhint="search"></label>
+        <button class="vchip" data-act="veg" aria-pressed="${vegOnly}">${vmark(true)}Veg</button></div>${chips()}</div>
+      <div class="c-wrap">${modeNote()}<div id="c-list">${listHtml()}</div></div>`;
+  }
+  function savedView() {
+    const list = shown().filter((d) => saved.includes(d.id));
+    return `${pageHead('Saved dishes', layout() === 'phone')}<div class="c-wrap">${list.length ? `<div class="pgrid">${list.map(card).join('')}</div>`
+      : emptyBox('heart', 'Nothing saved yet', 'Tap the heart on a dish to keep it here for next time.', '<a class="btn" href="#home">Browse the menu</a>')}</div>`;
+  }
+  const pageHead = (t, back) => `<header class="c-ph">${back ? `<a class="c-back" href="#home" aria-label="Back to the menu">${icon('back')}</a>` : ''}<h1>${esc(t)}</h1></header>`;
+
+  /* tablet and desktop: category rail, top bar, order panel */
+  function rail(v) {
+    const first = (c) => shown().find((d) => d.category === c);
+    const act = myOrders().some(isActive);
+    const link = (k, ic, l, extra = '') => `<a class="r-link${v === k ? ' on' : ''}" href="#${k}" ${v === k ? 'aria-current="page"' : ''}>${icon(ic)}<span>${l}</span>${extra}</a>`;
+    return `<aside class="c-rail">
+      <a class="r-brand" href="#home" aria-label="${esc(set().name)}, menu"><span class="mark">${icon('cup')}</span><b>${esc(set().name)}</b></a>
+      <nav class="r-cats" aria-label="Categories">${['All', ...cats()].map((c) => { const d = c === 'All' ? null : first(c); return `<button class="r-cat" data-cat="${esc(c)}" aria-pressed="${v === 'home' && cat === c && !q.trim()}"><span class="r-ic">${d ? Viewer.img(d.model, '') : icon('explore')}</span><span>${esc(c)}</span></button>`; }).join('')}</nav>
+      <nav class="r-foot" aria-label="Your account">${link('orders', 'receipt', 'Orders', act ? '<i class="nd"></i>' : '')}${link('saved', 'heart', 'Saved')}${link('account', 'user', me ? 'Account' : 'Sign in')}${installState() !== 'installed' ? `<button class="r-link" data-act="install">${icon('install')}<span>Install</span></button>` : ''}</nav>
+    </aside>`;
+  }
+  function topbar() {
+    return `<header class="t-top">
+      <div class="t-hi"><h1>${greeting()}${me && me.name ? `, <em>${esc(firstName(me.name))}</em>` : ''}</h1><p>${esc(D.dateLong(Date.now()))}</p></div>
+      <label class="t-search">${icon('search')}<input type="search" placeholder="Search the menu" value="${esc(q)}" data-in="q" aria-label="Search the menu"></label>
+      <button class="t-chip" data-act="veg" aria-pressed="${vegOnly}">${vmark(true)}Veg only</button>
+      <button class="t-chip where" data-act="mode">${icon(cart.type === 'dine-in' ? 'dine' : 'takeaway', 'sm')}<span>${esc(cart.type === 'dine-in' ? (cart.table ? `Table ${cart.table}` : 'Dine-in') : 'Takeaway')}</span>${icon('chevD', 'sm')}</button>
+      ${acctBtn()}
+    </header>`;
+  }
+  function tabHome() {
+    return `${topbar()}<div class="t-body">${modeNote()}${activeStrip()}${installCard()}${promos()}<div id="c-list">${listHtml()}</div></div>`;
+  }
+  function panel() {
+    const lines = cartLines(), act = myOrders().filter(isActive);
+    const head = `<div class="op-h"><div class="grow"><h2>${lines.length ? 'Current order' : 'Your order'}</h2><button class="op-where" data-act="mode">${icon(cart.type === 'dine-in' ? 'dine' : 'takeaway', 'sm')}${esc(whereLabel())}</button></div>${lines.length ? '<button class="btn xs ghost" data-act="clear-cart">Clear</button>' : ''}</div>`;
+    if (!lines.length) return `${head}${act.length ? `<div class="op-act">${act.map(activeO).join('')}</div>` : ''}<div class="op-empty"><span class="op-ill">${icon('bag')}</span><b>No dishes yet</b><span>Tap a dish to add it to your order.</span></div>`;
+    const p = cartParts();
+    return `${head}<div class="op-top">${p.top}</div><div class="op-lines clines">${p.list}</div><div class="op-bottom">${p.bottom}</div>`;
+  }
+
+  /* cart: shared by the phone page and the tablet order panel */
+  function cline(l) {
+    const d = X().menuById[l.id], s = d ? status(d) : { ok: false, label: 'No longer on the menu' };
+    return `<div class="cline">
+      <span class="cl-img">${Viewer.img(l.model, '')}</span>
+      <div class="cl-b"><div class="cl-n">${vmark(l.veg)}<span>${esc(l.name)}</span></div>
+        ${l.ex.length ? `<div class="cl-x">${esc(l.ex.map((x) => x.name).join(', '))}</div>` : ''}
+        ${!s.ok ? `<div class="cl-bad">${esc(s.label)}. Remove it to continue.</div>` : ''}
+        <button class="cl-note" data-note="${esc(l.key)}">${l.note ? `${icon('edit', 'sm')}${esc(l.note)}` : `${icon('plus', 'sm')}Note for the kitchen`}</button>
+        <div class="cl-f"><b class="money">${D.money(Math.round(l.price * 100) * l.qty)}</b><div class="stepper sm"><button data-ldec="${esc(l.key)}" aria-label="One less">${icon('minus', 'sm')}</button><span>${l.qty}</span><button data-linc="${esc(l.key)}" aria-label="One more">${icon('plus', 'sm')}</button></div></div></div></div>`;
+  }
+  function pointsRow(b) {
+    const s = set(); if (s.loyalty === false) return '';
+    const earn = D.earnFor(b.total, s);
+    if (!me) return `<button class="pts-row" data-act="signin">${icon('ticket')}<span class="grow"><b>Earn ${earn} point${earn === 1 ? '' : 's'} on this order</b><small>Sign in with your phone number</small></span>${icon('chevR', 'sm')}</button>`;
+    const p = pts(), can = D.redeemable(p.balance, b.sub, s);
+    if (!can) return `<div class="pts-row">${icon('ticket')}<span class="grow"><b>You have ${p.balance} point${p.balance === 1 ? '' : 's'}</b><small>${p.balance < (s.minRedeem || 0) ? `Use them from ${esc(s.minRedeem)} points.` : 'Points pay up to half the item total.'} This order earns ${earn}.</small></span></div>`;
+    return `<label class="pts-row">${icon('ticket')}<span class="grow"><b>Use ${can} points, save ${D.rupees(can)}</b><small>You have ${p.balance}. This order earns ${earn} more.</small></span><span class="switch"><input type="checkbox" data-usepts ${cart.usePts ? 'checked' : ''} aria-label="Use points"></span></label>`;
+  }
+  const sumRows = (b) => `<div><span>Item total</span><span>${D.money(b.sub, true)}</span></div>
+    ${b.disc ? `<div class="good"><span>${b.redeem ? `Points used (${b.redeem})` : 'Discount'}</span><span>−${D.money(b.disc, true)}</span></div>` : ''}
+    ${b.incl ? `<div class="sub"><span>Includes GST ${b.rate}%</span><span>${D.money(b.cgst + b.sgst, true)}</span></div>` : `<div class="sub"><span>CGST ${b.rate / 2}%</span><span>${D.money(b.cgst, true)}</span></div><div class="sub"><span>SGST ${b.rate / 2}%</span><span>${D.money(b.sgst, true)}</span></div>`}
+    ${b.round ? `<div class="sub"><span>Round off</span><span>${b.round > 0 ? '+' : '−'}${D.money(Math.abs(b.round), true)}</span></div>` : ''}
+    <div class="tot"><span>To pay</span><span>${D.money(b.total)}</span></div>`;
+  const PAYNOTE = { counter: 'Pay with cash, UPI or card at the counter when your order is ready.', upi: 'Pay now with any UPI app. The staff confirm it.', card: 'Card payments run in test mode for now.' };
+  const pm = (k, ic, t) => `<button class="pm" role="radio" aria-checked="${payMethod === k}" data-pm="${k}">${icon(ic)}<span>${t}</span></button>`;
+  function cartParts() {
+    const lines = cartLines(), b = cartBill(), s = set();
+    const bad = lines.filter((l) => { const d = X().menuById[l.id]; return !d || !status(d).ok; }).length;
+    const paused = s.takeaway === false && cart.type === 'takeaway';
+    const top = `<div class="seg full" role="group" aria-label="Order type"><button data-type="dine-in" aria-pressed="${cart.type === 'dine-in'}">${icon('dine', 'sm')}Dine-in</button><button data-type="takeaway" aria-pressed="${cart.type === 'takeaway'}">${icon('takeaway', 'sm')}Takeaway</button></div>
+      ${cart.type === 'dine-in' ? `<button class="where-row" data-act="table">${icon('table')}<span class="grow"><b>${cart.table ? `Table ${esc(cart.table)}` : 'Choose your table'}</b><small>We bring the order to your table</small></span><span class="link">Change</span></button>`
+        : `<label class="where-row">${icon('clock')}<span class="grow"><b>Pick up at the counter</b><small>We alert you when it’s ready</small></span><select class="in sm" data-pickup aria-label="Pick-up time">${[0, 15, 30, 45, 60].map((m) => `<option value="${m}" ${+cart.pickup === m ? 'selected' : ''}>${m ? `In ${m} min` : 'When ready'}</option>`).join('')}</select></label>`}`;
+    const bottom = `${pointsRow(b)}<div class="sum">${sumRows(b)}</div>
+      <p class="fine">${b.incl ? 'Prices include GST.' : `GST ${b.rate}% is added to menu prices.`} No service charge is added.</p>
+      <div class="paym" role="radiogroup" aria-label="Payment">${pm('counter', 'store', 'At counter')}${pm('upi', 'upi', 'UPI')}${pm('card', 'card', 'Card')}</div>
+      <p class="fine pay-note">${PAYNOTE[payMethod]}</p>
+      ${paused ? '<p class="cl-bad">Takeaway orders are paused right now.</p>' : ''}
+      <button class="btn lg block place" data-act="place" ${bad || paused ? 'disabled' : ''}>${bad ? 'Remove unavailable dishes' : `<span>Place order</span><b>${D.money(b.total)}</b>`}</button>`;
+    return { top, list: lines.map(cline).join(''), bottom };
+  }
+  function cartView() {
+    const head = pageHead('Your cart', true);
+    if (!cartLines().length) return `${head}<div class="c-wrap">${activeStrip()}${emptyBox('bag', 'Your cart is empty', 'Add something tasty from the menu.', '<a class="btn" href="#home">Browse the menu</a>')}</div>`;
+    const p = cartParts();
+    return `${head}<div class="c-wrap cartpage">${p.top}<div class="clines">${p.list}</div><a class="addmore" href="#${layout() === 'phone' ? 'menu' : 'home'}">${icon('plus', 'sm')}Add more dishes</a>${p.bottom}</div>`;
+  }
+
+  /* orders and tracking */
+  const STEPS = [['new', 'Placed'], ['preparing', 'Preparing'], ['ready', 'Ready'], ['served', 'Done']];
+  function trackCard(o, inSheet) {
+    const [k, t] = stText(o);
+    const idx = o.status === 'cancelled' ? -1 : Math.max(0, STEPS.findIndex((s) => s[0] === o.status));
+    const label = (s) => (s[0] === 'served' ? (o.type === 'takeaway' ? 'Collected' : 'Served') : s[1]);
+    const running = !untilOf(o);
+    return `<article class="track ${k}"${inSheet ? '' : ` data-order="${esc(o.id)}" role="button" tabindex="0" aria-label="Order ${esc(o.id)}, token ${esc(o.token || '')}"`}>
+      <div class="tk">
+        <div class="tk-num"><small>Token</small><b>${esc(o.token || '–')}</b></div>
+        <div class="tk-st"><span class="st-pill ${k}">${esc(t)}</span><div class="tk-time">${icon('timer', 'sm')}${timer(o, 'tk-clock')}<small>${o.status === 'cancelled' ? '' : running ? 'waiting' : 'to prepare'}</small></div><small class="tk-where">${esc(whereOf(o))} · ${esc(o.id)}</small></div>
+      </div>
+      ${o.status === 'cancelled' ? '' : `<ol class="steps">${STEPS.map((s, i) => `<li class="${i < idx || (i === idx && o.status === 'served') ? 'done' : i === idx ? 'now' : ''}"><i></i><span>${label(s)}</span></li>`).join('')}</ol>`}
+      <p class="tk-msg">${esc(msgOf(o))}</p>
+    </article>`;
+  }
+  function orow(o) {
+    const [k, t] = stText(o);
+    return `<button class="orow" data-order="${esc(o.id)}"><span class="orow-l"><b>${esc(o.id)}${o.token ? ` · Token ${esc(o.token)}` : ''}</b><small>${esc(when(o.createdAt))} · ${esc(whereOf(o))} · ${plural(items(o), 'item')}</small></span><span class="orow-r"><b class="money">${D.money(o.total)}</b><span class="st-pill ${k}">${esc(t)}</span></span></button>`;
+  }
+  function ordersView() {
+    const list = myOrders(), act = list.filter(isActive), past = list.filter((o) => !isActive(o));
+    return `${pageHead('Your orders', layout() === 'phone')}<div class="c-wrap">
+      ${act.length ? `<h2 class="sec-t">In progress</h2><div class="tracks">${act.map((o) => trackCard(o, false)).join('')}</div>` : ''}
+      ${past.length ? `<h2 class="sec-t">Past orders</h2><div class="olist">${past.slice(0, 40).map(orow).join('')}</div>` : ''}
+      ${list.length ? '' : emptyBox('receipt', 'No orders yet', 'Your token, live status and bills show up here after you order.', '<a class="btn" href="#home">Browse the menu</a>')}
+      ${me ? '' : `<button class="nudge" data-act="signin">${icon('user')}<span class="grow"><b>Sign in to see your orders on any phone</b><small>And earn points on every order</small></span>${icon('chevR', 'sm')}</button>`}
     </div>`;
   }
-  const pm = (k, ic, t, sub) => `<button class="pm" role="radio" aria-checked="${payMethod === k}" data-pm="${k}"><span class="ico">${icon(ic)}</span><span><b>${t}</b><small>${sub}</small></span><span class="radio"></span></button>`;
 
-  const myOrders = () => S().orders.filter((o) => o.customer === me());
-  function payChip(o) {
-    const p = o.pay || {};
-    if (o.status === 'cancelled') return '<span class="chip">Cancelled</span>';
-    if (p.status === 'paid') return `<span class="chip ok">${icon('check', 'sm')}Paid</span>`;
-    if (p.status === 'refunded') return '<span class="chip">Refunded</span>';
-    if (p.status === 'pending') return '<span class="chip warn">UPI checking</span>';
-    return '<span class="chip bad">Pay at counter</span>';
+  /* account */
+  const signinFields = () => `
+    <label class="field"><span>Your name</span><input class="in" name="name" autocomplete="name" maxlength="40" placeholder="Only needed the first time"></label>
+    <label class="field"><span>Mobile number</span><span class="in-pre"><b>+91</b><input class="in" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="14" placeholder="98765 43210"></span></label>
+    <label class="field"><span>4-digit PIN</span><input class="in pin" name="pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="4" placeholder="••••"></label>
+    <p class="field-err" data-err role="alert"></p>
+    <button class="btn lg block" type="submit">Continue</button>
+    <p class="fine">New here? This creates your account with that PIN. Next time, use the same number and PIN. You won’t be asked for the PIN again on this phone.</p>`;
+  const notifyState = () => (!UI.canNotify() ? 'unsupported' : Notification.permission);
+  function accountRows() {
+    const inst = installState(), ns = notifyState();
+    const row = (attrs, ic, t, sub) => { const tag = attrs.startsWith('href') ? 'a' : 'button'; return `<${tag} class="rowlink" ${attrs}>${icon(ic)}<span class="grow"><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</span>${icon('chevR', 'sm')}</${tag}>`; };
+    return `<div class="rows">
+      ${row('href="#orders"', 'receipt', 'Your orders', 'Tokens, live status and bills')}
+      ${row('href="#saved"', 'heart', 'Saved dishes', saved.length ? plural(saved.length, 'dish', 'dishes') : 'Tap the heart on any dish')}
+      ${row('data-act="mode"', cart.type === 'dine-in' ? 'dine' : 'takeaway', 'Order type', esc(whereLabel()))}
+      ${inst !== 'installed' ? row('data-act="install"', 'install', 'Install the app', 'Order ahead from your home screen') : ''}
+      ${ns !== 'unsupported' ? row('data-act="notify"', 'bell', 'Order alerts', ns === 'granted' ? 'On for this phone' : ns === 'denied' ? 'Blocked in your browser settings' : 'Get an alert when your order is ready') : ''}
+      ${row('data-act="about"', 'store', 'About the café', esc(set().address))}
+    </div>`;
   }
-  const STEPS = [['new', 'Placed'], ['preparing', 'Preparing'], ['ready', 'Ready'], ['served', 'Served']];
-  function statusChip(o) {
-    if (o.status === 'cancelled') return '<span class="chip bad">Cancelled</span>';
-    const m = { new: ['new', 'Placed'], preparing: ['info', 'Preparing'], ready: ['ok', 'Ready'], served: ['', 'Served'] }[o.status] || ['', o.status];
-    return `<span class="chip ${m[0]}"><span class="dot"></span>${m[1]}</span>`;
-  }
-  function billsView() {
-    const list = myOrders();
-    const body = !list.length ? `<div class="empty">${icon('receipt')}<h2>No bills yet</h2><p>Orders you place on this phone show up here with their order ID.</p><a class="btn" href="#menu" style="margin-top:12px">Browse the menu</a></div>`
-      : `<div class="panel" style="overflow:hidden;margin:0 16px">${list.map((o) => {
-        const n = (o.items || []).reduce((s, l) => s + l.qty, 0);
-        const when = D.startOfDay() === D.startOfDay(o.createdAt) ? `Today ${D.time12(o.createdAt)}` : `${D.dateShort(o.createdAt)}, ${D.time12(o.createdAt)}`;
-        return `<button class="bill-row" data-order="${esc(o.id)}"><div><div class="oid">${esc(o.id)}</div><div class="meta">${when}, ${n} item${n > 1 ? 's' : ''}${o.table ? `, Table ${o.table}` : o.type === 'takeaway' ? ', Takeaway' : ''}</div></div>
-          <div style="display:grid;gap:6px;justify-items:end"><div class="tot">${D.money(o.total)}</div><div class="chips">${statusChip(o)}${payChip(o)}</div></div></button>`;
-      }).join('')}</div>`;
-    return `<div class="page-h"><h1>Your bills</h1></div>${body}`;
+  function accountView() {
+    const s = set(), back = layout() === 'phone', staff = '<p class="staff-link"><a href="#staff">Café staff sign-in</a></p>';
+    if (!me) {
+      return `${pageHead('Account', back)}<div class="c-wrap acc"><div class="acc-hero"><span class="mark lg">${icon('cup')}</span><h2>Sign in to ${esc(s.name)}</h2><p>Order ahead for takeaway, follow your token live, keep every bill and earn points.</p>
+        <form class="signin" data-signin novalidate>${signinFields()}</form></div>${accountRows()}${staff}</div>`;
+    }
+    const p = pts();
+    return `${pageHead('Account', back)}<div class="c-wrap acc">
+      <div class="acc-card"><span class="avatar">${esc(UI.initials(me.name)) || icon('user')}</span><span class="grow"><b>${esc(me.name || 'Guest')}</b><small>${esc(D.fmtPhone(me.phone))}</small></span><button class="btn xs ghost" data-act="signout">${icon('logout', 'sm')}Sign out</button></div>
+      ${s.loyalty !== false ? `<div class="pts-card"><div class="grow"><small>Your points</small><b>${p.balance}</b><span>${p.balance ? `Worth ${D.rupees(p.balance)} off` : 'Start earning today'}${p.pending ? ` · ${p.pending} more after payment` : ''}</span></div><span class="pts-ic">${icon('ticket')}</span><p>1 point for every ₹${esc(s.earnPer)} you pay. Use ${esc(s.minRedeem)} or more to save on an order.</p></div>` : ''}
+      ${accountRows()}${staff}</div>`;
   }
 
   /* ---------- render ---------- */
-  function render() {
+  function bnav(v) {
+    const n = count(), act = myOrders().some(isActive);
+    const it = (k, ic, l, extra = '') => `<a href="#${k}" class="${v === k ? 'on' : ''}" ${v === k ? 'aria-current="page"' : ''}>${icon(ic)}<span>${l}</span>${extra}</a>`;
+    return `<nav class="c-bnav" aria-label="Main">${it('home', 'home', 'Home')}${it('menu', 'explore', 'Menu')}${it('cart', 'bag', 'Cart', n ? `<b class="nb">${n}</b>` : '')}${it('orders', 'receipt', 'Orders', act ? '<i class="nd"></i>' : '')}${it('account', 'user', me ? 'Account' : 'Sign in')}</nav>`;
+  }
+  function cartbar(v, L) {
+    const n = count();
+    if (!n || L === 'wide' || (L === 'phone' && !['home', 'menu', 'saved'].includes(v)) || (L === 'tab' && v === 'cart')) return '';
+    const b = cartBill();
+    return `<a class="c-cartbar" href="#cart"><span class="cb-n">${n}</span><span class="grow"><b>View cart</b><small>${D.money(b.sub)}${b.incl ? ', GST included' : ' plus GST'}</small></span>${icon('arrowR')}</a>`;
+  }
+  function render(keep) {
     if (!root) return;
-    const scroll = window.scrollY;
-    const html = view === 'cart' ? cartView() : view === 'bills' ? billsView() : menuView();
-    root.innerHTML = `<div class="cust" data-view="${view}">${html}${cartbar()}${nav()}</div>`;
-    if (view === 'menu' || view === 'ar') mountHero();
-    if (view === 'menu') window.scrollTo(0, scroll); else window.scrollTo(0, 0);
+    const L = layout();
+    let v = view;
+    if (L === 'wide' && v === 'cart') v = 'home';
+    if (L !== 'phone' && v === 'menu') v = 'home';
+    const y = window.scrollY, same = keep || (v === lastView && L === lastLayout);
+    lastView = v; lastLayout = L;
+    const views = { home: L === 'phone' ? homeView : tabHome, menu: menuView, cart: cartView, orders: ordersView, account: accountView, saved: savedView };
+    const body = (views[v] || views.home)();
+    root.innerHTML = `<div class="capp ${L}" data-view="${v}">${L === 'phone' ? '' : rail(v)}<div class="c-main">${body}</div>${L === 'wide' ? `<aside class="c-order${view === 'cart' ? ' focus' : ''}" aria-label="Your order">${panel()}</aside>` : ''}${cartbar(v, L)}${L === 'phone' ? bnav(v) : ''}</div>`;
+    window.scrollTo(0, same ? y : 0);
   }
-  function mountHero() {
-    if (AR.isOpen() || openSheet) return;
-    const el = $('[data-stage=hero]', root);
-    if (!el || !Viewer.ok()) return;
-    Viewer.mount(el, Viewer.studio({ key: heroKey || 'cappuccino', table: true, fit: 1.12, el: 0.52, az: 0.4, interactive: false }));
-  }
-  // light refresh of counts without rebuilding the whole page
-  function refreshBits() {
-    if (!root) return;
-    if (view === 'menu') {
-      const list = $('#menu-list', root); if (list) list.innerHTML = menuList();
-      const old = $('.cartbar', root); if (old) old.remove();
-      const cb = cartbar(); if (cb) $('.cust', root).insertAdjacentHTML('beforeend', cb);
-      const nv = $('.bnav', root); if (nv) nv.outerHTML = nav();
-    } else if (view === 'cart') render();
-    if (AR.isOpen()) AR.refresh();
-    if (openSheet && openSheet.refresh) openSheet.refresh();
-  }
-
-  /* ---------- AR ---------- */
-  function arDishes() {
-    const all = S().menu.filter((d) => status(d).ok && (!vegOnly || d.veg));
-    return arCat && arCat !== 'All' ? all.filter((d) => d.category === arCat) : all;
-  }
-  let arCat = 'All';
-  function openAR(startId) {
-    AR.open({
-      dishes: arDishes(), startId, categories: cats().filter((c) => S().menu.some((d) => d.category === c && status(d).ok)), category: arCat,
-      getQty: qty, status, cartCount: lineCount, cartTotal: () => cartBill().sub,
-      onAdd: (d, n) => { if (add(d, n) && n > 0) toast(`${d.name} added`, 'ok', 1400); },
-      onClose: () => { location.hash = 'menu'; },
-      onCart: () => { location.hash = 'cart'; },
-      onCategory: (c) => { arCat = c; AR.update({ dishes: arDishes(), category: c }); },
-    });
+  // keep typing smooth: while the search box has focus only the list and counters change
+  function refresh() {
+    if (!root || !document.body.classList.contains('c-mode')) return;
+    const a = document.activeElement;
+    if (a && root.contains(a) && a.matches('[data-in=q]')) {
+      const list = $('#c-list', root); if (list) list.innerHTML = listHtml();
+      const op = $('.c-order', root); if (op) op.innerHTML = panel();
+      const nav = $('.c-bnav', root); if (nav) nav.outerHTML = bnav(lastView);
+      const cb = $('.c-cartbar', root), nb = cartbar(lastView, lastLayout);
+      if (cb) cb.outerHTML = nb || ''; else if (nb) $('.capp', root).insertAdjacentHTML('beforeend', nb);
+      return;
+    }
+    render(true);
   }
 
   /* ---------- sheets ---------- */
+  const sheetish = () => layout() === 'phone';
   function dishSheet(id) {
-    const d = X().menuById[id]; if (!d) return;
-    let n = 1, note = '';
+    const d = X().menuById[id]; if (!d || !D.visible(d)) return;
+    let n = 1, note = '', ex = [];
     const m = modal({
-      title: d.name, cls: 'dish-sheet',
-      body: `<div class="dsheet-stage"><div class="stage" data-stage="detail"></div><span class="hint">Drag to turn, pinch to zoom</span><a class="btn white sm" href="#ar" data-view-ar style="position:absolute;top:12px;right:14px;box-shadow:0 2px 8px rgba(18,39,95,.15)">${icon('camera', 'sm')}See it on my table</a></div>
-        <div style="margin-top:14px" data-info></div>`,
-      foot: '',
-      onClose: () => { openSheet = null; Viewer.unmount($('[data-stage=detail]', m.el)); mountHero(); },
+      title: d.name, cls: 'dish-sheet', sheet: sheetish(), wide: !sheetish(), back: true, bare: true, foot: '',
+      body: `<div class="ds"><div class="ds-stage"><div class="stage" data-stage="detail" role="img" aria-label="${esc(d.name)} in 3D"></div>
+          <button class="ds-fav" data-dfav aria-label="Save this dish"></button>
+          <div class="ds-tools"><span class="ds-hint">${icon('rotate', 'sm')}Drag to turn</span><button class="btn sm vrbtn" data-vr>${icon('vr', 'sm')}View in VR</button></div></div>
+        <div class="ds-info" data-info></div></div>`,
+      onClose: () => { if (openSheet === m) openSheet = null; if (VR.isOpen()) VR.close(); Viewer.unmount($('[data-stage=detail]', m.el)); },
     });
     openSheet = m;
+    const mount3d = () => { const c = Viewer.mount($('[data-stage=detail]', m.el), Viewer.studio({ key: d.model, fit: 0.92, el: 0.5, table: true })); if (!c) $('.ds-stage', m.el).classList.add('no3d'); };
+    const foot = () => {
+      const s = status(d), unit = D.lineUnit(d, ex);
+      m.foot.innerHTML = s.ok ? `<div class="stepper lg"><button data-sdec aria-label="One less">${icon('minus')}</button><span>${n}</span><button data-sinc aria-label="One more">${icon('plus')}</button></div><button class="btn lg grow add-to" data-sadd><span>Add to cart</span><b>${D.money(Math.round(unit * 100) * n)}</b></button>`
+        : '<button class="btn ghost block" data-sclose>Close</button>';
+    };
     const draw = () => {
-      const s = status(d);
-      $('[data-info]', m.el).innerHTML = `<div class="row" style="align-items:flex-start"><div class="grow"><div class="dish-n" style="font-size:20px">${vmark(d.veg)}<span>${esc(d.name)}</span></div>
-          <div class="kv" style="margin-top:6px">${d.kcal ? `<span>${icon('flame', 'sm')}${d.kcal} kcal</span>` : ''}${d.prep ? `<span>${icon('clock', 'sm')}${d.prep} min</span>` : ''}${(d.tags || []).map((t) => `<span class="chip new">${esc(t)}</span>`).join('')}</div></div>
-          <div class="dish-p" style="font-size:21px">${D.rupees(d.price)}</div></div>
-        <p class="muted" style="margin:10px 0 14px">${esc(d.desc || '')}</p>
-        ${s.ok ? `<label class="field"><span>Note for the kitchen</span><input class="in" maxlength="80" placeholder="Less sugar, no onion, extra hot" data-note-in value="${esc(note)}"></label>` : `<div class="banner">${icon('clock')}<span>${esc(s.label)}.${s.reason === 'stock' ? ' The kitchen has run out for today.' : ''}</span></div>`}`;
-      const f = m.foot;
-      f.style.justifyContent = 'space-between';
-      f.innerHTML = s.ok ? `<div class="stepper lg"><button data-sdec aria-label="One less">${icon('minus')}</button><span>${n}</span><button data-sinc aria-label="One more">${icon('plus')}</button></div><button class="btn saffron grow" data-sadd>Add to order ${D.money(Math.round(d.price * 100) * n)}</button>` : `<button class="btn ghost block" data-x-close>Close</button>`;
-      const ni = $('[data-note-in]', m.el); if (ni) ni.oninput = (e) => { note = e.target.value; };
+      const s = status(d), fav = saved.includes(d.id), offer = d.was > d.price, r = reserve();
+      const facts = [d.kcal ? ['flame', `${d.kcal} kcal`] : null, d.prep ? ['clock', `${d.prep} min`] : null, d.size ? ['cup', d.size] : null, d.from && d.to ? ['timer', `${D.hm(d.from)} to ${D.hm(d.to)}`] : null].filter(Boolean);
+      $('[data-info]', m.el).innerHTML = `
+        <div class="ds-head"><div class="grow"><div class="ds-cat">${vmark(d.veg)}<span>${d.veg ? 'Vegetarian' : 'Non-vegetarian'} · ${esc(d.category)}</span></div><h2 class="ds-name">${esc(d.name)}</h2></div>
+          <div class="ds-price">${D.rupees(d.price)}${offer ? `<s>${D.rupees(d.was)}</s>` : ''}</div></div>
+        ${(d.tags || []).length ? `<div class="ds-tags">${d.tags.map((t) => `<span class="tagc ${t === 'Bestseller' ? 'best' : ''}">${t === 'Bestseller' ? icon('star', 'fill sm') : ''}${esc(t)}</span>`).join('')}</div>` : ''}
+        ${facts.length ? `<div class="ds-facts">${facts.map(([ic, t]) => `<span>${icon(ic, 'sm')}${esc(t)}</span>`).join('')}</div>` : ''}
+        ${d.desc ? `<p class="ds-desc">${esc(d.desc)}</p>` : ''}
+        ${d.inside ? `<div class="ds-sec"><h3>What’s inside</h3><p>${esc(d.inside)}</p></div>` : ''}
+        <div class="ds-sec"><h3>Allergens</h3>${(d.allergens || []).length ? `<div class="ds-alg">${d.allergens.map((a) => `<span>${esc(a)}</span>`).join('')}</div>` : '<p>None of the common allergens. Ask the staff if you have a severe allergy.</p>'}</div>
+        ${!s.ok ? `<div class="banner warn">${icon(s.reason === 'time' ? 'clock' : 'alert')}<span>${esc(s.label)}.${s.reason === 'stock' ? ' The kitchen has run out for today.' : ''}</span></div>` : s.low ? `<p class="ds-low">${icon('flame', 'sm')}Only ${s.portions} left today</p>` : ''}
+        ${s.ok && (d.extras || []).length ? `<div class="ds-sec"><h3>Add-ons</h3><div class="ds-ex">${d.extras.map((x) => { const okx = D.extraOk(x, X().stockMap, r); return `<label class="exrow${okx ? '' : ' off'}"><input type="checkbox" data-ex="${esc(x.id)}" ${ex.includes(x.id) ? 'checked' : ''} ${okx ? '' : 'disabled'}><span class="grow">${esc(x.name)}${okx ? '' : ' <small>Out of stock</small>'}</span><span class="money">${x.price ? '+' + D.rupees(x.price) : 'Free'}</span></label>`; }).join('')}</div></div>` : ''}
+        ${s.ok ? `<div class="ds-sec"><h3>Note for the kitchen</h3><input class="in" maxlength="80" placeholder="Less sugar, no onion, extra hot" data-dnote value="${esc(note)}" aria-label="Note for the kitchen"></div>` : ''}`;
+      const fb = $('[data-dfav]', m.el); fb.setAttribute('aria-pressed', fav); fb.innerHTML = icon('heart', fav ? 'fill' : '');
+      foot();
     };
     draw();
-    m.refresh = draw;
+    m.refresh = () => { const a = document.activeElement; if (a && a.matches && a.matches('[data-dnote]')) return; draw(); };
+    m.el.addEventListener('input', (e) => { if (e.target.matches('[data-dnote]')) note = e.target.value; });
+    m.el.addEventListener('change', (e) => { const x = e.target.closest('[data-ex]'); if (x) { ex = x.checked ? [...ex, x.dataset.ex] : ex.filter((k) => k !== x.dataset.ex); foot(); } });
     m.el.addEventListener('click', (e) => {
-      if (e.target.closest('[data-sinc]')) { n = Math.min(20, n + 1); draw(); }
-      if (e.target.closest('[data-sdec]')) { n = Math.max(1, n - 1); draw(); }
-      if (e.target.closest('[data-sadd]')) {
-        let okc = 0; for (let k = 0; k < n; k++) if (add(d, 1, note.trim())) okc++;
-        if (okc) { toast(`${okc} × ${d.name} added`); m.close(); }
-      }
-      if (e.target.closest('[data-x-close]')) m.close();
-      if (e.target.closest('[data-view-ar]')) { e.preventDefault(); m.close(); pendingStart = d.id; location.hash = 'ar'; if (view === 'ar') { AR.close(); openAR(d.id); } }
+      const t = e.target;
+      if (t.closest('[data-sinc]')) { n = Math.min(20, n + 1); foot(); }
+      else if (t.closest('[data-sdec]')) { n = Math.max(1, n - 1); foot(); }
+      else if (t.closest('[data-sadd]')) { let k = 0; for (let i = 0; i < n; i++) if (add(d, 1, note, ex)) k++; if (k) { toast(`${k} × ${d.name} added`); m.close(); } }
+      else if (t.closest('[data-sclose]')) m.close();
+      else if (t.closest('[data-dfav]')) { toggleSaved(d.id); draw(); }
+      else if (t.closest('[data-vr]')) openVR(d.id, () => { if (m.el.isConnected) mount3d(); });
     });
-    setTimeout(() => Viewer.mount($('[data-stage=detail]', m.el), Viewer.studio({ key: d.model, fit: 0.86, el: 0.55 })), 30);
+    setTimeout(mount3d, 40);
   }
-  let pendingStart = null;
-
-  function tableSheet() {
-    const n = S().settings.tables || 12;
+  function openVR(startId, after) {
+    VR.open({ dishes: shown(), startId, status, getQty: qty, onAdd: (dd, k) => { if (add(dd, k) && k > 0) toast(`${dd.name} added`, 'ok', 1400); }, onClose: () => { if (after) after(); } });
+  }
+  function modeSheet() {
+    const n = set().tables || 12;
     const m = modal({
-      title: 'Where are you sitting?',
-      body: `<div class="seg" style="margin-bottom:14px"><button data-tt="dine-in" aria-pressed="${cart.type === 'dine-in'}">Dine-in</button><button data-tt="takeaway" aria-pressed="${cart.type === 'takeaway'}">Takeaway</button></div>
-        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px" ${cart.type === 'takeaway' ? 'hidden' : ''} data-tables>${Array.from({ length: n }, (_, i) => `<button class="btn ${cart.table === i + 1 ? '' : 'ghost'}" data-t="${i + 1}">${i + 1}</button>`).join('')}</div>
-        <p class="faint" style="font-size:13px;margin:12px 0 0">The table number is printed on the QR card at your table.</p>`,
-      foot: false,
+      title: 'How would you like your order?', sheet: sheetish(), back: true, foot: false, cls: 'mode-sheet',
+      body: `<div class="mode-cards"><button class="mode-c" data-mt="dine-in" aria-pressed="${cart.type === 'dine-in'}">${icon('dine', 'lg')}<b>Dine-in</b><small>We bring it to your table</small></button><button class="mode-c" data-mt="takeaway" aria-pressed="${cart.type === 'takeaway'}">${icon('takeaway', 'lg')}<b>Takeaway</b><small>Collect it at the counter</small></button></div>
+        <div data-tables ${cart.type === 'dine-in' ? '' : 'hidden'}><h3 class="sheet-sub">Your table</h3><div class="tgrid">${Array.from({ length: n }, (_, i) => `<button data-t="${i + 1}" aria-pressed="${+cart.table === i + 1}">${i + 1}</button>`).join('')}</div><p class="fine">The number is on the QR card on your table.</p></div>
+        <div data-pick ${cart.type === 'takeaway' ? '' : 'hidden'}><h3 class="sheet-sub">Pick up</h3><div class="pills">${[0, 15, 30, 45, 60].map((mm) => `<button class="pill" data-pk="${mm}" aria-pressed="${+cart.pickup === mm}">${mm ? `In ${mm} min` : 'When ready'}</button>`).join('')}</div><button class="btn block" data-done style="margin-top:18px">Done</button></div>`,
     });
     m.el.addEventListener('click', (e) => {
-      const t = e.target.closest('[data-t]'), tt = e.target.closest('[data-tt]');
-      if (tt) { cart.type = tt.dataset.tt; saveCart(); if (cart.type === 'takeaway') { m.close(); render(); } else { $$('[data-tt]', m.el).forEach((b) => b.setAttribute('aria-pressed', b === tt)); $('[data-tables]', m.el).hidden = false; } }
-      if (t) { cart.table = +t.dataset.t; cart.type = 'dine-in'; saveCart(); m.close(); render(); toast(`Table ${cart.table}`); }
+      const mt = e.target.closest('[data-mt]'), t = e.target.closest('[data-t]'), pk = e.target.closest('[data-pk]');
+      if (mt) { cart.type = mt.dataset.mt; saveCart(); $$('[data-mt]', m.el).forEach((b) => b.setAttribute('aria-pressed', b === mt)); $('[data-tables]', m.el).hidden = cart.type !== 'dine-in'; $('[data-pick]', m.el).hidden = cart.type !== 'takeaway'; refresh(); }
+      if (t) { cart.table = +t.dataset.t; cart.type = 'dine-in'; cart.tableAt = Date.now(); saveCart(); m.close(); refresh(); toast(`Ordering to Table ${cart.table}`); }
+      if (pk) { cart.pickup = +pk.dataset.pk; saveCart(); $$('[data-pk]', m.el).forEach((b) => b.setAttribute('aria-pressed', b === pk)); refresh(); }
+      if (e.target.closest('[data-done]')) m.close();
     });
   }
-  function noteSheet(i) {
-    const l = cart.lines[i]; if (!l) return;
+  function filterSheet() {
     const m = modal({
-      title: 'Note for the kitchen', body: `<label class="field"><span>${esc((X().menuById[l.id] || {}).name || '')}</span><input class="in" maxlength="80" value="${esc(l.note)}" autofocus placeholder="Less sugar, no onion, extra hot"></label>`,
-      actions: [{ label: 'Cancel' }, { label: 'Save note', cls: '', onClick: (mm) => { l.note = $('input', mm.el).value.trim(); saveCart(); render(); } }],
+      title: 'Filters', sheet: sheetish(), back: true, cls: 'filter-sheet',
+      body: `<label class="row-sw"><span>${vmark(true)}Vegetarian only</span><span class="switch"><input type="checkbox" data-fveg ${vegOnly ? 'checked' : ''} aria-label="Vegetarian only"></span></label>
+        <h3 class="sheet-sub">Sort by</h3><div class="pills">${[['menu', 'Recommended'], ['low', 'Price: low to high'], ['high', 'Price: high to low'], ['fast', 'Quickest to make']].map(([k, l]) => `<button class="pill" data-sort="${k}" aria-pressed="${sortBy === k}">${l}</button>`).join('')}</div>`,
+      actions: [{ label: 'Reset', cls: 'ghost', onClick: () => { vegOnly = false; sortBy = 'menu'; refresh(); } }, { label: 'Show dishes', cls: '' }],
     });
-    return m;
+    m.el.addEventListener('change', (e) => { if (e.target.matches('[data-fveg]')) { vegOnly = e.target.checked; refresh(); } });
+    m.el.addEventListener('click', (e) => { const b = e.target.closest('[data-sort]'); if (b) { sortBy = b.dataset.sort; $$('[data-sort]', m.el).forEach((x) => x.setAttribute('aria-pressed', x === b)); refresh(); } });
+  }
+  function noteSheet(key) {
+    const l = cart.lines.find((x) => x.key === key); if (!l) return;
+    const d = X().menuById[l.id];
+    modal({
+      title: 'Note for the kitchen', sheet: sheetish(), back: true,
+      body: `<label class="field"><span>${esc(d ? d.name : '')}</span><input class="in" maxlength="80" value="${esc(l.note)}" autofocus placeholder="Less sugar, no onion, extra hot"></label>`,
+      actions: [{ label: 'Cancel', cls: 'ghost' }, {
+        label: 'Save note', cls: '', onClick: (mm) => {
+          const v = $('input', mm.el).value.trim(), nk = D.lineKey(l.id, v, l.ex), other = cart.lines.find((x) => x.key === nk && x !== l);
+          if (other) { other.qty += l.qty; cart.lines = cart.lines.filter((x) => x !== l); } else { l.note = v; l.key = nk; }
+          saveCart(); refresh();
+        },
+      }],
+    });
+  }
+  function signinSheet() {
+    const m = modal({ title: 'Sign in', sheet: sheetish(), back: true, foot: false, cls: 'signin-sheet', body: `<p class="muted" style="margin-top:0">Your name, phone number and a 4-digit PIN. That’s it.</p><form class="signin" data-signin novalidate>${signinFields()}</form>` });
+    $('form', m.el).addEventListener('submit', (e) => { e.preventDefault(); doSignIn(e.target); });
+    setTimeout(() => { const i = $('[name=name]', m.el); if (i) i.focus({ preventScroll: true }); }, 80);
+  }
+  async function doSignIn(form) {
+    const f = form.elements, err = $('[data-err]', form), btn = $('button[type=submit]', form);
+    $$('.in', form).forEach((i) => i.classList.remove('err'));
+    err.textContent = ''; btn.disabled = true; btn.textContent = 'Checking…';
+    let r;
+    try { r = await D.signIn({ name: f.name.value, phone: f.phone.value, pin: f.pin.value }); } catch (e) { r = { ok: false, error: 'Could not sign in. Check your connection and try again.' }; }
+    btn.disabled = false; btn.textContent = 'Continue';
+    if (!r.ok) { err.textContent = r.error; const el = r.field && f[r.field]; if (el) { el.classList.add('err'); el.focus(); } return; }
+    me = { phone: r.customer.phone, name: r.customer.name || '' }; saveMe(); watchPhone();
+    UI.unlockAudio();
+    toast(r.created ? `Welcome, ${firstName(me.name)}. Your account is ready.` : `Welcome back${me.name ? ', ' + firstName(me.name) : ''}`);
+    // signed-in guests continue in the online ordering app, takeaway by default
+    if (location.hash === '#order') { UI.closeAll(); show('home', { online: true }); } else location.hash = 'order';
+  }
+  function aboutSheet() {
+    const s = set();
+    modal({
+      title: s.name, sheet: sheetish(), back: true, foot: false,
+      body: `<div class="rows">
+        <div class="rowlink">${icon('store')}<span class="grow"><b>Address</b><small>${esc(s.address)}</small></span></div>
+        <a class="rowlink" href="tel:${esc(String(s.phone || '').replace(/[^\d+]/g, ''))}">${icon('phone')}<span class="grow"><b>Call us</b><small>${esc(s.phone)}</small></span>${icon('chevR', 'sm')}</a>
+        <div class="rowlink">${icon('receipt')}<span class="grow"><b>GSTIN</b><small>${esc(s.gstin)}</small></span></div>
+        <div class="rowlink">${icon('leaf')}<span class="grow"><b>FSSAI licence</b><small>${esc(s.fssai)}</small></span></div></div>
+        <p class="fine">GST ${esc(s.gstRate)}% applies to food and drinks. We never add a service charge.</p>`,
+    });
+  }
+  async function install() {
+    const st = installState();
+    if (st === 'prompt') {
+      const e = installEvt; installEvt = null;
+      try { e.prompt(); const r = await e.userChoice; if (r && r.outcome === 'accepted') toast('Installing the app'); } catch (er) { /* ignore */ }
+      refresh(); return;
+    }
+    if (st === 'installed') { toast('The app is already installed'); return; }
+    const steps = st === 'ios' ? [['share', 'Tap the Share button in Safari'], ['plus', 'Choose Add to Home Screen'], ['check', 'Tap Add. The app opens from your home screen.']]
+      : st === 'preview' ? [['ext', 'Open the café’s web address in Chrome or Safari on your phone'], ['install', 'Tap Install app in the menu there']]
+        : [['menu', 'Open your browser menu'], ['install', 'Choose Install app or Add to Home screen'], ['check', 'The app opens from your home screen']];
+    modal({ title: 'Install the app', sheet: sheetish(), back: true, foot: false, body: `<div class="inst-head"><span class="mark lg">${icon('cup')}</span><div><b>${esc(set().name)}</b><small>Order ahead, follow your token and keep your bills</small></div></div><ol class="inst">${steps.map(([ic, t]) => `<li>${icon(ic)}<span>${esc(t)}</span></li>`).join('')}</ol>` });
   }
 
-  /* ---------- placing orders ---------- */
+  /* ---------- placing orders and paying ---------- */
   async function createOrder(pay) {
-    const s = S().settings, lines = cartLines();
-    const b = cartBill();
-    const no = await D.api.nextNo();
-    const now = Date.now();
-    const ids = D.orderIds(no, s.prefix || 'KM', now);
+    const s = set(), lines = cartLines(), b = cartBill();
+    const { no, token } = await D.api.nextNo();
+    const now = Date.now(), ids = D.orderIds(no, s.prefix || 'KM', now), takeaway = cart.type === 'takeaway';
     const order = Object.assign({
-      id: ids.id, no, inv: ids.inv, createdAt: now, table: cart.type === 'dine-in' ? cart.table : null, type: cart.type,
-      source: 'portal', customer: me(), items: lines.map((l) => ({ id: l.id, name: l.name, price: l.price, qty: l.qty, note: l.note || '', veg: l.veg, model: l.model })),
-      status: 'new', log: [{ s: 'new', at: now }], use: D.consumption(lines, X().menuById), pay, note: '',
+      id: ids.id, no, inv: ids.inv, token, createdAt: now, table: takeaway ? null : cart.table, type: cart.type,
+      source: 'portal', customer: who(), phone: me ? me.phone : null, custName: me ? me.name || '' : '',
+      items: lines.map((l) => ({ id: l.id, name: l.name, price: l.price, base: l.base, qty: l.qty, note: l.note, veg: l.veg, model: l.model, ex: l.ex })),
+      status: 'new', log: [{ s: 'new', at: now }], use: D.consumption(cart.lines, X().menuById), pay, note: '',
+      pickupAt: takeaway && +cart.pickup ? now + cart.pickup * 60000 : null,
     }, b);
+    if (me) order.earn = D.earnFor(b.total, s);
     await D.api.putOrder(order);
-    cart.lines = []; saveCart();
-    lastSeen[order.id] = 'new';
+    cart.lines = []; cart.usePts = true; saveCart();
+    lastSeen[order.id] = order.status; lastSeen[order.id + ':pay'] = pay.status;
     return order;
   }
   function checkBeforePay() {
-    if (!cartLines().length) return false;
-    if (cart.type === 'dine-in' && !cart.table) { toast('Choose your table first', 'warn'); tableSheet(); return false; }
-    const total = {};
-    for (const l of cartLines()) { const d = X().menuById[l.id]; for (const r of d.recipe || []) total[r.ing] = (total[r.ing] || 0) + r.qty * l.qty; }
-    const sm = X().stockMap;
-    for (const ing in total) if (sm[ing] && sm[ing].qty < total[ing] - 1e-9) { toast('Some dishes just ran out. Please review your order.', 'warn'); render(); return false; }
-    for (const l of cartLines()) if (!status(X().menuById[l.id]).ok) { toast(`${l.name} is not available right now`, 'warn'); return false; }
+    const lines = cartLines();
+    if (!lines.length) return false;
+    if (cart.type === 'dine-in' && !cart.table) { toast('Choose your table first', 'warn'); modeSheet(); return false; }
+    if (cart.type === 'takeaway' && set().takeaway === false) { toast('Takeaway orders are paused right now', 'warn'); return false; }
+    for (const l of lines) { const st = status(X().menuById[l.id]); if (!st.ok) { toast(`${l.name}: ${st.label}`, 'warn'); refresh(); return false; } }
+    const need = D.consumption(cart.lines, X().menuById), sm = X().stockMap;
+    for (const ing in need) if (sm[ing] && sm[ing].qty < need[ing] - 1e-9) { toast('Some dishes just ran out. Please check your cart.', 'warn'); refresh(); return false; }
     return true;
   }
-  async function place() {
+  async function place(btn) {
     if (!checkBeforePay()) return;
+    UI.unlockAudio();
     const total = cartBill().total;
     if (payMethod === 'card') return cardSheet(total);
     if (payMethod === 'upi') return upiSheet(total);
-    const btn = $('[data-act=place]', root); if (btn) { btn.disabled = true; btn.textContent = 'Placing order…'; }
+    if (btn) { btn.disabled = true; btn.innerHTML = '<span>Placing your order…</span>'; }
     try { const o = await createOrder({ method: 'counter', status: 'unpaid' }); placed(o); }
-    catch (e) { toast('Could not place the order. Check your connection and try again.', 'bad'); render(); }
+    catch (e) { toast('Could not place the order. Check your connection and try again.', 'bad'); refresh(); }
   }
-  const upiLink = (amount, ref, note) => { const s = S().settings; return `upi://pay?pa=${encodeURIComponent((s.upiId || '').trim().toLowerCase()).replace('%40', '@')}&pn=${encodeURIComponent(s.upiName || s.name)}&am=${(amount / 100).toFixed(2)}&cu=INR&tn=${encodeURIComponent(note)}&tr=${encodeURIComponent(ref)}`; };
+  function placed(o) {
+    UI.closeAll();
+    UI.vibrate(60);
+    if (location.hash !== '#orders') location.hash = 'orders'; else { view = 'orders'; render(); }
+    setTimeout(() => orderSheet(o.id, true), 120);
+  }
+  const upiLink = (amount, ref, note) => { const s = set(); return `upi://pay?pa=${encodeURIComponent((s.upiId || '').trim().toLowerCase()).replace('%40', '@')}&pn=${encodeURIComponent(s.upiName || s.name)}&am=${(amount / 100).toFixed(2)}&cu=INR&tn=${encodeURIComponent(note)}&tr=${encodeURIComponent(ref)}`; };
   function upiSheet(total, existing) {
-    const s = S().settings, ref = existing ? existing.id : (s.prefix || 'KM') + 'T' + Date.now().toString(36).toUpperCase().slice(-6);
-    const link = upiLink(total, ref, existing ? `Order ${existing.id}` : `${s.name} ${cart.type === 'dine-in' && cart.table ? 'Table ' + cart.table : 'order'}`);
-    const m = modal({
-      title: `Pay ${D.money(total)} by UPI`,
-      body: `<div class="upi-box"><div class="qr">${QR.svg(link, { margin: 1, dark: '#12275F' })}</div>
-          <b>Scan with any UPI app</b><span class="muted" style="text-align:center">Paying ${esc(s.upiName || s.name)}<br>UPI ID <b>${esc(s.upiId)}</b>, reference ${esc(ref)}</span>
-          <a class="btn quiet" href="${esc(link)}">${icon('upi')}Open a UPI app on this phone</a></div>
-        <div class="testnote" style="margin-top:12px">${icon('info', 'sm')}<span>After paying, tap “I’ve paid”. Staff confirm UPI payments in their app before marking the bill paid.</span></div>`,
-      actions: existing ? [{ label: 'Close' }, { label: 'I’ve paid', cls: 'saffron', onClick: async () => { await D.api.patchOrder(existing.id, { pay: Object.assign({}, existing.pay, { method: 'upi', status: 'pending', ref, claimed: true, claimedAt: Date.now() }) }); toast('Thanks. Staff will confirm your payment.'); } }]
-        : [{ label: 'Pay at counter instead', cls: 'ghost', onClick: async () => { const o = await createOrder({ method: 'counter', status: 'unpaid' }); placed(o); } },
-          { label: 'I’ve paid', cls: 'saffron', onClick: async (mm) => { const b = mm.foot.lastChild; b.disabled = true; b.textContent = 'Placing order…'; try { const o = await createOrder({ method: 'upi', status: 'pending', ref, claimed: true, claimedAt: Date.now() }); placed(o); } catch (e) { toast('Could not place the order. Try again.', 'bad'); b.disabled = false; b.textContent = 'I’ve paid'; return false; } } }],
+    const s = set(), ref = existing ? existing.id : (s.prefix || 'KM') + 'T' + Date.now().toString(36).toUpperCase().slice(-6);
+    const link = upiLink(total, ref, existing ? `Order ${existing.id}` : `${s.name} order`);
+    modal({
+      title: `Pay ${D.money(total)} by UPI`, sheet: sheetish(), back: true,
+      body: `<div class="upi-box"><div class="qr">${QR.svg(link, { margin: 1, dark: '#2A1C14' })}</div><b>Scan with any UPI app</b><span class="muted">Paying ${esc(s.upiName || s.name)}<br>UPI ID <b>${esc(s.upiId)}</b> · reference ${esc(ref)}</span>
+          <a class="btn ghost" href="${esc(link)}">${icon('upi')}Open a UPI app on this phone</a></div>
+        <p class="fine">After paying, tap “I’ve paid”. The staff confirm UPI payments before your bill is marked paid.</p>`,
+      actions: existing ? [{ label: 'Close', cls: 'ghost' }, { label: 'I’ve paid', cls: '', onClick: async () => { await D.api.patchOrder(existing.id, { pay: Object.assign({}, existing.pay, { method: 'upi', status: 'pending', ref, claimed: true, claimedAt: Date.now() }) }); toast('Thanks. The staff will confirm your payment.'); } }]
+        : [{ label: 'Pay at the counter instead', cls: 'ghost', onClick: async () => { try { const o = await createOrder({ method: 'counter', status: 'unpaid' }); placed(o); } catch (e) { toast('Could not place the order. Try again.', 'bad'); return false; } } },
+          { label: 'I’ve paid', cls: '', onClick: async (mm) => { const b = mm.foot.lastChild; b.disabled = true; b.textContent = 'Placing your order…'; try { const o = await createOrder({ method: 'upi', status: 'pending', ref, claimed: true, claimedAt: Date.now() }); placed(o); } catch (e) { toast('Could not place the order. Try again.', 'bad'); b.disabled = false; b.textContent = 'I’ve paid'; return false; } } }],
     });
-    return m;
   }
   const luhn = (num) => { let s = 0, alt = false; for (let i = num.length - 1; i >= 0; i--) { let n = +num[i]; if (alt) { n *= 2; if (n > 9) n -= 9; } s += n; alt = !alt; } return s % 10 === 0; };
-  const brand = (n) => /^4/.test(n) ? 'Visa' : /^(5[1-5]|2(2[2-9]|[3-6]\d|7[01]|720))/.test(n) ? 'Mastercard' : /^(60|65|81|82|508)/.test(n) ? 'RuPay' : /^3[47]/.test(n) ? 'Amex' : '';
+  const brand = (n) => (/^4/.test(n) ? 'Visa' : /^(5[1-5]|2(2[2-9]|[3-6]\d|7[01]|720))/.test(n) ? 'Mastercard' : /^(60|65|81|82|508)/.test(n) ? 'RuPay' : /^3[47]/.test(n) ? 'Amex' : '');
   function cardSheet(total, existing) {
     const m = modal({
-      title: `Pay ${D.money(total)} by card`,
-      body: `<div class="testnote" style="margin-bottom:14px">${icon('info', 'sm')}<span>Test mode, no money moves. Use card 4111 1111 1111 1111 with any future expiry and CVV. Card numbers are never stored.</span></div>
+      title: `Pay ${D.money(total)} by card`, sheet: sheetish(), back: true,
+      body: `<div class="testnote">${icon('info', 'sm')}<span>Test mode, no money moves. Use card 4111 1111 1111 1111 with any future expiry and CVV. Card numbers are never stored.</span></div>
         <form class="cardform" novalidate>
-          <label class="field"><span>Card number <b data-brand style="color:var(--cobalt)"></b></span><input class="in cardnum" inputmode="numeric" autocomplete="cc-number" placeholder="1234 5678 9012 3456" maxlength="23" data-cn autofocus></label>
+          <label class="field"><span>Card number <b data-brand></b></span><input class="in" inputmode="numeric" autocomplete="cc-number" placeholder="1234 5678 9012 3456" maxlength="23" data-cn autofocus></label>
           <div class="grid2"><label class="field"><span>Expiry</span><input class="in" inputmode="numeric" placeholder="MM/YY" maxlength="5" autocomplete="cc-exp" data-ce></label>
           <label class="field"><span>CVV</span><input class="in" inputmode="numeric" maxlength="4" placeholder="123" autocomplete="cc-csc" data-cv></label></div>
           <label class="field"><span>Name on card</span><input class="in" autocomplete="cc-name" data-cnm></label>
-          <div data-err style="color:var(--danger);font-size:13.5px;min-height:18px"></div>
+          <p class="field-err" data-err role="alert"></p>
         </form>`,
-      actions: [{ label: 'Cancel' }, { label: `Pay ${D.money(total)}`, cls: 'saffron', onClick: (mm) => payCard(mm, total, existing) }],
+      actions: [{ label: 'Cancel', cls: 'ghost' }, { label: `Pay ${D.money(total)}`, cls: '', onClick: (mm) => payCard(mm, total, existing) }],
     });
     const cn = $('[data-cn]', m.el), ce = $('[data-ce]', m.el);
     cn.addEventListener('input', () => { const d = cn.value.replace(/\D/g, '').slice(0, 19); cn.value = d.replace(/(\d{4})(?=\d)/g, '$1 '); $('[data-brand]', m.el).textContent = brand(d); });
@@ -377,176 +668,239 @@ const Cust = (() => {
     const pay = { method: 'card', status: 'paid', last4: num.slice(-4), brand: brand(num), ref: 'TEST' + Date.now().toString(36).toUpperCase().slice(-7), at: Date.now() };
     try {
       if (existing) { await D.api.patchOrder(existing.id, { pay }); toast('Payment received'); m.close(); return false; }
-      const o = await createOrder(pay); m.close(); placed(o);
+      const o = await createOrder(pay); placed(o);
     } catch (e) { btn.disabled = false; btn.textContent = `Pay ${D.money(total)}`; return fail('Could not save the order. Try again.'); }
     return false;
   }
-  function placed(o) {
-    UI.closeAll();
-    location.hash = 'bills';
-    setTimeout(() => orderSheet(o.id, true), 60);
-  }
 
-  /* ---------- order detail / counter ---------- */
+  /* ---------- order detail, counter pass, alerts, bill ---------- */
+  function notifyOffer() {
+    if (notifyState() !== 'default') return '';
+    return `<button class="nudge" data-o="notify">${icon('bell')}<span class="grow"><b>Alert me when it’s ready</b><small>We’ll buzz this phone while the app is open</small></span>${icon('chevR', 'sm')}</button>`;
+  }
   function orderSheet(id, justPlaced) {
-    const m = modal({ title: justPlaced ? 'Order placed' : 'Order details', body: '<div data-od></div>', foot: '', onClose: () => { openSheet = null; } });
-    openSheet = m;
+    const m = modal({ title: justPlaced ? 'Order placed' : 'Your order', cls: 'order-sheet', sheet: sheetish(), back: true, body: '<div data-od></div>', foot: '', onClose: () => { if (openSheet === m) openSheet = null; } });
+    openSheet = m; m.orderId = id;
+    const find = () => myOrders().find((x) => x.id === id) || S().orders.find((x) => x.id === id);
     const draw = () => {
-      const o = S().orders.find((x) => x.id === id);
-      if (!o) { $('[data-od]', m.el).innerHTML = `<p class="muted">Saving your order…</p>`; return; }
-      const idx = Math.max(0, STEPS.findIndex((s2) => s2[0] === o.status));
-      const p = o.pay || {};
-      const payLine = o.status === 'cancelled' ? 'This order was cancelled.' : p.status === 'paid' ? (p.method === 'card' ? `Paid by ${esc(p.brand || 'card')} ending ${esc(p.last4)}` : p.method === 'upi' ? 'Paid by UPI' : p.method === 'cash' ? 'Paid in cash' : 'Paid') : p.status === 'pending' ? 'UPI payment sent. Staff are confirming it.' : p.status === 'refunded' ? 'Refunded' : 'Not paid yet. Pay now or at the counter.';
-      const maxPrep = Math.max(3, ...(o.items || []).map((l) => (X().menuById[l.id] || {}).prep || 5));
-      const eta = o.createdAt + maxPrep * 60000;
-      $('[data-od]', m.el).innerHTML = `
-        <div class="row" style="align-items:flex-end"><div><div class="faint" style="font-size:13px">Order ID</div><div class="bigid">${esc(o.id)}</div></div><span class="grow"></span>${statusChip(o)}</div>
-        ${o.status === 'cancelled' ? '' : `<div class="tracker" style="margin-top:14px" aria-label="Order progress">${STEPS.map((s2, i) => `<div class="${i < idx || o.status === 'served' ? 'done' : i === idx ? 'done now' : ''}">${s2[1]}</div>`).join('')}</div>
-        <p class="faint" style="font-size:13px;margin:4px 0 0">${o.status === 'served' ? 'Served. Enjoy your meal.' : o.status === 'ready' ? 'Ready. It is on its way to you.' : `Usually ready by ${D.time12(eta)}`}</p>`}
-        <div class="panel" style="margin-top:14px">${(o.items || []).map((l) => `<div class="cart-line"><span>${Viewer.img(l.model || (X().menuById[l.id] || {}).model || 'cappuccino', '')}</span><div><div class="dish-n" style="font-size:15px">${vmark(l.veg !== false)}<span>${esc(l.name)}</span></div>${l.note ? `<div class="note">${esc(l.note)}</div>` : ''}<div class="faint money" style="font-size:13px">${l.qty} × ${D.rupees(l.price)}</div></div><b class="money">${D.money(Math.round(l.price * 100) * l.qty)}</b></div>`).join('')}</div>
-        <table class="sumtbl" style="margin-top:12px"><tbody>
-          <tr class="sub"><td>Item total</td><td>${D.money(o.sub, true)}</td></tr>
-          ${o.disc ? `<tr class="sub"><td>Discount</td><td>−${D.money(o.disc, true)}</td></tr>` : ''}
-          <tr class="sub"><td>CGST ${o.rate / 2}%</td><td>${D.money(o.cgst, true)}</td></tr><tr class="sub"><td>SGST ${o.rate / 2}%</td><td>${D.money(o.sgst, true)}</td></tr>
-          ${o.round ? `<tr class="sub"><td>Round off</td><td>${o.round > 0 ? '+' : '−'}${D.money(Math.abs(o.round), true)}</td></tr>` : ''}
-          <tr class="total"><td>Total</td><td>${D.money(o.total)}</td></tr></tbody></table>
-        <div class="note-line">${icon(p.status === 'paid' ? 'check' : 'info', 'sm')}<span>${payLine}</span></div>
-        <p class="faint" style="font-size:12.5px;margin:2px 0 0">${D.dateShort(o.createdAt)}, ${D.time12(o.createdAt)}${o.table ? `, Table ${o.table}` : ''}, ${o.type === 'takeaway' ? 'Takeaway' : 'Dine-in'}. Invoice ${esc(o.inv || o.id)}</p>`;
+      const o = find(), box = $('[data-od]', m.el);
+      if (!o) { box.innerHTML = '<p class="muted">Saving your order…</p>'; m.foot.innerHTML = ''; return; }
+      const p = o.pay || {}, done = p.status === 'paid';
+      box.innerHTML = `${trackCard(o, true)}${o.status === 'cancelled' || o.status === 'served' ? '' : notifyOffer()}
+        <h3 class="sheet-sub">${plural(items(o), 'item')}</h3>
+        <div class="o-items">${(o.items || []).map((l) => `<div class="oi"><span class="oi-q">${l.qty}×</span><span class="grow"><b>${esc(l.name)}</b>${(l.ex || []).length ? `<small>${esc(l.ex.map((x) => x.name).join(', '))}</small>` : ''}${l.note ? `<small class="note">${esc(l.note)}</small>` : ''}</span><b class="money">${D.money(Math.round(l.price * 100) * l.qty)}</b></div>`).join('')}</div>
+        ${done ? `<h3 class="sheet-sub">Your bill</h3>${Invoice.lines(o, set())}` : `<div class="sum">${sumRows(o)}</div><p class="fine">Your GST bill appears here once the order is paid.</p>`}
+        <p class="fine">${esc(o.id)} · ${esc(when(o.createdAt))} · ${esc(whereOf(o))}${o.pickupAt ? ` · pick up around ${D.time12(o.pickupAt)}` : ''}</p>`;
       const unpaid = o.status !== 'cancelled' && (p.status === 'unpaid' || (p.status === 'pending' && !p.claimed));
-      m.foot.style.flexWrap = 'wrap';
       m.foot.innerHTML = `<button class="btn ghost sm" data-o="counter">${icon('qr', 'sm')}Show at counter</button>
-        <button class="btn ghost sm" data-o="bill">${icon('download', 'sm')}Bill</button>
+        ${done ? `<button class="btn ghost sm" data-o="bill">${icon('download', 'sm')}Bill</button>` : ''}
         <button class="btn ghost sm" data-o="again">${icon('refresh', 'sm')}Order again</button>
-        ${unpaid ? `<button class="btn saffron sm" data-o="pay">Pay ${D.money(o.total)}</button>` : ''}`;
+        ${unpaid ? `<button class="btn sm" data-o="pay">Pay now</button>` : ''}`;
     };
     draw(); m.refresh = draw;
     m.el.addEventListener('click', async (e) => {
       const b = e.target.closest('[data-o]'); if (!b) return;
-      const o = S().orders.find((x) => x.id === id); if (!o) return;
-      if (b.dataset.o === 'counter') counterSheet(o);
-      if (b.dataset.o === 'bill') UI.download(`${o.id}-bill.html`, Invoice.html(o, S().settings), 'text/html');
-      if (b.dataset.o === 'again') { let n = 0; for (const l of o.items || []) { const d = X().menuById[l.id]; if (d) for (let k = 0; k < l.qty; k++) if (add(d, 1, l.note || '')) n++; } if (n) { m.close(); location.hash = 'cart'; } }
-      if (b.dataset.o === 'pay') {
-        const mm = modal({ title: `Pay ${D.money(o.total)}`, body: `<div class="paymethods">${pm('upi', 'upi', 'UPI', 'Scan with any UPI app')}${pm('card', 'card', 'Card', 'Test mode')}</div>`, foot: false });
+      const o = find(); if (!o) return;
+      const a = b.dataset.o;
+      if (a === 'counter') counterSheet(o);
+      if (a === 'bill') UI.download(`${o.id}-bill.html`, Invoice.html(o, set()), 'text/html');
+      if (a === 'notify') { const r = await UI.askNotify(); toast(r === 'granted' ? 'Alerts are on for this phone' : 'Alerts are off. You can turn them on in your browser settings.', r === 'granted' ? 'ok' : 'warn'); draw(); }
+      if (a === 'again') { let k = 0; for (const l of o.items || []) { const d = X().menuById[l.id]; if (d && D.visible(d)) for (let i = 0; i < l.qty; i++) if (add(d, 1, l.note || '', l.ex || [])) k++; } if (k) { m.close(); location.hash = 'cart'; } }
+      if (a === 'pay') {
+        const mm = modal({ title: `Pay ${D.money(o.total)}`, sheet: sheetish(), foot: false, body: `<div class="paym col">${pm('upi', 'upi', 'UPI')}${pm('card', 'card', 'Card (test mode)')}</div>` });
         mm.el.addEventListener('click', (ev) => { const x = ev.target.closest('[data-pm]'); if (!x) return; mm.close(); if (x.dataset.pm === 'upi') upiSheet(o.total, o); else cardSheet(o.total, o); });
       }
     });
   }
   function counterSheet(o) {
+    const p = o.pay || {};
     modal({
-      title: 'Show this at the counter',
-      body: `<div class="counter-show"><div class="bigid" style="font-size:58px">${esc(o.id)}</div><div class="qr">${QR.svg(o.id, { margin: 2, dark: '#12275F' })}</div>
-        <div style="font-size:20px;font-weight:700" class="money">${D.money(o.total)}</div><div class="muted">${o.table ? `Table ${o.table}` : 'Takeaway'}, ${((n) => `${n} item${n === 1 ? '' : 's'}`)((o.items || []).reduce((s2, l) => s2 + l.qty, 0))}</div></div>`,
-      foot: false,
+      title: 'Show this at the counter', sheet: sheetish(), back: true, foot: false, cls: 'counter-sheet',
+      body: `<div class="counter-show"><small>Token</small><div class="big-tok">${esc(o.token || '–')}</div><div class="qr">${QR.svg(o.id, { margin: 1, dark: '#2A1C14' })}</div>
+        <b class="money">${D.money(o.total)}</b><span class="muted">${esc(o.id)} · ${esc(whereOf(o))} · ${plural(items(o), 'item')}</span>
+        <span class="st-pill ${p.status === 'paid' ? 'ok' : 'warn'}">${p.status === 'paid' ? 'Paid' : p.status === 'pending' ? 'UPI to confirm' : 'To pay at the counter'}</span></div>`,
     });
   }
-
-  /* ---------- live status updates for my orders ---------- */
+  function readyAlert(o) {
+    modal({
+      title: `Token ${o.token || ''} is ready`, cls: 'ready-alert',
+      body: `<div class="ra"><span class="ra-ic">${icon('done')}</span><small>Token</small><div class="big-tok">${esc(o.token || '')}</div><h3>${o.type === 'takeaway' ? 'Your order is ready to collect' : 'Your order is ready'}</h3><p>${esc(msgOf(o))}</p></div>`,
+      actions: [{ label: 'View order', cls: 'ghost', onClick: () => { setTimeout(() => orderSheet(o.id), 30); } }, { label: 'OK', cls: '' }],
+    });
+  }
+  function billSheet(o) {
+    modal({
+      title: 'Payment received', cls: 'bill-sheet', sheet: sheetish(), back: true,
+      body: `<div class="paid-head"><span class="ra-ic">${icon('done')}</span><div><b>Thank you!</b><small>${esc(payText(o))}${o.phone && o.earn ? ` · ${o.earn} points earned` : ''}</small></div></div>${Invoice.lines(o, set())}`,
+      actions: [{ label: 'Download', icon: 'download', cls: 'ghost', close: false, onClick: () => { UI.download(`${o.id}-bill.html`, Invoice.html(o, set()), 'text/html'); } }, { label: 'Done', cls: '' }],
+    });
+  }
+  function onReady(o) {
+    const title = `Token ${o.token || ''} is ready`;
+    UI.chime('ready'); UI.vibrate([220, 90, 220, 90, 420]);
+    UI.sysNotify(title, msgOf(o), 'ready-' + o.id);
+    UI.flashTitle(title);
+    if (openSheet && openSheet.orderId === o.id) { openSheet.refresh(); toast(title, 'ok', 5000); return; }
+    readyAlert(o);
+  }
+  function onPaid(o) {
+    UI.chime('new');
+    UI.sysNotify('Payment received', `Your bill for ${o.id} is in the app.`, 'paid-' + o.id);
+    if (openSheet && openSheet.orderId === o.id) { openSheet.refresh(); toast('Payment received. Your bill is ready.'); return; }
+    billSheet(o);
+  }
+  // live alerts for this guest's orders: kitchen started, ready, paid (bill), served, cancelled
   function watchMine() {
     for (const o of myOrders()) {
-      const prev = lastSeen[o.id];
-      if (prev && prev !== o.status) {
-        if (o.status === 'ready') toast(`Order ${o.id} is ready`, 'ok', 4200);
-        else if (o.status === 'preparing') toast(`The kitchen started order ${o.id}`, 'ok', 3000);
-        else if (o.status === 'cancelled') toast(`Order ${o.id} was cancelled. Please ask the staff.`, 'warn', 5000);
+      const prev = lastSeen[o.id], prevPay = lastSeen[o.id + ':pay'], pay = o.pay && o.pay.status;
+      if (prev !== undefined) {
+        if (prev !== o.status) {
+          if (o.status === 'ready') onReady(o);
+          else if (o.status === 'preparing') toast(`Token ${o.token}: the kitchen is preparing your order`, 'info', 3200);
+          else if (o.status === 'served') toast(o.type === 'takeaway' ? 'Collected. Enjoy!' : 'Served. Enjoy your meal!', 'ok', 3000);
+          else if (o.status === 'cancelled') { toast(`Order ${o.id} was cancelled. Please ask the staff.`, 'warn', 5000); UI.vibrate(200); }
+        }
+        if (prevPay !== pay && pay === 'paid') onPaid(o);
       }
-      if (prev && o.pay && o.pay.status === 'paid' && lastSeen[o.id + ':pay'] && lastSeen[o.id + ':pay'] !== 'paid') toast(`Payment for ${o.id} confirmed`, 'ok');
-      lastSeen[o.id] = o.status; lastSeen[o.id + ':pay'] = o.pay && o.pay.status;
+      lastSeen[o.id] = o.status; lastSeen[o.id + ':pay'] = pay;
     }
+  }
+  function watchPhone() {
+    if (unwatch) { try { unwatch(); } catch (e) { /* ignore */ } unwatch = null; }
+    phoneOrders = [];
+    if (!me || !S().ready) return;
+    try { unwatch = D.api.watchOrdersFor(me.phone, (list) => { phoneOrders = list || []; queueData(); }); } catch (e) { unwatch = null; }
+  }
+  let dataQueued = false;
+  const queueData = () => { if (dataQueued) return; dataQueued = true; requestAnimationFrame(() => { dataQueued = false; onData(); }); };
+  function startTicker() {
+    clearInterval(ticker);
+    ticker = setInterval(() => {
+      if (!document.body.classList.contains('c-mode')) return;
+      for (const el of $$('[data-since]')) el.textContent = UI.mmss(+el.dataset.since, +el.dataset.until || undefined);
+    }, 1000);
   }
 
   /* ---------- events ---------- */
   function onClick(e) {
-    const t = e.target;
-    const inc = t.closest('[data-inc]'), dec = t.closest('[data-dec]');
-    if (inc) { const d = X().menuById[inc.dataset.inc]; if (d) add(d, 1); return; }
-    if (dec) { const d = X().menuById[dec.dataset.dec]; if (d) add(d, -1); return; }
-    const op = t.closest('[data-open]'); if (op) return dishSheet(op.dataset.open);
-    const c = t.closest('[data-cat]'); if (c && root.contains(c)) { cat = c.dataset.cat; $$('.cat', root).forEach((b) => b.setAttribute('aria-pressed', b === c)); $('#menu-list', root).innerHTML = menuList(); return; }
-    const li = t.closest('[data-linc]'), ld = t.closest('[data-ldec]');
-    if (li) { const l = cart.lines[+li.dataset.linc]; const d = l && X().menuById[l.id]; if (d) add(d, 1, l.note); return; }
-    if (ld) { const l = cart.lines[+ld.dataset.ldec]; if (l) { l.qty--; if (l.qty <= 0) cart.lines.splice(+ld.dataset.ldec, 1); saveCart(); render(); } return; }
-    const nt = t.closest('[data-note]'); if (nt) return noteSheet(+nt.dataset.note);
-    const ty = t.closest('[data-type]'); if (ty) { cart.type = ty.dataset.type; saveCart(); render(); return; }
-    const p = t.closest('[data-pm]'); if (p && root.contains(p)) { payMethod = p.dataset.pm; $$('[data-pm]', root).forEach((b) => b.setAttribute('aria-checked', b === p)); return; }
-    const o = t.closest('[data-order]'); if (o) return orderSheet(o.dataset.order);
-    const a = t.closest('[data-act]'); if (!a) return;
-    const act = a.dataset.act;
-    if (act === 'table') tableSheet();
-    if (act === 'veg') { vegOnly = !vegOnly; a.setAttribute('aria-pressed', vegOnly); $('#menu-list', root).innerHTML = menuList(); }
-    if (act === 'clear') { q = ''; cat = 'All'; vegOnly = false; render(); }
-    if (act === 'go-cart') location.hash = 'cart';
-    if (act === 'place') place();
-  }
-  function onInput(e) { if (e.target.dataset.in === 'q') { q = e.target.value; $('#menu-list', root).innerHTML = menuList(); } }
-
-  /* ---------- public ---------- */
-  function mount(el) {
-    root = el;
-    root.onclick = onClick; root.oninput = onInput;
-  }
-  function show(v, tableNo) {
-    document.body.classList.add('c-mode');
-    root.onclick = onClick; root.oninput = onInput; root.onchange = null; root.onkeydown = null;
-    if (tableNo) { cart.table = tableNo; cart.type = 'dine-in'; saveCart(); }
-    const was = view;
-    view = v;
-    if (v === 'ar') {
-      if (was !== 'menu' && was !== 'ar' || !$('.cust', root)) { view = 'menu'; render(); view = 'ar'; }
-      if (!AR.isOpen()) openAR(pendingStart); else if (pendingStart) { AR.close(); openAR(pendingStart); }
-      pendingStart = null;
+    const t = e.target, g = (s) => t.closest(s);
+    let el;
+    if ((el = g('[data-inc]'))) { add(X().menuById[el.dataset.inc], 1); return; }
+    if ((el = g('[data-dec]'))) { add(X().menuById[el.dataset.dec], -1); return; }
+    if ((el = g('[data-linc]'))) return bumpLine(el.dataset.linc, 1);
+    if ((el = g('[data-ldec]'))) return bumpLine(el.dataset.ldec, -1);
+    if ((el = g('[data-fav]'))) return toggleSaved(el.dataset.fav);
+    if ((el = g('[data-open]'))) return dishSheet(el.dataset.open);
+    if ((el = g('[data-order]'))) return orderSheet(el.dataset.order);
+    if ((el = g('[data-note]'))) return noteSheet(el.dataset.note);
+    if ((el = g('[data-cat]'))) {
+      cat = el.dataset.cat; q = '';
+      if (view !== 'home' && view !== 'menu') { location.hash = 'home'; return; }
+      render(true);
+      const list = $('#c-list', root); if (list && layout() !== 'phone') window.scrollTo({ top: Math.max(0, list.getBoundingClientRect().top + window.scrollY - 90), behavior: UI.reduceMotion() ? 'auto' : 'smooth' });
       return;
     }
-    if (AR.isOpen()) AR.close();
+    if ((el = g('[data-type]'))) { cart.type = el.dataset.type; if (cart.type === 'dine-in') cart.tableAt = Date.now(); saveCart(); refresh(); return; }
+    if ((el = g('[data-pm]')) && root.contains(el)) { payMethod = el.dataset.pm; refresh(); return; }
+    if (!(el = g('[data-act]'))) return;
+    const a = el.dataset.act;
+    if (a === 'mode' || a === 'table') modeSheet();
+    else if (a === 'filter') filterSheet();
+    else if (a === 'veg') { vegOnly = !vegOnly; refresh(); }
+    else if (a === 'clear') { q = ''; cat = 'All'; vegOnly = false; sortBy = 'menu'; render(true); }
+    else if (a === 'signin') signinSheet();
+    else if (a === 'account') location.hash = 'account';
+    else if (a === 'signout') { me = null; saveMe(); watchPhone(); toast('Signed out'); render(true); }
+    else if (a === 'install') install();
+    else if (a === 'hide-install') { D.safeLS.set(IHK, '1'); refresh(); }
+    else if (a === 'notify') UI.askNotify().then((r) => { toast(r === 'granted' ? 'Order alerts are on for this phone' : r === 'denied' ? 'Alerts are blocked. Allow notifications for this site in your browser settings.' : 'Alerts are not available in this browser', r === 'granted' ? 'ok' : 'warn', 3600); refresh(); });
+    else if (a === 'about') aboutSheet();
+    else if (a === 'dinein') { cart.type = 'dine-in'; saveCart(); refresh(); toast(`Ordering to Table ${cart.table}`); }
+    else if (a === 'clear-cart') { cart.lines = []; saveCart(); refresh(); }
+    else if (a === 'place') place(el);
+  }
+  function onInput(e) {
+    if (e.target.matches('[data-in=q]')) { q = e.target.value; const list = $('#c-list', root); if (list) list.innerHTML = listHtml(); $$('[data-cat]', root).forEach((b) => b.setAttribute('aria-pressed', b.dataset.cat === cat && !q.trim())); }
+  }
+  function onChange(e) {
+    const t = e.target;
+    if (t.matches('[data-pickup]')) { cart.pickup = +t.value; saveCart(); }
+    if (t.matches('[data-usepts]')) { cart.usePts = t.checked; saveCart(); refresh(); }
+  }
+  function onSubmit(e) { const f = e.target.closest('[data-signin]'); if (f) { e.preventDefault(); doSignIn(f); } }
+  function onKey(e) { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.track[data-order]')) { e.preventDefault(); orderSheet(e.target.dataset.order); } }
+
+  /* ---------- public ---------- */
+  function mount(el) { root = el; }
+  // opts.table: arrived from a table QR code; opts.online: the online ordering app (takeaway by default)
+  function show(v, opts = {}) {
+    document.body.classList.add('c-mode');
+    root.onclick = onClick; root.oninput = onInput; root.onchange = onChange; root.onsubmit = onSubmit; root.onkeydown = onKey;
+    if (opts.table) { cart.table = opts.table; cart.type = 'dine-in'; cart.tableAt = Date.now(); saveCart(); }
+    if (opts.online) { cart.type = 'takeaway'; saveCart(); }
+    if (VR.isOpen()) VR.close();
+    view = ['home', 'menu', 'cart', 'orders', 'account', 'saved'].includes(v) ? v : 'home';
     render();
+    startTicker();
   }
   function onData() {
     watchMine();
     if (!root || !root.isConnected || !document.body.classList.contains('c-mode')) return;
-    if (view === 'bills') { if (!openSheet) render(); else { const keep = window.scrollY; render(); window.scrollTo(0, keep); } }
-    else if (view === 'cart') render();
-    else refreshBits();
+    refresh();
     if (openSheet && openSheet.refresh) openSheet.refresh();
-    if (AR.isOpen()) AR.update({ dishes: arDishes(), categories: cats().filter((c) => S().menu.some((d) => d.category === c && status(d).ok)) });
+    if (VR.isOpen()) VR.update({ dishes: shown() });
   }
-  function leave() { if (AR.isOpen()) AR.close(); document.body.classList.remove('c-mode'); }
-  return { mount, show, onData, leave, get view() { return view; }, primeSeen: () => { for (const o of myOrders()) { lastSeen[o.id] = o.status; lastSeen[o.id + ':pay'] = o.pay && o.pay.status; } } };
+  function leave() { if (VR.isOpen()) VR.close(); clearInterval(ticker); document.body.classList.remove('c-mode'); }
+  // after the data layer is up: follow this guest's orders and remember what they look like now
+  function ready() { watchPhone(); for (const o of myOrders()) { lastSeen[o.id] = o.status; lastSeen[o.id + ':pay'] = o.pay && o.pay.status; } }
+  function setInstall(e) { installEvt = e; if (document.body.classList.contains('c-mode')) refresh(); }
+  if (window.matchMedia) for (const w of [720, 1024]) { const mql = window.matchMedia(`(min-width: ${w}px)`); const fn = () => { if (root && document.body.classList.contains('c-mode')) render(); }; if (mql.addEventListener) mql.addEventListener('change', fn); else if (mql.addListener) mql.addListener(fn); }
+  return { mount, show, onData, leave, ready, setInstall, get view() { return view; }, get signedIn() { return !!me; } };
 })();
 
-/* Printable / downloadable GST invoice (shared by customer + staff) */
+/* Printable and downloadable GST invoice, shared by the customer app and the billing software */
 const Invoice = (() => {
   const { esc } = UI;
+  const r2 = (p) => (Number(p || 0) / 100).toFixed(2);
+  function payLabel(o) {
+    const p = o.pay || {};
+    if (p.status === 'paid') return p.method === 'card' ? `Card ${p.brand || ''} xx${p.last4 || ''}`.replace(/\s+/g, ' ').trim() : p.method === 'upi' ? 'UPI' : p.method === 'cash' ? 'Cash' : 'Paid';
+    return p.status === 'pending' ? 'UPI (confirming)' : p.status === 'refunded' ? 'Refunded' : 'Unpaid';
+  }
   function lines(o, s) {
     const D = Data, p = o.pay || {};
-    const pay = p.status === 'paid' ? (p.method === 'card' ? `Card ${p.brand || ''} xx${p.last4 || ''}`.trim() : p.method === 'upi' ? 'UPI' : p.method === 'cash' ? 'Cash' : 'Paid') : p.status === 'pending' ? 'UPI (confirming)' : p.status === 'refunded' ? 'Refunded' : 'Unpaid';
+    const cust = o.custName || o.phone ? `${esc(o.custName || 'Guest')}${o.phone ? ` (xx${esc(String(o.phone).slice(-4))})` : ''}` : '';
     return `<div class="receipt">
       <div class="c"><h3>${esc(s.name)}</h3><div class="small">${esc(s.address)}<br>${esc(s.phone)}</div>
       <div class="small">GSTIN ${esc(s.gstin)}<br>FSSAI Lic. No. ${esc(s.fssai)}</div></div>
-      <div class="hr"></div><div class="c"><b>TAX INVOICE</b></div>
+      <div class="hr"></div><div class="c"><b>Tax invoice</b></div>
       <table><tbody><tr><td>Invoice</td><td class="r">${esc(o.inv || o.id)}</td></tr><tr><td>Order</td><td class="r">${esc(o.id)}</td></tr>
+      ${o.token ? `<tr><td>Token</td><td class="r"><b>${esc(o.token)}</b></td></tr>` : ''}
       <tr><td>Date</td><td class="r">${new Date(o.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}</td></tr>
-      <tr><td>${o.type === 'takeaway' ? 'Takeaway' : 'Table'}</td><td class="r">${o.table || '-'}</td></tr></tbody></table>
+      <tr><td>${o.type === 'takeaway' ? 'Takeaway' : 'Table'}</td><td class="r">${esc(o.table || '-')}</td></tr>
+      ${cust ? `<tr><td>Customer</td><td class="r">${cust}</td></tr>` : ''}</tbody></table>
       <div class="hr"></div>
-      <table><tbody>${(o.items || []).map((l) => `<tr><td>${esc(l.name)}<br><span class="small">${l.qty} x ${(+l.price).toFixed(2)}</span></td><td class="r">${((l.price * 100 * l.qty) / 100).toFixed(2)}</td></tr>`).join('')}</tbody></table>
+      <table><tbody>${(o.items || []).map((l) => `<tr><td>${esc(l.name)}${(l.ex || []).map((x) => `<br><span class="small">+ ${esc(x.name)}</span>`).join('')}<br><span class="small">${l.qty} x ${(+l.price).toFixed(2)}</span></td><td class="r">${r2(Math.round(l.price * 100) * l.qty)}</td></tr>`).join('')}</tbody></table>
       <div class="hr"></div>
-      <table><tbody><tr><td>Sub total</td><td class="r">${(o.sub / 100).toFixed(2)}</td></tr>
-      ${o.disc ? `<tr><td>Discount</td><td class="r">-${(o.disc / 100).toFixed(2)}</td></tr>` : ''}
-      <tr><td>Taxable value</td><td class="r">${(o.taxable / 100).toFixed(2)}</td></tr>
-      <tr><td>CGST @${o.rate / 2}%</td><td class="r">${(o.cgst / 100).toFixed(2)}</td></tr><tr><td>SGST @${o.rate / 2}%</td><td class="r">${(o.sgst / 100).toFixed(2)}</td></tr>
-      ${o.round ? `<tr><td>Round off</td><td class="r">${(o.round / 100).toFixed(2)}</td></tr>` : ''}
-      <tr class="tot"><td>TOTAL</td><td class="r">${D.money(o.total, true)}</td></tr></tbody></table>
+      <table><tbody><tr><td>Sub total</td><td class="r">${r2(o.sub)}</td></tr>
+      ${o.disc ? `<tr><td>${o.redeem ? `Points used (${esc(o.redeem)})` : 'Discount'}</td><td class="r">-${r2(o.disc)}</td></tr>` : ''}
+      <tr><td>Taxable value</td><td class="r">${r2(o.taxable)}</td></tr>
+      <tr><td>CGST @${o.rate / 2}%</td><td class="r">${r2(o.cgst)}</td></tr><tr><td>SGST @${o.rate / 2}%</td><td class="r">${r2(o.sgst)}</td></tr>
+      ${o.round ? `<tr><td>Round off</td><td class="r">${r2(o.round)}</td></tr>` : ''}
+      <tr class="tot"><td>Total</td><td class="r">${D.money(o.total, true)}</td></tr></tbody></table>
       <div class="hr"></div>
-      <table><tbody><tr><td>Payment</td><td class="r">${esc(pay)}</td></tr></tbody></table>
+      <table><tbody><tr><td>Payment</td><td class="r">${esc(payLabel(o))}</td></tr>
+      ${o.phone && o.earn && p.status === 'paid' ? `<tr><td>Points earned</td><td class="r">${esc(o.earn)}</td></tr>` : ''}</tbody></table>
       <div class="hr"></div>
       <div class="c small">SAC ${esc(s.sac || '996331')} Restaurant service<br>No service charge levied. Thank you!</div></div>`;
   }
   function html(o, s) {
     return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(o.id)} bill</title><style>
-      body{margin:0;padding:24px;background:#eef0f3;font-family:ui-monospace,Menlo,Consolas,monospace}
-      .receipt{font-size:12.5px;line-height:1.45;background:#fff;color:#111;max-width:320px;margin:0 auto;padding:16px 14px;border-radius:6px}
-      .c{text-align:center}h3{font-family:Georgia,serif;font-weight:400;font-size:21px;margin:0}.hr{border-top:1px dashed #999;margin:8px 0}
-      table{width:100%;border-collapse:collapse}td{padding:1px 0;vertical-align:top}td.r{text-align:right;white-space:nowrap}.tot td{font-weight:700;font-size:14px}.small{font-size:11px;color:#444}
+      body{margin:0;padding:24px;background:#F4EDE6;font-family:ui-monospace,Menlo,Consolas,monospace}
+      .receipt{font-size:12.5px;line-height:1.45;background:#fff;color:#2A1C14;max-width:320px;margin:0 auto;padding:16px 14px;border-radius:8px}
+      .c{text-align:center}h3{font-family:Georgia,serif;font-weight:400;font-size:21px;margin:0}.hr{border-top:1px dashed #A39589;margin:8px 0}
+      table{width:100%;border-collapse:collapse}td{padding:1px 0;vertical-align:top}td.r{text-align:right;white-space:nowrap}.tot td{font-weight:700;font-size:14px}.small{font-size:11px;color:#6E5F55}
       @media print{body{background:#fff;padding:0}.receipt{max-width:none}}</style></head><body>${lines(o, s)}</body></html>`;
   }
-  return { lines, html };
+  return { lines, html, payLabel };
 })();
