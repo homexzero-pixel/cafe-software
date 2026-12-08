@@ -1,4 +1,4 @@
-// Draws the app icons (brown tile, cream cup) as PNG files for the installable app. No dependencies.
+// Draws the app icons (light brown tile, white cup) as PNG files for the installable app. No dependencies.
 // Usage: node tools/make-icons.mjs   → src/pwa/icons/icon-180.png, icon-192.png, icon-512.png, icon-maskable-512.png
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const out = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'pwa', 'icons');
 mkdirSync(out, { recursive: true });
 
-const BG = [107, 74, 51], CUP = [250, 247, 243], SAUCER = [217, 196, 174];
+const BG = [166, 139, 104], CUP = [255, 255, 255], SAUCER = [232, 222, 208];
 // signed distances in the 64-unit design space of the favicon
 const box = (x, y, x0, y0, x1, y1, r) => { const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, hx = (x1 - x0) / 2 - r, hy = (y1 - y0) / 2 - r; const dx = Math.abs(x - cx) - hx, dy = Math.abs(y - cy) - hy; return Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0) - r; };
 const seg = (x, y, ax, ay, bx, by, w) => { const px = x - ax, py = y - ay, vx = bx - ax, vy = by - ay; const t = Math.max(0, Math.min(1, (px * vx + py * vy) / (vx * vx + vy * vy))); return Math.hypot(px - vx * t, py - vy * t) - w / 2; };

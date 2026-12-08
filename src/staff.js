@@ -5,7 +5,7 @@ const Staff = (() => {
   const { $, $$, esc, icon, vmark, toast, modal, confirmBox } = UI;
   const D = Data;
   const S = () => D.state, X = () => D.derived(), set = () => D.state.settings;
-  const C = { upi: '#5A3E2B', card: '#C8A27A', cash: '#3E8E66', bar: '#8A6547', barSoft: '#D9C4AE', grid: '#EFE6DC', axis: '#A39589', base: '#DCCFC1' };
+  const C = { upi: '#8B7152', card: '#D3BE9F', cash: '#3E8E66', bar: '#A68B68', barSoft: '#E4D8C8', grid: '#F0EBE5', axis: '#A29D97', base: '#E1D9CF' };
   const PAY = { cash: 'Cash', upi: 'UPI', card: 'Card', counter: 'At the counter' };
   const PAGES = [
     ['orders', 'bell', 'Orders'], ['pos', 'register', 'Billing'], ['bills', 'receipt', 'Bills'], ['today', 'home', 'Today'],
@@ -321,7 +321,7 @@ const Staff = (() => {
         okBtn.textContent = 'Cash received';
       } else if (method === 'upi') {
         const link = `upi://pay?pa=${encodeURIComponent((s.upiId || '').trim().toLowerCase()).replace('%40', '@')}&pn=${encodeURIComponent(s.upiName || s.name)}&am=${(a / 100).toFixed(2)}&cu=INR&tn=${encodeURIComponent('Bill ' + o.ref)}&tr=${encodeURIComponent(o.ref)}`;
-        box.innerHTML = `<div class="upi-box"><div class="qr">${QR.svg(link, { margin: 1, dark: '#2A1C14' })}</div><b>Guest scans to pay ${D.money(a)}</b><span class="muted">UPI ID ${esc(s.upiId)} · reference ${esc(o.ref)}</span></div>
+        box.innerHTML = `<div class="upi-box"><div class="qr">${QR.svg(link, { margin: 1, dark: '#1C1A17' })}</div><b>Guest scans to pay ${D.money(a)}</b><span class="muted">UPI ID ${esc(s.upiId)} · reference ${esc(o.ref)}</span></div>
           <div class="testnote">${icon('info', 'sm')}<span>Confirm only after the payment shows in your UPI app or soundbox.</span></div>
           <label class="field"><span>UPI reference <small>optional</small></span><input class="in" data-uref placeholder="12-digit UTR"></label>`;
         okBtn.textContent = 'UPI received';
@@ -970,13 +970,13 @@ const Staff = (() => {
       `<div class="s-box tq-set"><div class="grid2" style="grid-template-columns:170px 1fr"><label class="field"><span>Number of tables</span><input class="in" inputmode="numeric" value="${n}" data-tn></label>
         <label class="field"><span>Menu link the QR codes open</span><input class="in" value="${esc(s.portalUrl || '')}" placeholder="${esc(base)}" data-tu><small class="faint">Leave empty to use this page’s link. If you host the menu on your own website, paste its address here.</small></label></div>
         <div><button class="btn sm" data-a="tsave">Save</button></div></div>
-      <div class="qrgrid"><div class="qrcard hero"><b>Online ordering app</b><div class="qr">${QR.svg(`${base}#order`, { margin: 1, dark: '#2A1C14', label: 'QR code for the online ordering app' })}</div><span class="faint">For the counter, the window, bags and social media. Opens takeaway ordering.</span><a class="btn xs ghost" href="#order">Open the app</a></div>
-      ${Array.from({ length: n }, (_, i) => { const url = `${base}#table-${i + 1}`; return `<div class="qrcard"><b>Table ${i + 1}</b><div class="qr">${QR.svg(url, { margin: 1, dark: '#2A1C14', label: `QR code for table ${i + 1}` })}</div><span class="faint">Scan to see dishes in 3D and order</span><a class="btn xs ghost" href="#table-${i + 1}">Open as Table ${i + 1}</a></div>`; }).join('')}</div>`;
+      <div class="qrgrid"><div class="qrcard hero"><b>Online ordering app</b><div class="qr">${QR.svg(`${base}#order`, { margin: 1, dark: '#1C1A17', label: 'QR code for the online ordering app' })}</div><span class="faint">For the counter, the window, bags and social media. Opens takeaway ordering.</span><a class="btn xs ghost" href="#order">Open the app</a></div>
+      ${Array.from({ length: n }, (_, i) => { const url = `${base}#table-${i + 1}`; return `<div class="qrcard"><b>Table ${i + 1}</b><div class="qr">${QR.svg(url, { margin: 1, dark: '#1C1A17', label: `QR code for table ${i + 1}` })}</div><span class="faint">Scan to see dishes in 3D and order</span><a class="btn xs ghost" href="#table-${i + 1}">Open as Table ${i + 1}</a></div>`; }).join('')}</div>`;
   }
   function qrSheet() {
     const s = set(), n = s.tables || 12, base = portalBase();
-    const card = (title, sub, url) => `<div class="c"><div class="t">${esc(s.name)}</div><div class="q">${QR.svg(url, { margin: 1, dark: '#2A1C14' })}</div><div class="n">${esc(title)}</div><div class="s">${esc(sub)}</div></div>`;
-    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(s.name)} table QR codes</title><style>@page{size:A4;margin:12mm}body{font-family:system-ui,sans-serif;margin:0;color:#2A1C14}.g{display:grid;grid-template-columns:repeat(3,1fr);gap:8mm}.c{border:1.5px solid #6B4A33;border-radius:4mm;padding:6mm;text-align:center;break-inside:avoid;background:#FBF8F5}.t{font-family:Georgia,serif;color:#6B4A33;font-size:14pt}.q svg{width:42mm;height:42mm}.n{font-size:20pt;font-weight:700}.s{font-size:9pt;color:#6E5F55}</style></head><body><div class="g">
+    const card = (title, sub, url) => `<div class="c"><div class="t">${esc(s.name)}</div><div class="q">${QR.svg(url, { margin: 1, dark: '#1C1A17' })}</div><div class="n">${esc(title)}</div><div class="s">${esc(sub)}</div></div>`;
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(s.name)} table QR codes</title><style>@page{size:A4;margin:12mm}body{font-family:system-ui,sans-serif;margin:0;color:#1C1A17}.g{display:grid;grid-template-columns:repeat(3,1fr);gap:8mm}.c{border:1.5px solid #C8B398;border-radius:4mm;padding:6mm;text-align:center;break-inside:avoid;background:#fff}.t{font-family:Georgia,serif;color:#8B7152;font-size:14pt}.q svg{width:42mm;height:42mm}.n{font-size:20pt;font-weight:700}.s{font-size:9pt;color:#6F6A64}</style></head><body><div class="g">
       ${Array.from({ length: n }, (_, i) => card(`Table ${i + 1}`, 'Scan to see today’s dishes in 3D and order from your table', `${base}#table-${i + 1}`)).join('')}${card('Order online', 'Scan to order takeaway and follow your token', `${base}#order`)}</div></body></html>`;
     UI.download('table-qr-codes.html', html, 'text/html');
   }

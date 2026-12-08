@@ -2,15 +2,17 @@
   "name": "kaapi-marble-cafe",
   "version": "1.0.0",
   "private": true,
-  "description": "Café software: customer portal with a 3D/AR menu on the table, plus billing, kitchen tickets, recipe-based stock and GST reports.",
+  "description": "Café software: an ordering app for table QR codes and takeaway (3D and VR menu, tokens with live timers, ready alerts, bills in the app) and billing software (order queue, counter billing, stock switches, GST reports).",
   "scripts": {
     "build": "node build.mjs",
     "serve": "npx --yes serve dist",
     "test": "node test/winding.js && node test/datatest.js",
     "test:qr": "node test/qrtest.js && python3 test/qrdecode.py",
-    "test:e2e": "python3 test/e2e_customer2.py && python3 test/e2e_staff.py && python3 test/e2e_photo.py && python3 test/e2e_cloud.py"
+    "test:e2e": "node test/e2e.js",
+    "screenshots": "node test/screenshots.js"
   },
   "devDependencies": {
-    "sharp": "^0.33.0"
+    "sharp": "^0.33.0",
+    "playwright": "^1.50.0"
   }
 }

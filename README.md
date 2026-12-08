@@ -1,40 +1,97 @@
-# Kaapi & Marble: café software with a 3D table menu
+# Kaapi & Marble: café ordering app and billing software
 
-One web page, two apps:
+One web page, two apps for an Indian café, in a light brown and white theme.
 
-- **Customer portal**: guests scan the QR on their table, see the menu, open the camera and swipe through dishes shown in 3D on their own table, order, and pay by UPI, card or at the counter. Bills show each order ID with the GST invoice.
-- **Café manager**: kitchen order board, billing counter, bills, menu editor with 3D preview, recipe-based stock that deducts with every order, GST reports and printable table QR codes. Staff PIN: 1234.
+**Customer app** (phones, tablets and the web). Guests scan the QR code on their table, or open the online ordering app, which is set to takeaway by default. Tapping a dish shows everything about it: a 3D model to turn around, price and offer, size, calories, prep time, what's inside, allergens and add-ons, plus a VR view to swipe through dishes. Every order gets a token number with a live timer. The app tells the guest when the order is ready, and when the counter marks it paid, the GST bill appears in the app. Signing in asks once for a name, phone number and 4-digit PIN. It keeps orders and loyalty points across visits, and the app offers to install itself on the phone.
 
-![Menu](docs/screenshots/menu.jpg) ![Table view](docs/screenshots/table-view-photo.jpg)
+**Billing software** (counter PC or tablet, staff PIN 1234). Two modes in the top bar:
+- **Online & QR orders**: tickets from table QR codes, the online app and the counter, oldest first. Each shows its token, a running wait timer that turns amber, then red, and Start, Ready and Paid buttons. Ready alerts the guest's phone. Paid sends the bill to their app.
+- **Counter billing**: tap dish tiles or type to search. Choose dine-in or takeaway, add the guest's phone number for points, then charge cash (with change), UPI (QR on screen) or card. The receipt shows the token.
+
+**Stock in/out** switches a dish off in one tap. It disappears from the customer app and the billing tiles until it is switched back on. Also included: bills, a dashboard for today, a menu editor with 3D preview, recipe-based stock, customers, GST reports, table QR codes and setup.
+
+<p>
+<img src="docs/screenshots/phone-home.jpg" width="200" alt="Phone home: tan header, offers, search, categories and dishes">
+<img src="docs/screenshots/phone-dish.jpg" width="200" alt="Dish page with the 3D model and every detail">
+<img src="docs/screenshots/phone-orders.jpg" width="200" alt="Order with its token and live timer">
+<img src="docs/screenshots/phone-bill.jpg" width="200" alt="Bill in the app after the counter marks it paid">
+</p>
+
+![Online and QR orders with tokens and wait timers](docs/screenshots/staff-orders.jpg)
+
+## How an order flows
+
+1. A guest scans the QR code on table 4, or opens the online app, and orders. Signing in is optional and happens once. The guest gets a token, say 12, with a timer.
+2. The counter hears a chime and sees token 12 in the New lane with the table, the dishes and a running timer.
+3. Staff press Start, then Ready. The guest's phone shows "Token 12 is ready".
+4. The guest pays at the counter, or by UPI in the app, which staff confirm. Staff press Paid and the tax invoice appears in the guest's app.
+
+Walk-in guests are billed in Counter billing. Their orders join the same queue with a token.
 
 ## Quick start
 
 ```bash
-node build.mjs        # builds dist/index.html
-npx serve dist        # open http://localhost:3000
+node build.mjs
 ```
 
-Open `#table-3` for the customer view or `#staff` for the café manager.
+```bash
+npx serve dist
+```
+
+Open http://localhost:3000 and choose a door, or go straight to a page:
+
+| Link | What it opens |
+|---|---|
+| `#table-3` | Table 3's QR menu, dine-in |
+| `#order` | The online ordering app, takeaway by default |
+| `#staff` | Billing software: online and QR orders |
+| `#staff-pos` | Counter billing |
+
+Print the table QR codes and the online app's QR code from Billing → Tables & QR. If the app is hosted somewhere else, set its address there first so the codes point to it.
+
+## Install as an app
+
+On Android, open the online app in Chrome and tap Install on the home screen. On iPhone, open it in Safari, tap Share, then Add to Home Screen. The installed app opens straight to ordering. Installing needs HTTPS hosting with `manifest.webmanifest`, `sw.js` and `icons/` next to `index.html`. The build puts them all in `dist/`.
 
 ## Put it online
 
-`dist/index.html` is the whole app. Upload it to any static host with HTTPS (Netlify, Vercel, Cloudflare Pages, GitHub Pages). HTTPS is required for the live camera; AR that pins dishes to the table works in Chrome on Android.
+Upload the whole `dist/` folder to any static host with HTTPS, such as Netlify, Vercel, Cloudflare Pages or GitHub Pages.
 
-On its own the hosted page saves data in each browser. To share orders between guests' phones and the counter, connect a database. `CLAUDE.md` explains how.
+On its own, the hosted app saves data in each browser, and tabs in one browser stay in sync. **Guests' phones and the counter only see each other's orders once a shared database is connected**, which is what makes ready alerts and bills in the app work across devices. `CLAUDE.md` explains how. Inside the Claude artifact viewer, a shared database is already provided.
+
+## Tests
+
+```bash
+npm test
+```
+
+```bash
+npm i && npx playwright install chromium
+```
+
+```bash
+npm run test:e2e
+```
+
+```bash
+npm run screenshots
+```
+
+`npm test` checks GST billing, stock, tokens, sign-in and points, and the 3D geometry. `npm run test:e2e` runs the whole order flow in Chromium: QR sign-in, order, counter alert, Ready, Paid, stock switches, counter billing, tablet and desktop layouts, VR, the installable app and the shared database. `npm run screenshots` regenerates `docs/screenshots/`.
 
 ## Work on it with Claude Code
 
 ```bash
-cd kaapi-marble-cafe
 claude
 ```
 
-Claude Code reads `CLAUDE.md` for the architecture, data model, billing rules and next steps.
+Claude Code reads `CLAUDE.md` for the architecture, data model, billing rules and next steps. `DESIGN.md` records the visual direction.
 
-## Screenshots
+## More screenshots
 
 | | |
 |---|---|
-| ![Order placed](docs/screenshots/order-placed.jpg) | ![Marble table view](docs/screenshots/table-view-marble.jpg) |
-| ![Overview](docs/screenshots/staff-overview.jpg) | ![Kitchen board](docs/screenshots/staff-kitchen.jpg) |
-| ![Billing](docs/screenshots/staff-billing.jpg) | ![GST invoice](docs/screenshots/staff-invoice.jpg) |
+| ![Counter billing](docs/screenshots/staff-billing.jpg) | ![Cash payment with change](docs/screenshots/staff-cash.jpg) |
+| ![Stock in/out switches](docs/screenshots/staff-stock-switch.jpg) | ![Today](docs/screenshots/staff-today.jpg) |
+| ![GST invoice](docs/screenshots/staff-invoice.jpg) | ![Reports](docs/screenshots/staff-reports.jpg) |
+| ![Tablet ordering with the order panel](docs/screenshots/tablet-order.jpg) | ![VR view](docs/screenshots/phone-vr.jpg) |

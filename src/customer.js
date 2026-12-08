@@ -160,7 +160,11 @@ const Cust = (() => {
         ${s.ok && s.low ? `<span class="pc-low">Only ${s.portions} left</span>` : ''}</div>
     </article>`;
   }
-  const chips = () => `<div class="chips" role="toolbar" aria-label="Categories">${['All', ...cats()].map((c) => `<button class="chip-c" data-cat="${esc(c)}" aria-pressed="${cat === c && !q.trim()}">${esc(c)}</button>`).join('')}</div>`;
+  // category chips with a picture of the category's first dish, like the reference app
+  const chips = () => `<div class="chips" role="toolbar" aria-label="Categories">${['All', ...cats()].map((c) => {
+    const d = c === 'All' ? null : shown().find((x) => x.category === c);
+    return `<button class="chip-c" data-cat="${esc(c)}" aria-pressed="${cat === c && !q.trim()}"><span class="ci">${d ? Viewer.img(d.model, '') : icon('explore', 'sm')}</span>${esc(c)}</button>`;
+  }).join('')}</div>`;
   function filtered() {
     const ql = q.trim().toLowerCase();
     const list = shown().filter((d) => (ql || cat === 'All' || d.category === cat) && (!vegOnly || d.veg)
@@ -203,17 +207,20 @@ const Cust = (() => {
   const activeO = (o) => { const [k, t] = stText(o); return `<button class="active-o ${k}" data-order="${esc(o.id)}"><span class="tok"><small>Token</small><b>${esc(o.token || '–')}</b></span><span class="grow"><b>${esc(t)}</b><small>${esc(whereOf(o))} · ${plural(items(o), 'item')} · ${D.money(o.total)}</small></span>${timer(o)}</button>`; };
 
   /* ---------- views ---------- */
+  // light tan header like the reference coffee app: greeting and name, order type, offers; the search pill sits on its lower edge
   function heroHead() {
+    const nm = me && me.name ? firstName(me.name) : '';
+    const where = cart.type === 'dine-in' ? (cart.table ? `Table ${cart.table}` : 'Dine-in') : 'Takeaway';
     return `<header class="c-hero">
       <div class="c-hero-top">
-        <button class="c-where" data-act="mode" aria-label="Order type: ${esc(whereLabel())}. Change"><small>${esc(whereLabel())}</small><b>${esc(set().name)}${icon('chevD', 'sm')}</b></button>
-        ${acctBtn()}
+        <div class="c-hi">${me ? acctBtn() : `<span class="mark">${icon('cup')}</span>`}<div class="c-hi-t"><small>${esc(greeting())}</small><h1>${esc(nm || set().name)}</h1></div></div>
+        <button class="c-round" data-act="mode" aria-label="Order type: ${esc(whereLabel())}. Change">${icon(cart.type === 'dine-in' ? 'dine' : 'takeaway', 'sm')}<span>${esc(where)}</span>${icon('chevD', 'sm')}</button>
+        ${me ? '' : `<button class="c-round" data-act="signin" aria-label="Sign in" title="Sign in">${icon('user')}</button>`}
       </div>
-      <h1 class="c-greet">${greeting()}${me && me.name ? `, <em>${esc(firstName(me.name))}</em>` : ''}</h1>
-      <div class="c-searchrow"><label class="c-search">${icon('search')}<input type="search" placeholder="Search coffee, food and more" value="${esc(q)}" data-in="q" aria-label="Search the menu" enterkeyhint="search"></label>
-        <button class="c-filter" data-act="filter" aria-label="Filters" ${vegOnly || sortBy !== 'menu' ? 'data-on="1"' : ''}>${icon('sliders')}</button></div>
       ${promos()}
-    </header>`;
+    </header>
+    <div class="c-searchbar"><label class="c-sb-in">${icon('search')}<input type="search" placeholder="Search coffee, food and more" value="${esc(q)}" data-in="q" aria-label="Search the menu" enterkeyhint="search"></label>
+      <button class="c-filter" data-act="filter" aria-label="Filters" ${vegOnly || sortBy !== 'menu' ? 'data-on="1"' : ''}>${icon('sliders')}</button></div>`;
   }
   function homeView() {
     return `${heroHead()}<div class="c-wrap">${modeNote()}${activeStrip()}${installCard()}${chips()}<div id="c-list">${listHtml()}</div></div>`;
@@ -627,7 +634,7 @@ const Cust = (() => {
     const link = upiLink(total, ref, existing ? `Order ${existing.id}` : `${s.name} order`);
     modal({
       title: `Pay ${D.money(total)} by UPI`, sheet: sheetish(), back: true,
-      body: `<div class="upi-box"><div class="qr">${QR.svg(link, { margin: 1, dark: '#2A1C14' })}</div><b>Scan with any UPI app</b><span class="muted">Paying ${esc(s.upiName || s.name)}<br>UPI ID <b>${esc(s.upiId)}</b> · reference ${esc(ref)}</span>
+      body: `<div class="upi-box"><div class="qr">${QR.svg(link, { margin: 1, dark: '#1C1A17' })}</div><b>Scan with any UPI app</b><span class="muted">Paying ${esc(s.upiName || s.name)}<br>UPI ID <b>${esc(s.upiId)}</b> · reference ${esc(ref)}</span>
           <a class="btn ghost" href="${esc(link)}">${icon('upi')}Open a UPI app on this phone</a></div>
         <p class="fine">After paying, tap “I’ve paid”. The staff confirm UPI payments before your bill is marked paid.</p>`,
       actions: existing ? [{ label: 'Close', cls: 'ghost' }, { label: 'I’ve paid', cls: '', onClick: async () => { await D.api.patchOrder(existing.id, { pay: Object.assign({}, existing.pay, { method: 'upi', status: 'pending', ref, claimed: true, claimedAt: Date.now() }) }); toast('Thanks. The staff will confirm your payment.'); } }]
@@ -716,7 +723,7 @@ const Cust = (() => {
     const p = o.pay || {};
     modal({
       title: 'Show this at the counter', sheet: sheetish(), back: true, foot: false, cls: 'counter-sheet',
-      body: `<div class="counter-show"><small>Token</small><div class="big-tok">${esc(o.token || '–')}</div><div class="qr">${QR.svg(o.id, { margin: 1, dark: '#2A1C14' })}</div>
+      body: `<div class="counter-show"><small>Token</small><div class="big-tok">${esc(o.token || '–')}</div><div class="qr">${QR.svg(o.id, { margin: 1, dark: '#1C1A17' })}</div>
         <b class="money">${D.money(o.total)}</b><span class="muted">${esc(o.id)} · ${esc(whereOf(o))} · ${plural(items(o), 'item')}</span>
         <span class="st-pill ${p.status === 'paid' ? 'ok' : 'warn'}">${p.status === 'paid' ? 'Paid' : p.status === 'pending' ? 'UPI to confirm' : 'To pay at the counter'}</span></div>`,
     });
@@ -898,10 +905,10 @@ const Invoice = (() => {
   }
   function html(o, s) {
     return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(o.id)} bill</title><style>
-      body{margin:0;padding:24px;background:#F4EDE6;font-family:ui-monospace,Menlo,Consolas,monospace}
-      .receipt{font-size:12.5px;line-height:1.45;background:#fff;color:#2A1C14;max-width:320px;margin:0 auto;padding:16px 14px;border-radius:8px}
-      .c{text-align:center}h3{font-family:Georgia,serif;font-weight:400;font-size:21px;margin:0}.hr{border-top:1px dashed #A39589;margin:8px 0}
-      table{width:100%;border-collapse:collapse}td{padding:1px 0;vertical-align:top}td.r{text-align:right;white-space:nowrap}.tot td{font-weight:700;font-size:14px}.small{font-size:11px;color:#6E5F55}
+      body{margin:0;padding:24px;background:#F5F1EC;font-family:ui-monospace,Menlo,Consolas,monospace}
+      .receipt{font-size:12.5px;line-height:1.45;background:#fff;color:#1C1A17;max-width:320px;margin:0 auto;padding:16px 14px;border-radius:8px}
+      .c{text-align:center}h3{font-family:Georgia,serif;font-weight:400;font-size:21px;margin:0}.hr{border-top:1px dashed #A29D97;margin:8px 0}
+      table{width:100%;border-collapse:collapse}td{padding:1px 0;vertical-align:top}td.r{text-align:right;white-space:nowrap}.tot td{font-weight:700;font-size:14px}.small{font-size:11px;color:#6F6A64}
       @media print{body{background:#fff;padding:0}.receipt{max-width:none}}</style></head><body>${lines(o, s)}</body></html>`;
   }
   return { lines, html, payLabel };

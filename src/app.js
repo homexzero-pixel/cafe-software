@@ -30,9 +30,10 @@
   }
 
   function go(where) { if (where !== 'cust') Cust.leave(); if (where !== 'staff') Staff.leave(); current = where; }
-  function route() {
+  const KEEP = {}; // route(KEEP) redraws the page without closing an open sheet (used once the data has loaded)
+  function route(how) {
     const h = decodeURIComponent((location.hash || '').slice(1));
-    UI.closeAll();
+    if (how !== KEEP) UI.closeAll();
     let m;
     if ((m = /^table-(\d{1,3})$/.exec(h))) { go('cust'); Cust.show('home', { table: +m[1] }); return; }
     if (h === 'order') { go('cust'); Cust.show('home', { online: true }); return; }
@@ -82,7 +83,7 @@
     await Data.init();
     Cust.ready();
     if (Viewer.ok()) for (const [k] of Dishes.LIST) Viewer.requestThumb(k);
-    route();
+    route(KEEP); // a guest may already have opened sign-in or a dish while the data loaded
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

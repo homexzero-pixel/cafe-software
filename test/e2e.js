@@ -70,6 +70,15 @@ async function signIn(page, name) {
     assert.ok(await phone.isVisible('[data-act=signin]'), 'the sign-in button is always visible');
     await shot(phone, 'e2e-phone-table');
   });
+  await step('a sheet opened while the café data loads stays open', async () => {
+    await phone.goto(URL + '#table-3');
+    await phone.waitForSelector('.capp.phone');
+    await phone.locator('[data-act=signin]:visible').first().click();
+    await phone.waitForTimeout(1600); // start-up finishes loading and redraws the page
+    assert.ok(await phone.isVisible('.signin-sheet'), 'the sign-in sheet is still open');
+    await phone.keyboard.press('Escape');
+    await phone.waitForSelector('.signin-sheet', { state: 'detached' });
+  });
   await step('the guest signs in once and lands in takeaway ordering', async () => {
     await signIn(phone, 'Asha Rao');
     await phone.waitForFunction(() => location.hash === '#order');

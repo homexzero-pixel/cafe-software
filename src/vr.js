@@ -8,7 +8,7 @@ const VR = (() => {
   const st = { cur: { key: 'cappuccino', t0: 0 }, prev: null, x: 0, z: 0, yaw: 0, scale: 1, slide: 0.34 };
   const view = { az: 0.45, el: 0.5, zoom: 1, dAz: 0, dEl: 0, auto: !UI.reduceMotion(), idleAt: 0, pointers: new Map(), last: 0 };
   let gyro = { on: false, q: null, target: null, events: 0, off: null };
-  const BG = [0.071, 0.047, 0.031, 1]; // headset background, deep espresso
+  const BG = [0.965, 0.945, 0.918, 1]; // headset background, warm white
 
   /* ---------- orientation math (device orientation to a camera rotation) ---------- */
   function quatEulerYXZ(x, y, z) {
@@ -57,7 +57,7 @@ const VR = (() => {
   let floor = null;
   function floorModel() {
     if (floor) return floor;
-    floor = E3.bake(Viewer.R, { parts: [{ geo: E3.disc(1, 72), mat: { color: '#3A2619', rough: 0.85, wrap: 0.3, recv: true, fadeR: 3.2 } }] });
+    floor = E3.bake(Viewer.R, { parts: [{ geo: E3.disc(1, 72), mat: { color: '#E8DFD3', rough: 0.85, wrap: 0.3, recv: true, fadeR: 3.2 } }] });
     return floor;
   }
   function sceneAt(base, now, m, big) {

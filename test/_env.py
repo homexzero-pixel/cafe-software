@@ -1,7 +1,8 @@
-"""Shared settings for the Playwright end-to-end tests.
-Run from anywhere:  python3 test/e2e_staff.py
-Needs:  pip install playwright opencv-python  &&  playwright install chromium
-Set CHROME_PATH to use an installed Chrome instead of Playwright's Chromium."""
+"""Settings for test/shot.py, which screenshots a page such as test/dishes.html:
+python3 test/shot.py file:///path/to/test/dishes.html dishes.png 1260 900
+Needs:  pip install playwright  &&  playwright install chromium
+Set CHROME_PATH to use an installed Chrome instead of Playwright's Chromium.
+The end-to-end tests are in Node: npm run test:e2e"""
 import os, pathlib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 os.chdir(ROOT)                      # so 'shots/...' and 'test/...' paths work

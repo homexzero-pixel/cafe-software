@@ -1,46 +1,57 @@
-# Kaapi & Marble: café software
+# Kaapi & Marble: café ordering app and billing software
 
-Two apps in one page for an Indian café:
-- **Customer portal** (phones): menu, 3D dishes, a camera "table view" where guests swipe through dishes placed on their table, cart with GST bill, UPI / card / pay-at-counter, and bills with order IDs.
-- **Café manager** (staff, PIN 1234 by default): overview dashboard, kitchen order tickets (KOT), billing (POS), bills, menu editor, recipe-based stock, GST reports, table QR codes, setup.
+Two apps in one page for an Indian café, in a light brown and white theme:
+- **Customer app** (phones, tablets, desktop): opened from a table's QR code (dine-in) or as the online ordering app (takeaway by default). Menu with search and categories, a dish page with a 3D model and every detail (price and offer, size, kcal, prep time, what's inside, allergens, add-ons), a VR view, cart with the GST bill, UPI / card / pay at the counter. Every order gets a daily token number with a live timer. Guests are alerted when staff press Ready, and the bill appears in the app when staff press Paid. Optional sign-in asks once for name, phone and a 4-digit PIN, keeps orders and loyalty points, and offers to install the app.
+- **Billing software** (counter PC or tablet, staff PIN 1234 by default): online and QR orders as tickets with tokens, running wait timers and Start / Ready / Paid buttons; counter billing (POS) with cash, UPI and card; bills; today's dashboard; menu editor with a stock in/out switch per dish; recipe-based stock; customers and points; GST reports; table QR codes; setup.
 
-Plain JavaScript (ES2020), no framework and no runtime dependencies. The build inlines everything into one self-contained `dist/index.html`.
+Plain JavaScript (ES2020), no framework and no runtime dependencies. The build inlines everything into one self-contained `dist/index.html` and adds the installable-app files.
 
 ## Commands
 
-- Build: `node build.mjs` (or `python3 build.py`). Output: `dist/index.html`. Rebuild after every change in `src/`.
-- Run locally: `npx serve dist`, then open http://localhost:3000. The live camera needs HTTPS or localhost.
-- Unit tests: `npm test` (geometry winding, GST billing math, stock and availability).
+- Build: `node build.mjs` (or `python3 build.py`). Output: `dist/index.html` plus `manifest.webmanifest`, `sw.js` and `icons/`. Rebuild after every change in `src/`.
+- Run locally: `npx serve dist`, then open http://localhost:3000.
+- Unit tests: `npm test` (GST billing math, stock and availability, tokens, sign-in and points, geometry winding).
+- End-to-end: `npm i && npx playwright install chromium`, then `npm run test:e2e` (Node + Playwright, serves `dist/` itself). Writes screenshots to `shots/`.
+- README screenshots: `npm run screenshots` regenerates `docs/screenshots/`.
 - QR tests: `npm i && npm run test:qr` (needs `pip install opencv-python`).
-- End-to-end: `pip install playwright opencv-python && playwright install chromium`, then `npm run test:e2e`. Screenshots land in `shots/`. Set `CHROME_PATH` to use an installed Chrome.
+- App icons: `node tools/make-icons.mjs` redraws `src/pwa/icons/`.
+- Seed data for a real database: `node tools/export-seed.js` writes `tools/out/*.json` as write operations.
 - Preview all 3D dishes: open `test/dishes.html` in a browser.
 
 ## Source layout (`src/`, concatenated in this order by the build)
 
 | File | Global | What it does |
 |---|---|---|
-| `engine.js` | `E3` | Small WebGL1 renderer: geometry builders (lathe, tube, extrude, rounded box), canvas textures, PBR-style shader with wrap lighting, procedural bump and browning, shadow map, shadow catcher for compositing over a camera feed |
+| `engine.js` | `E3` | Small WebGL1 renderer: geometry builders (lathe, tube, extrude, rounded box), canvas textures, PBR-style shader, procedural bump and browning, shadow map |
 | `models.js` | `Dishes` | 18 procedural dishes at real-world scale in metres (`Dishes.get(key)`), plus the marble table. Keys are stored on each menu item as `model` |
 | `qr.js` | `QR` | QR encoder, `QR.svg(text)` |
-| `data.js` | `Data` | Defaults (settings, menu, stock), billing math, stock and availability, storage adapters, sample sales |
-| `ui.js` | `UI` | DOM helpers, icons, toasts, dialogs, downloads, audio chime |
-| `viewer.js` | `Viewer` | One shared WebGL canvas moved between stages, orbit controller, dish thumbnails |
-| `ar.js` | `AR` | Table view: live camera with gyroscope anchoring, photo of the table, virtual marble table, WebXR hit-test placement on Android Chrome |
-| `customer.js` | `Cust`, `Invoice` | Customer portal screens and the GST invoice |
-| `staff.js` | `Staff` | Staff software screens |
-| `app.js` | | Boot and hash router |
+| `data.js` | `Data` | Defaults (settings, menu with add-ons, stock), billing math, stock and availability, tokens, PIN sign-in, points, storage adapters, sample sales |
+| `ui.js` | `UI` | DOM helpers, icons, toasts, dialogs and sheets, downloads, audio chime |
+| `viewer.js` | `Viewer` | One shared WebGL canvas moved between stages (dish page, VR, editor), orbit controls, dish thumbnails |
+| `vr.js` | `VR` | Full-screen VR view: 3D (drag), motion (gyroscope), headset (split screen for a phone VR viewer) and WebXR immersive VR where supported; swipe between dishes |
+| `customer.js` | `Cust`, `Invoice` | Customer app (phone, tablet and wide layouts) and the GST invoice |
+| `staff.js` | `Staff` | Billing software screens |
+| `app.js` | | Boot, hash router, installable-app registration |
 | `styles.css`, `template.html` | | Styles and page shell |
+| `pwa/` | | `manifest.webmanifest`, `sw.js` (the build stamps a cache name into it), `icons/` |
 
-Routes (hash): `#welcome`, `#table-N`, `#menu`, `#ar`, `#cart`, `#bills`, `#staff`, `#staff-orders`, `#staff-billing`, `#staff-bills`, `#staff-menu`, `#staff-stock`, `#staff-reports`, `#staff-tables`, `#staff-setup`.
+Layouts in the customer app come from `layout()` in `customer.js`: `phone` below 720px (tan header, bottom nav, floating cart bar), `tab` from 720px (left rail, menu grid and an order panel on the right), `wide` from 1024px.
+
+Routes (hash):
+- Customer: `#welcome`, `#table-N` (a table's QR code, dine-in), `#order` (online ordering, takeaway by default), `#home`, `#menu`, `#cart`, `#orders`, `#account`, `#saved`. Old links `#bills`, `#ar` and `#vr` still work.
+- Billing: `#staff` (online and QR orders), `#staff-pos` (counter billing), `#staff-bills`, `#staff-today`, `#staff-menu`, `#staff-stock`, `#staff-customers`, `#staff-reports`, `#staff-tables`, `#staff-setup`.
 
 ## Data model
 
-Document paths: `cafe/settings`, `menu/{id}`, `stock/{id}`, `orders/{id}`, `ledger/{id}`, `meta/counter`.
+Document paths: `cafe/settings`, `menu/{id}`, `stock/{id}`, `orders/{id}`, `ledger/{id}`, `customers/{phone}`, `meta/counter`.
 
-- **Dish**: `name, category, price` (rupees, before GST), `veg, model, kcal, prep, from, to` ("HH:MM" or empty for all day), `desc, tags, active, sort, recipe: [{ing, qty}]` (per serving, in the ingredient's unit).
+- **Settings**: `name, tagline, address, phone, gstin, fssai, sac, gstRate, taxInclusive, upiId, upiName, prefix, tables, pin, portalUrl` (the address the QR codes open), `timeMenus, takeaway` (accept online takeaway orders), `loyalty, earnPer` (₹ per point), `minRedeem, waitAlert` (minutes before a ticket turns red).
+- **Dish**: `name, category, price` (rupees, before GST), `was` (price before an offer, 0 for none), `veg, model, kcal, prep, size, from, to` ("HH:MM" or empty for all day), `desc, inside, allergens[], tags[], active, soldOut` (the stock in/out switch), `sort, recipe: [{ing, qty}]` (per serving, in the ingredient's unit), `extras: [{id, name, price, recipe}]` (add-ons).
 - **Ingredient**: `name, unit` (g, ml, pc, slice), `base, baseAt` (counted quantity and when), `reorder, cost` (₹ per unit), `supplier`.
 - **Ledger entry**: `at, ing, type` (purchase, waste, count), `qty` (signed), `cost, note`.
-- **Order**: `id` (KM-1043), `no, inv` (KM/26-27/1043), `createdAt, table, type` (dine-in, takeaway), `source` (portal, pos), `customer, items[]`, money fields `sub, disc, taxable, cgst, sgst, round, total` (integer paise), `rate, incl, status` (new, preparing, ready, served, cancelled), `log[]`, `use` (ingredient consumption snapshot), `pay {method, status, ref, last4, ...}`, `demo` for sample sales.
+- **Order**: `id` (KM-1043), `no, inv` (KM/26-27/1043), `token` (daily, from 1), `createdAt, table, type` (dine-in, takeaway), `source` (portal, pos), `customer, phone, custName, pickupAt, items[]` (`{id, name, price, base, qty, note, veg, model, ex[]}`), money fields `sub, disc, taxable, cgst, sgst, round, total` (integer paise), `rate, incl, redeem, earn` (points), `status` (new, preparing, ready, served, cancelled), `log[]` (`{s, at}`), `use` (ingredient consumption snapshot), `pay {method, status, ref, last4, ...}` with status unpaid, pending (guest says they paid by UPI), paid or refunded, `demo` for sample sales.
+- **Customer** (`customers/{phone}`): `name, phone, pin` (SHA-256 of `km|phone|PIN`, never the PIN), `createdAt, last`.
+- **Counter** (`meta/counter`): `{no, at, day, token}`. `nextNo()` returns `{no, token}`; the token restarts at 1 each day.
 
 ## Rules that matter
 
@@ -50,7 +61,11 @@ Document paths: `cafe/settings`, `menu/{id}`, `stock/{id}`, `orders/{id}`, `ledg
 - **No automatic service charge.** It must stay voluntary, so the software never adds one.
 - **Invoice numbers** are consecutive per financial year (April to March): `PREFIX/YY-YY/NNNN`.
 - **Stock is derived, not decremented**: stock = `base` (at `baseAt`) + ledger entries after `baseAt` − `use` of non-cancelled orders created at or after `baseAt`. A stock count resets `base` and `baseAt`. This avoids lost updates when several devices order at once.
-- **Availability** (`Data.dishStatus`): on the menu, inside serving hours (when `settings.timeMenus` is on), and enough stock for one more portion after what is already in the cart.
+- **Availability** (`Data.dishStatus`): on the menu, switched in stock (`soldOut` false), inside serving hours (when `settings.timeMenus` is on), and enough stock for one more portion after what is already in the cart. A dish switched out of stock is hidden from the customer app and the billing tiles.
+- **Points are derived too**: `Data.points()` adds up `earn` on paid orders and subtracts `redeem`. 1 point = ₹1; a cart may use at most half its item total.
+- **Order flow**: new → preparing (Start) → ready (guest alerted) → served. Paid is separate: it sets `pay.status` to paid, can also mark a ready order served, and shows the bill in the guest's app.
+- **Sign-in asks for the PIN once.** The signed-in guest is kept in `localStorage` (`km.me`); never ask again on the same device.
+- `route(KEEP)` in `app.js` redraws without closing open sheets; use it for redraws after data loads.
 - Escape every data string with `UI.esc()` when building HTML.
 - Copy style: sentence case, plain verbs, no all-caps labels.
 
@@ -58,22 +73,23 @@ Document paths: `cafe/settings`, `menu/{id}`, `stock/{id}`, `orders/{id}`, `ledg
 
 `Data.init()` picks an adapter:
 - Inside the Claude artifact viewer it uses the runtime's shared database (`claude.use('db')`, a Firestore-style API). The order counter uses a short lease (`acquire`).
-- Anywhere else it uses **Local**: localStorage plus BroadcastChannel, so tabs in one browser stay in sync, but phones and the counter do not.
+- Anywhere else it uses **Local**: localStorage (`km.cafe.v1`) plus BroadcastChannel, so tabs in one browser stay in sync, but phones and the counter do not.
 
-**To sync real devices on your own hosting**, add an adapter with the same methods as `Cloud` in `data.js` (`setSettings, putDish, delDish, putStock, delStock, nextNo, putOrder, patchOrder, putOrders, delOrders, addLedger, seed`) and select it in `Data.init()`. Firebase Firestore's API is almost identical to the one `Cloud` already uses; replace `acquire` with a transaction for `nextNo`. Supabase works too, with realtime subscriptions per table. `node tools/export-seed.js` exports the starter data as write operations.
+**To sync real devices on your own hosting**, add an adapter with the same methods as `Cloud` in `data.js` (`setSettings, putDish, patchDish, delDish, putStock, delStock, nextNo, putOrder, patchOrder, putOrders, delOrders, addLedger, getCustomer, putCustomer, watchCustomers, watchOrdersFor, seed`) and select it in `Data.init()`. Firebase Firestore's API is almost identical to the one `Cloud` already uses; replace `acquire` with a transaction for `nextNo`. Supabase works too, with realtime subscriptions per table. Every client reads recent orders, because stock and tokens are derived from them. Only the billing software loads the customer list (`watchCustomers`); a guest looks up their own record by phone (`getCustomer`) and follows their own orders (`watchOrdersFor`).
 
 ## Browser limits to keep in mind
 
-- iPhone Safari has no WebXR AR, so `ar.js` uses camera feed + gyroscope there; WebXR hit-test only runs on Android Chrome with ARCore.
-- Camera and motion sensors need HTTPS (or localhost) and a user tap; iOS also needs `DeviceOrientationEvent.requestPermission()`.
-- Inside the Claude preview the camera, `window.print` and plain downloads are blocked; the code falls back to a photo of the table and the downloads capability.
+- The installable app needs HTTPS (or localhost) with `manifest.webmanifest`, `sw.js` and `icons/` next to `index.html`. iPhone has no install prompt: the app shows Share → Add to Home Screen steps.
+- Motion and headset VR need HTTPS and a tap; iOS also needs `DeviceOrientationEvent.requestPermission()`. WebXR immersive VR only appears where the browser supports it.
+- Inside the Claude preview, `window.print` and plain downloads are blocked; the code falls back to the downloads capability.
 
 ## Next steps
 
-1. Shared backend (Firestore or Supabase) for multi-device sync, plus real staff accounts instead of the PIN.
+1. Shared backend (Firestore or Supabase) for multi-device sync when self-hosted, plus real staff accounts instead of the PIN.
 2. Razorpay Checkout for card and UPI with webhook confirmation. The card form is test mode only (4111 1111 1111 1111 passes, 4000 0000 0000 0002 is declined).
-3. Real dish scans: upload a GLB per dish (with a USDZ for iPhone Quick Look) and load it with a glTF loader, keeping the procedural models as fallback.
-4. Thermal printer support (ESC/POS) for KOTs and bills, offline mode (PWA), multiple outlets.
-5. Replace the placeholder GSTIN, FSSAI number, UPI ID and address in `SETTINGS` (`data.js`) or in Setup.
+3. Web push for ready alerts when the app is closed (today the guest's open app chimes and vibrates).
+4. Real dish scans: upload a GLB per dish and load it with a glTF loader, keeping the procedural models as fallback.
+5. Thermal printer support (ESC/POS) for KOTs and bills, multiple outlets.
+6. Replace the placeholder GSTIN, FSSAI number, UPI ID and address in `SETTINGS` (`data.js`) or in Setup.
 
-`DESIGN.md` records the visual direction: cobalt and saffron, a marble-table motif, Yatra One for the wordmark and Anek Latin for the interface.
+`DESIGN.md` records the visual direction: light brown and white, taken from the reference coffee app and tablet ordering screens.
