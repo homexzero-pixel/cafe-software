@@ -559,6 +559,27 @@ div.pts-row{cursor:default}
 .pts-ic{display:grid;place-items:center;width:58px;height:58px;border-radius:18px;background:rgba(255,255,255,.45);color:var(--mocha)}
 .pts-ic .ic{width:30px;height:30px}
 .pts-card p{flex-basis:100%;margin-top:6px;padding-top:10px;border-top:1px solid rgba(255,255,255,.5);font-size:12.5px;color:#4F463B}
+/* stamp card */
+.st-card{display:flex;flex-direction:column;gap:14px;padding:18px;border-radius:22px;color:var(--ink);background:linear-gradient(135deg,#fff,#F6EFE6);border:1px solid var(--line);box-shadow:0 12px 28px rgba(120,95,60,.12)}
+.st-top{display:flex;align-items:center;gap:14px}
+.st-top small{font-size:12.5px;font-weight:700;color:#5C5246}
+.st-top b{display:block;font-family:var(--f-head);font-weight:400;font-size:40px;line-height:1.05}
+.st-top b span{font-size:19px;color:var(--ink-2)}
+.st-sum{font-size:13px;color:#4F463B}
+.st-ic{display:grid;place-items:center;width:58px;height:58px;border-radius:18px;background:var(--cream);color:var(--mocha);flex:none}
+.st-ic .ic{width:30px;height:30px}
+.st-grid{display:grid;grid-template-columns:repeat(var(--cols,4),minmax(0,54px));gap:10px 12px}
+.st-grid>span{display:grid;place-items:center;aspect-ratio:1;border-radius:50%;border:1.5px dashed var(--line-2);background:#FCFAF7;color:var(--ink-3);font-size:13px;font-weight:700}
+.st-grid>span.on{border:0;background:var(--brown);color:#fff;box-shadow:inset 0 0 0 3px rgba(255,255,255,.28)}
+.st-grid>span.gift{border-style:solid;border-color:var(--gold);background:#FFF8DC;color:var(--mocha)}
+.st-card p{padding-top:12px;border-top:1px solid var(--line);font-size:12.5px;line-height:1.5;color:#4F463B}
+.st-dots{display:inline-grid;grid-template-columns:repeat(var(--cols,4),auto);gap:5px;flex:none}
+.st-dots i{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--line-2);background:#fff}
+.st-dots i.on{border-color:var(--brown);background:var(--brown)}
+.st-dots.promo{gap:8px}
+.st-dots.promo i{width:17px;height:17px;border-width:2px}
+.st-row.rew{border-style:solid;border-color:#EDD37A;background:#FFFBEA}
+.st-row.rew>.ic:first-child{color:#A07A12}
 .rows{display:flex;flex-direction:column;border-radius:20px;background:#fff;border:1px solid var(--line);overflow:hidden}
 .rowlink{display:flex;align-items:center;gap:14px;width:100%;padding:14px 16px;border-bottom:1px solid var(--line);color:var(--ink);text-align:left}
 .rowlink:last-child{border-bottom:0}
@@ -3151,7 +3172,10 @@ const Data = (() => {
     upiId: 'yourcafe@upi', upiName: 'Vista Cafe',
     prefix: 'VC', tables: 12, pin: '1234', portalUrl: '', timeMenus: true,
     takeaway: true, // accept online takeaway orders
-    loyalty: true, earnPer: 20, minRedeem: 50, // 1 point for every ₹20 paid, 1 point = ₹1 off
+    // stamp card: a stamp for every stampMin (₹) on the bill (0 = every order), at most stampMax per order;
+    // stampGoal stamps win a reward of up to stampValue (₹) off; stampDays without a stamp clears a part-filled card (0 = never)
+    stamps: true, stampMin: 200, stampMax: 1, stampGoal: 8, stampValue: 150, stampReward: 'A free coffee or dessert, up to ₹150', stampDays: 0,
+    loyalty: false, earnPer: 20, minRedeem: 50, // points (off by default): 1 point for every ₹20 paid, 1 point = ₹1 off
     waitAlert: 15, // minutes before a waiting ticket turns red
   };
   const CATEGORIES = ['Coffee', 'Tea & coolers', 'Breakfast', 'Healthy bowls', 'South Indian', 'Indian classics', 'Sandwiches & wraps', 'Mains', 'Soups & salads', 'Street food', 'Snacks', 'Bakery', 'Desserts'];
@@ -3554,6 +3578,66 @@ const Data = (() => {
     return Math.max(0, Math.min(balance, Math.floor(subPaise / 200)));
   }
 
+  /* ---------------- stamp card (derived from paid orders, like points) ---------------- */
+  const stampOn = (st) => !!st && st.stamps !== false;
+  const stampGoal = (st) => Math.max(2, Math.floor(Number(st && st.stampGoal) || 8));
+  // stamps a bill earns: one per full stampMin, at most stampMax; with no minimum every order earns one
+  function stampsFor(totalPaise, st) {
+    if (!stampOn(st) || !(totalPaise > 0)) return 0;
+    const min = Math.round((Number(st.stampMin) || 0) * 100), max = Math.max(1, Math.floor(Number(st.stampMax) || 1));
+    return min > 0 ? Math.min(max, Math.floor(totalPaise / min)) : 1;
+  }
+  // how much more a bill needs for its next stamp (paise); 0 when it already earns all it can
+  function stampGap(totalPaise, st) {
+    if (!stampOn(st)) return 0;
+    const min = Math.round((Number(st.stampMin) || 0) * 100), max = Math.max(1, Math.floor(Number(st.stampMax) || 1));
+    if (min <= 0) return 0;
+    const n = Math.floor(Math.max(0, totalPaise || 0) / min);
+    return n >= max ? 0 : (n + 1) * min - Math.max(0, totalPaise || 0);
+  }
+  // a guest's card: stamps on the current card, rewards ready, totals. Paid orders add stamps, a reward used on any
+  // live order is taken off, staff adjustments ([{at, n}]) count like orders. A long gap clears a part-filled card.
+  function card(phone, orders, st, adj, now = Date.now()) {
+    const goal = stampGoal(st), days = Math.max(0, Number(st && st.stampDays) || 0), DAY = 864e5;
+    const r = { goal, stamps: 0, ready: 0, earned: 0, used: 0, pending: 0, visits: 0, last: 0, expires: 0, value: Math.max(0, Number(st && st.stampValue) || 0) };
+    if (!phone) return r;
+    const ev = [];
+    for (const o of orders || []) {
+      if (o.phone !== phone || o.status === 'cancelled' || (o.pay && o.pay.status === 'refunded')) continue;
+      const paid = !!o.pay && o.pay.status === 'paid';
+      ev.push({ at: o.createdAt || 0, add: paid ? o.stamps || 0 : 0, pend: paid ? 0 : o.stamps || 0, use: o.stampUse || 0 });
+    }
+    for (const a of adj || []) ev.push({ at: a.at || 0, add: Number(a.n) || 0, pend: 0, use: 0 });
+    ev.sort((a, b) => a.at - b.at);
+    let cur = 0, seen = false;
+    for (const e of ev) {
+      if (days && seen && e.at - r.last > days * DAY) cur = 0;
+      r.ready -= e.use; r.used += e.use; r.pending += e.pend;
+      if (e.add) {
+        cur += e.add; r.earned += e.add; if (e.add > 0) { r.last = e.at; seen = true; r.visits++; }
+        if (cur < 0) cur = 0;
+        while (cur >= goal) { cur -= goal; r.ready++; }
+      }
+    }
+    if (days && seen && now - r.last > days * DAY) cur = 0;
+    r.stamps = cur; r.ready = Math.max(0, r.ready);
+    r.expires = days && seen && cur ? r.last + days * DAY : 0;
+    return r;
+  }
+  // how stamps are earned, in one sentence for guests and bills
+  function stampRule(st) {
+    const min = Number(st && st.stampMin) || 0, max = Math.max(1, Math.floor(Number(st && st.stampMax) || 1));
+    if (!(min > 0)) return 'A stamp on every order.';
+    return max > 1 ? `A stamp for every ${rupees(min)} you spend, up to ${max} an order.` : `A stamp on every order of ${rupees(min)} or more.`;
+  }
+  // the reward on a bill: up to stampValue off the item total
+  const rewardOff = (subPaise, st) => Math.max(0, Math.min(subPaise || 0, Math.round((Number(st && st.stampValue) || 0) * 100)));
+  // the parts of an order's discount, for bills: the stamp reward, points and any other discount
+  function discParts(o) {
+    const disc = o.disc || 0, pts = Math.min(disc, (o.redeem || 0) * 100), rew = Math.min(o.stampOff || 0, disc - pts), other = disc - pts - rew;
+    return [rew ? ['Stamp card reward', rew] : null, pts ? [`Points used (${o.redeem})`, pts] : null, other > 0 ? ['Discount', other] : null].filter(Boolean);
+  }
+
   /* ---------------- sample sales ---------------- */
   function sampleOrders(menu, settings, startNo, days = 14) {
     const r = E3.rng(20260419 + startNo);
@@ -3835,6 +3919,7 @@ const Data = (() => {
     SETTINGS, CATEGORIES, ALLERGENS, defaultMenu, defaultStock, money, rupees, compact, NUM, toMin, pad2, fy, dayKey, startOfDay, time12, dateShort, dateLong, hm,
     bill, lineUnit, lineKey, pickExtras, exIds, computeStock, consumption, dishStatus, extraOk, visible, inWindow, foodCost, rid, orderIds, maxTokenToday, sampleOrders,
     cleanPhone, fmtPhone, sha256, pinHash, signIn, earnFor, points, redeemable, isEgg, MENU_VER, upgrade,
+    stampOn, stampGoal, stampsFor, stampGap, stampRule, card, rewardOff, discParts,
     state, on, notify, init, api, derived, safeLS, onWriteError: (fn) => { writeErrorHandler = fn; },
   };
 })();
@@ -3902,6 +3987,8 @@ const UI = (() => {
     dine: '<path d="M4 9h16M6 9v11M18 9v11M8 9V5h8v4"/>',
     spark: '<path d="M12 3v5M12 16v5M3 12h5M16 12h5M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/>',
     heart: '<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z"/>',
+    stamp: '<path d="M9.6 4.6a2.4 2.4 0 0 1 4.8 0c0 1.7-1 2.5-1 4.1V11h-2.8V8.7c0-1.6-1-2.4-1-4.1z"/><path d="M5 14.2A3.2 3.2 0 0 1 8.2 11h7.6a3.2 3.2 0 0 1 3.2 3.2V16H5zM6 19.5h12"/>',
+    gift: '<path d="M4 9h16v4H4zM5.5 13v7h13v-7M12 9v11"/><path d="M12 9c-1.4-3-3-4.2-4.2-4.2a1.9 1.9 0 0 0 0 3.8C9.4 8.9 12 9 12 9zm0 0c1.4-3 3-4.2 4.2-4.2a1.9 1.9 0 0 1 0 3.8C14.6 8.9 12 9 12 9z"/>',
     star: '<path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/>',
     phone: '<path d="M6.6 3.5h2.8l1.4 3.8-1.9 1.4a11.4 11.4 0 0 0 6.4 6.4l1.4-1.9 3.8 1.4v2.8a2.1 2.1 0 0 1-2.2 2.1A15.6 15.6 0 0 1 4.5 5.7a2.1 2.1 0 0 1 2.1-2.2z"/>',
     history: '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v3.7h3.7"/><path d="M12 8.2V12l2.7 1.6"/>',
@@ -4668,7 +4755,9 @@ const Cust = (() => {
   const D = Data;
   const CK = 'km.cart.v3', IDK = 'km.cid', MEK = 'km.me', SVK = 'km.saved', IHK = 'km.install.hide';
   let root = null, view = 'home', cat = 'All', q = '', vegOnly = false, sortBy = 'menu', payMethod = 'counter';
-  let cart = { lines: [], table: null, tableAt: 0, type: 'takeaway', pickup: 0, usePts: true };
+  let cart = { lines: [], table: null, tableAt: 0, type: 'takeaway', pickup: 0, usePts: true, useReward: false };
+  let meAdj = []; // stamps the staff added or took off by hand, from the guest's account
+  let signStay = false; // the sign-in sheet was opened from the cart or the account page
   let me = null, saved = [], phoneOrders = [], unwatch = null, openSheet = null, ticker = 0, installEvt = null, lastView = '', lastLayout = '';
   const lastSeen = {};
 
@@ -4729,12 +4818,14 @@ const Cust = (() => {
     return [...m.values()].sort((a, b) => b.createdAt - a.createdAt);
   }
   const pts = () => (me ? D.points(me.phone, phoneList(), set()) : { balance: 0, earned: 0, used: 0, pending: 0 });
+  const stc = () => (me ? D.card(me.phone, phoneList(), set(), meAdj) : null);
   function cartBill() {
     const lines = cartLines(), s = set();
     const sub = lines.reduce((a, l) => a + Math.round(l.price * 100) * l.qty, 0);
     const redeem = me && cart.usePts ? D.redeemable(pts().balance, sub, s) : 0;
-    const b = D.bill(lines, { rate: s.gstRate, incl: s.taxInclusive, disc: redeem * 100 });
-    b.redeem = redeem;
+    const c = me && cart.useReward && D.stampOn(s) ? stc() : null, rew = c && c.ready > 0 ? D.rewardOff(sub - redeem * 100, s) : 0;
+    const b = D.bill(lines, { rate: s.gstRate, incl: s.taxInclusive, disc: redeem * 100 + rew });
+    b.redeem = redeem; b.stampOff = rew; b.stampUse = rew ? 1 : 0;
     return b;
   }
   const paidish = (o) => !!o.pay && (o.pay.status === 'paid' || o.pay.status === 'refunded');
@@ -4843,6 +4934,14 @@ const Cust = (() => {
     const s = set(), cards = [];
     for (const d of shown().filter((x) => x.was > x.price && status(x).ok).slice(0, 2)) {
       cards.push(`<button class="promo" data-open="${esc(d.id)}"><span class="promo-t"><span class="tagp">Offer</span><b>${esc(d.name)} for ${D.rupees(d.price)}</b><small>Usually ${D.rupees(d.was)}</small></span><span class="promo-img">${Viewer.pic(d)}</span></button>`);
+    }
+    if (D.stampOn(s)) {
+      const c = stc();
+      const t = !c ? ['Collect stamps, get a treat', `${D.stampRule(s)} Sign in to start your card.`]
+        : c.ready ? ['Your reward is ready', `${s.stampReward || 'Money off your order'}. Use it in your cart.`]
+          : [`${c.stamps} of ${c.goal} stamps`, `${plural(c.goal - c.stamps, 'more stamp')} for ${s.stampReward ? lcFirst(s.stampReward) : 'a reward'}.`];
+      // a ready reward leads; otherwise the card follows the first offer
+      cards.splice(c && c.ready ? 0 : Math.min(1, cards.length), 0, `<button class="promo alt st-promo" data-act="${me ? 'account' : 'signin'}"><span class="promo-t"><span class="tagp">Stamp card</span><b>${esc(t[0])}</b><small>${esc(t[1])}</small></span><span class="promo-ic">${c ? stampDots(c.ready ? c.goal : c.stamps, c.goal, 'promo') : icon('stamp')}</span></button>`);
     }
     if (s.loyalty !== false) {
       cards.push(`<button class="promo alt" data-act="${me ? 'account' : 'signin'}"><span class="promo-t"><span class="tagp">Points</span><b>${me ? `You have ${pts().balance} points` : 'Earn points on every order'}</b><small>1 point for every ₹${esc(s.earnPer)} you pay. ${me ? 'Use them for money off.' : 'Sign in with your phone.'}</small></span><span class="promo-ic">${icon('ticket')}</span></button>`);
@@ -4964,6 +5063,23 @@ const Cust = (() => {
         <button class="cl-note" data-note="${esc(l.key)}">${l.note ? `${icon('edit', 'sm')}${esc(l.note)}` : `${icon('plus', 'sm')}Note for the kitchen`}</button>
         <div class="cl-f"><b class="money">${D.money(Math.round(l.price * 100) * l.qty)}</b><div class="stepper sm"><button data-ldec="${esc(l.key)}" aria-label="One less">${icon('minus', 'sm')}</button><span>${l.qty}</span><button data-linc="${esc(l.key)}" aria-label="One more">${icon('plus', 'sm')}</button></div></div></div></div>`;
   }
+  const lcFirst = (t) => String(t).charAt(0).toLowerCase() + String(t).slice(1);
+  // columns for a card of n stamps: one row up to 6, else two or more even rows
+  const stCols = (n) => (n <= 6 ? n : Math.ceil(n / Math.ceil(n / 6)));
+  const stampDots = (n, goal, cls = '') => `<span class="st-dots ${cls}" style="--cols:${stCols(goal)}" aria-hidden="true">${Array.from({ length: goal }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`;
+  // the stamp card in the cart: the reward switch, what this order earns, and how much more earns a stamp
+  function stampRow(b) {
+    const s = set(); if (!D.stampOn(s)) return '';
+    const earn = D.stampsFor(b.total, s), gap = D.stampGap(b.total, s);
+    const more = gap ? `Add ${D.money(gap)} more to earn ${earn ? 'another' : 'a'} stamp` : '';
+    if (!me) return `<button class="pts-row st-row" data-act="signin">${icon('stamp')}<span class="grow"><b>${earn ? `This order earns ${plural(earn, 'stamp')}` : 'Collect stamps on your orders'}</b><small>${more ? `${more}. ` : ''}Sign in with your phone number to keep your card.</small></span>${icon('chevR', 'sm')}</button>`;
+    const c = stc(); let out = '';
+    if (c.ready) out += `<label class="pts-row st-row rew">${icon('gift')}<span class="grow"><b>Use your reward, up to ${D.rupees(s.stampValue)} off</b><small>${esc(s.stampReward || 'Your stamp card is full')}${c.ready > 1 ? ` · ${c.ready} rewards ready` : ''}</small></span><span class="switch"><input type="checkbox" data-usereward ${cart.useReward ? 'checked' : ''} aria-label="Use your reward"></span></label>`;
+    const after = c.stamps + earn;
+    const sub = earn ? (after >= c.goal ? 'That fills your card. The reward is yours once you pay.' : `${after} of ${c.goal} on your card once you pay.`) + (more ? ` ${more}.` : '') : `You have ${c.stamps} of ${c.goal} stamps.`;
+    out += `<div class="pts-row st-row">${icon('stamp')}<span class="grow"><b>${earn ? `This order earns ${plural(earn, 'stamp')}` : esc(more || 'No stamp on this order')}</b><small>${esc(sub)}</small></span>${stampDots(Math.min(c.goal, after), c.goal, 'sm')}</div>`;
+    return out;
+  }
   function pointsRow(b) {
     const s = set(); if (s.loyalty === false) return '';
     const earn = D.earnFor(b.total, s);
@@ -4973,7 +5089,7 @@ const Cust = (() => {
     return `<label class="pts-row">${icon('ticket')}<span class="grow"><b>Use ${can} points, save ${D.rupees(can)}</b><small>You have ${p.balance}. This order earns ${earn} more.</small></span><span class="switch"><input type="checkbox" data-usepts ${cart.usePts ? 'checked' : ''} aria-label="Use points"></span></label>`;
   }
   const sumRows = (b) => `<div><span>Item total</span><span>${D.money(b.sub, true)}</span></div>
-    ${b.disc ? `<div class="good"><span>${b.redeem ? `Points used (${b.redeem})` : 'Discount'}</span><span>−${D.money(b.disc, true)}</span></div>` : ''}
+    ${D.discParts(b).map(([t, v]) => `<div class="good"><span>${esc(t)}</span><span>−${D.money(v, true)}</span></div>`).join('')}
     ${b.incl ? `<div class="sub"><span>Includes GST ${b.rate}%</span><span>${D.money(b.cgst + b.sgst, true)}</span></div>` : `<div class="sub"><span>CGST ${b.rate / 2}%</span><span>${D.money(b.cgst, true)}</span></div><div class="sub"><span>SGST ${b.rate / 2}%</span><span>${D.money(b.sgst, true)}</span></div>`}
     ${b.round ? `<div class="sub"><span>Round off</span><span>${b.round > 0 ? '+' : '−'}${D.money(Math.abs(b.round), true)}</span></div>` : ''}
     <div class="tot"><span>To pay</span><span>${D.money(b.total)}</span></div>`;
@@ -4986,7 +5102,7 @@ const Cust = (() => {
     const top = `<div class="seg full" role="group" aria-label="Order type"><button data-type="dine-in" aria-pressed="${cart.type === 'dine-in'}">${icon('dine', 'sm')}Dine-in</button><button data-type="takeaway" aria-pressed="${cart.type === 'takeaway'}">${icon('takeaway', 'sm')}Takeaway</button></div>
       ${cart.type === 'dine-in' ? `<button class="where-row" data-act="table">${icon('table')}<span class="grow"><b>${cart.table ? `Table ${esc(cart.table)}` : 'Choose your table'}</b><small>We bring the order to your table</small></span><span class="link">Change</span></button>`
         : `<label class="where-row">${icon('clock')}<span class="grow"><b>Pick up at the counter</b><small>We alert you when it’s ready</small></span><select class="in sm" data-pickup aria-label="Pick-up time">${[0, 15, 30, 45, 60].map((m) => `<option value="${m}" ${+cart.pickup === m ? 'selected' : ''}>${m ? `In ${m} min` : 'When ready'}</option>`).join('')}</select></label>`}`;
-    const bottom = `${pointsRow(b)}<div class="sum">${sumRows(b)}</div>
+    const bottom = `${stampRow(b)}${pointsRow(b)}<div class="sum">${sumRows(b)}</div>
       <p class="fine">${b.incl ? 'Prices include GST.' : `GST ${b.rate}% is added to menu prices.`} No service charge is added.</p>
       <div class="paym" role="radiogroup" aria-label="Payment">${pm('counter', 'store', 'At counter')}${pm('upi', 'upi', 'UPI')}${pm('card', 'card', 'Card')}</div>
       <p class="fine pay-note">${PAYNOTE[payMethod]}</p>
@@ -5027,7 +5143,7 @@ const Cust = (() => {
       ${act.length ? `<h2 class="sec-t">In progress</h2><div class="tracks">${act.map((o) => trackCard(o, false)).join('')}</div>` : ''}
       ${past.length ? `<h2 class="sec-t">Past orders</h2><div class="olist">${past.slice(0, 40).map(orow).join('')}</div>` : ''}
       ${list.length ? '' : emptyBox('receipt', 'No orders yet', 'Your token, live status and bills show up here after you order.', '<a class="btn" href="#home">Browse the menu</a>')}
-      ${me ? '' : `<button class="nudge" data-act="signin">${icon('user')}<span class="grow"><b>Sign in to see your orders on any phone</b><small>And earn points on every order</small></span>${icon('chevR', 'sm')}</button>`}
+      ${me ? '' : `<button class="nudge" data-act="signin">${icon('user')}<span class="grow"><b>Sign in to see your orders on any phone</b><small>${D.stampOn(set()) ? 'And collect a stamp on your orders' : 'And earn points on every order'}</small></span>${icon('chevR', 'sm')}</button>`}
     </div>`;
   }
 
@@ -5052,15 +5168,24 @@ const Cust = (() => {
       ${row('data-act="about"', 'store', 'About the café', esc(set().address))}
     </div>`;
   }
+  function stampCard() {
+    const s = set(); if (!D.stampOn(s) || !me) return '';
+    const c = stc(), left = c.goal - c.stamps;
+    return `<div class="st-card"><div class="st-top"><div class="grow"><small>Your stamp card</small><b>${c.stamps} <span>of ${c.goal}</span></b>
+        <span class="st-sum">${c.ready ? `${plural(c.ready, 'reward')} ready. Turn it on in your cart.` : `${plural(left, 'more stamp')} for your reward`}${c.pending ? ` · ${plural(c.pending, 'stamp')} after payment` : ''}</span></div><span class="st-ic">${icon(c.ready ? 'gift' : 'stamp')}</span></div>
+      <div class="st-grid" style="--cols:${stCols(c.goal)}" role="img" aria-label="${c.stamps} of ${c.goal} stamps">${Array.from({ length: c.goal }, (_, i) => `<span class="${i < c.stamps ? 'on' : i === c.goal - 1 ? 'gift' : ''}">${i < c.stamps ? icon('cup', 'sm') : i === c.goal - 1 ? icon('gift', 'sm') : i + 1}</span>`).join('')}</div>
+      <p>${esc(D.stampRule(s))} Fill all ${c.goal} for ${esc(s.stampReward ? lcFirst(s.stampReward) : `${D.rupees(s.stampValue)} off`)}.${c.expires ? ` Visit before ${esc(D.dateShort(c.expires))} to keep your stamps.` : ''}</p></div>`;
+  }
   function accountView() {
     const s = set(), back = layout() === 'phone', staff = '<p class="staff-link"><a href="#staff">Café staff sign-in</a></p>';
     if (!me) {
-      return `${pageHead('Account', back)}<div class="c-wrap acc"><div class="acc-hero"><span class="mark lg">${icon('cup')}</span><h2>Sign in to ${esc(s.name)}</h2><p>Order ahead for takeaway, follow your token live, keep every bill and earn points.</p>
+      return `${pageHead('Account', back)}<div class="c-wrap acc"><div class="acc-hero"><span class="mark lg">${icon('cup')}</span><h2>Sign in to ${esc(s.name)}</h2><p>Order ahead for takeaway, follow your token live, keep every bill and ${D.stampOn(s) ? 'collect stamps for rewards' : 'earn points'}.</p>
         <form class="signin" data-signin novalidate>${signinFields()}</form></div>${accountRows()}${staff}</div>`;
     }
     const p = pts();
     return `${pageHead('Account', back)}<div class="c-wrap acc">
       <div class="acc-card"><span class="avatar">${esc(UI.initials(me.name)) || icon('user')}</span><span class="grow"><b>${esc(me.name || 'Guest')}</b><small>${esc(D.fmtPhone(me.phone))}</small></span><button class="btn xs ghost" data-act="signout">${icon('logout', 'sm')}Sign out</button></div>
+      ${stampCard()}
       ${s.loyalty !== false ? `<div class="pts-card"><div class="grow"><small>Your points</small><b>${p.balance}</b><span>${p.balance ? `Worth ${D.rupees(p.balance)} off` : 'Start earning today'}${p.pending ? ` · ${p.pending} more after payment` : ''}</span></div><span class="pts-ic">${icon('ticket')}</span><p>1 point for every ₹${esc(s.earnPer)} you pay. Use ${esc(s.minRedeem)} or more to save on an order.</p></div>` : ''}
       ${accountRows()}${staff}</div>`;
   }
@@ -5226,8 +5351,10 @@ const Cust = (() => {
     me = { phone: r.customer.phone, name: r.customer.name || '' }; saveMe(); watchPhone();
     UI.unlockAudio();
     toast(r.created ? `Welcome, ${firstName(me.name)}. Your account is ready.` : `Welcome back${me.name ? ', ' + firstName(me.name) : ''}`);
-    // signed-in guests continue in the online ordering app, takeaway by default
-    if (location.hash === '#order') { UI.closeAll(); show('home', { online: true }); } else location.hash = 'order';
+    // signed-in guests continue in the online ordering app, takeaway by default; a sign-in from the cart or the
+    // account page stays there, so a guest checking out keeps their order type and table
+    if (signStay) { signStay = false; UI.closeAll(); refresh(); }
+    else if (location.hash === '#order') { UI.closeAll(); show('home', { online: true }); } else location.hash = 'order';
   }
   function aboutSheet() {
     const s = set();
@@ -5267,9 +5394,12 @@ const Cust = (() => {
       status: 'new', log: [{ s: 'new', at: now }], use: D.consumption(cart.lines, X().menuById), pay, note: '',
       pickupAt: takeaway && +cart.pickup ? now + cart.pickup * 60000 : null,
     }, b);
-    if (me) order.earn = D.earnFor(b.total, s);
+    if (me) {
+      order.earn = D.earnFor(b.total, s); order.stamps = D.stampsFor(b.total, s);
+      if (b.stampUse) { order.stampUse = 1; order.stampOff = b.stampOff; }
+    }
     await D.api.putOrder(order);
-    cart.lines = []; cart.usePts = true; saveCart();
+    cart.lines = []; cart.usePts = true; cart.useReward = false; saveCart();
     lastSeen[order.id] = order.status; lastSeen[order.id + ':pay'] = pay.status;
     return order;
   }
@@ -5409,7 +5539,7 @@ const Cust = (() => {
   function billSheet(o) {
     modal({
       title: 'Payment received', cls: 'bill-sheet', sheet: sheetish(), back: true,
-      body: `<div class="paid-head"><span class="ra-ic">${icon('done')}</span><div><b>Thank you!</b><small>${esc(payText(o))}${o.phone && o.earn ? ` · ${o.earn} points earned` : ''}</small></div></div>${Invoice.lines(o, set())}`,
+      body: `<div class="paid-head"><span class="ra-ic">${icon('done')}</span><div><b>Thank you!</b><small>${esc(payText(o))}${o.phone && o.stamps ? ` · ${plural(o.stamps, 'stamp')} added to your card` : ''}${o.phone && o.earn ? ` · ${o.earn} points earned` : ''}</small></div></div>${Invoice.lines(o, set())}`,
       actions: [{ label: 'Download', icon: 'download', cls: 'ghost', close: false, onClick: () => { UI.download(`${o.id}-bill.html`, Invoice.html(o, set()), 'text/html'); } }, { label: 'Done', cls: '' }],
     });
   }
@@ -5444,10 +5574,15 @@ const Cust = (() => {
       lastSeen[o.id] = o.status; lastSeen[o.id + ':pay'] = pay;
     }
   }
+  async function loadMe() {
+    if (!me) { meAdj = []; return; }
+    try { const c = await D.api.getCustomer(me.phone); meAdj = (c && c.stampAdj) || []; queueData(); } catch (e) { /* keep the last copy */ }
+  }
   function watchPhone() {
     if (unwatch) { try { unwatch(); } catch (e) { /* ignore */ } unwatch = null; }
-    phoneOrders = [];
+    phoneOrders = []; meAdj = [];
     if (!me || !S().ready) return;
+    loadMe();
     try { unwatch = D.api.watchOrdersFor(me.phone, (list) => { phoneOrders = list || []; queueData(); }); } catch (e) { unwatch = null; }
   }
   let dataQueued = false;
@@ -5487,7 +5622,7 @@ const Cust = (() => {
     else if (a === 'filter') filterSheet();
     else if (a === 'veg') { vegOnly = !vegOnly; refresh(); }
     else if (a === 'clear') { q = ''; cat = 'All'; vegOnly = false; sortBy = 'menu'; render(true); }
-    else if (a === 'signin') signinSheet();
+    else if (a === 'signin') { signStay = !!el.closest('.cartpage, .c-order, .acc') || ['#cart', '#orders', '#account'].includes(location.hash); signinSheet(); }
     else if (a === 'account') location.hash = 'account';
     else if (a === 'signout') { me = null; saveMe(); watchPhone(); toast('Signed out'); render(true); }
     else if (a === 'install') install();
@@ -5505,6 +5640,7 @@ const Cust = (() => {
     const t = e.target;
     if (t.matches('[data-pickup]')) { cart.pickup = +t.value; saveCart(); }
     if (t.matches('[data-usepts]')) { cart.usePts = t.checked; saveCart(); refresh(); }
+    if (t.matches('[data-usereward]')) { cart.useReward = t.checked; saveCart(); refresh(); }
   }
   function onSubmit(e) { const f = e.target.closest('[data-signin]'); if (f) { e.preventDefault(); doSignIn(f); } }
   function onKey(e) { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.track[data-order]')) { e.preventDefault(); orderSheet(e.target.dataset.order); } }
@@ -5563,13 +5699,14 @@ const Invoice = (() => {
       <table><tbody>${(o.items || []).map((l) => `<tr><td>${esc(l.name)}${(l.ex || []).map((x) => `<br><span class="small">+ ${esc(x.name)}</span>`).join('')}<br><span class="small">${l.qty} x ${(+l.price).toFixed(2)}</span></td><td class="r">${r2(Math.round(l.price * 100) * l.qty)}</td></tr>`).join('')}</tbody></table>
       <div class="hr"></div>
       <table><tbody><tr><td>Sub total</td><td class="r">${r2(o.sub)}</td></tr>
-      ${o.disc ? `<tr><td>${o.redeem ? `Points used (${esc(o.redeem)})` : 'Discount'}</td><td class="r">-${r2(o.disc)}</td></tr>` : ''}
+      ${D.discParts(o).map(([t, v]) => `<tr><td>${esc(t)}</td><td class="r">-${r2(v)}</td></tr>`).join('')}
       <tr><td>Taxable value</td><td class="r">${r2(o.taxable)}</td></tr>
       <tr><td>CGST @${o.rate / 2}%</td><td class="r">${r2(o.cgst)}</td></tr><tr><td>SGST @${o.rate / 2}%</td><td class="r">${r2(o.sgst)}</td></tr>
       ${o.round ? `<tr><td>Round off</td><td class="r">${r2(o.round)}</td></tr>` : ''}
       <tr class="tot"><td>Total</td><td class="r">${D.money(o.total, true)}</td></tr></tbody></table>
       <div class="hr"></div>
       <table><tbody><tr><td>Payment</td><td class="r">${esc(payLabel(o))}</td></tr>
+      ${o.phone && o.stamps && p.status === 'paid' ? `<tr><td>Stamps earned</td><td class="r">${esc(o.stamps)}</td></tr>` : ''}
       ${o.phone && o.earn && p.status === 'paid' ? `<tr><td>Points earned</td><td class="r">${esc(o.earn)}</td></tr>` : ''}</tbody></table>
       <div class="hr"></div>
       <div class="c small">SAC ${esc(s.sac || '996331')} Restaurant service<br>No service charge levied. Thank you!</div></div>`;
