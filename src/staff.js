@@ -5,7 +5,7 @@ const Staff = (() => {
   const { $, $$, esc, icon, vmark, toast, modal, confirmBox } = UI;
   const D = Data;
   const S = () => D.state, X = () => D.derived(), set = () => D.state.settings;
-  const C = { upi: '#8B7152', card: '#D3BE9F', cash: '#3E8E66', bar: '#A68B68', barSoft: '#E4D8C8', grid: '#F0EBE5', axis: '#A29D97', base: '#E1D9CF' };
+  const C = { upi: '#1570EF', card: '#0B0B0C', cash: '#22884F', bar: '#1C1C1E', barSoft: '#D9D9DC', grid: '#EFEFF1', axis: '#A1A1A6', base: '#E3E3E6' };
   const PAY = { cash: 'Cash', upi: 'UPI', card: 'Card', counter: 'At the counter' };
   const PAGES = [
     ['orders', 'bell', 'Orders'], ['pos', 'register', 'Billing'], ['bills', 'receipt', 'Bills'], ['today', 'home', 'Today'],

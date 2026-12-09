@@ -17,7 +17,7 @@
           : 'Running in this browser. Orders sync between tabs on this device. Connect a shared database to sync phones and the counter.';
     app.onclick = null; app.oninput = null; app.onchange = null; app.onkeydown = null; app.onsubmit = null;
     app.innerHTML = `<div class="welcome"><div class="w-in">
-      <div class="w-brand"><span class="mark">${icon('cup')}</span><b>${esc(s.name)}</b></div>
+      <div class="w-brand"><span class="mark">${icon('cup')}</span><b class="wm"><span>${esc(s.name)}</span>${s.tagline ? ` <em>${esc(s.tagline)}</em>` : ''}</b></div>
       <h1>Order at the table, ahead for <em>takeaway</em>, and bill at the counter</h1>
       <p class="lead">One link for the whole café. Guests scan the QR code on their table or open the online app, look at every dish in 3D and VR, order, follow their token live and get the bill on their phone. Staff run the order queue, counter billing, stock and GST reports.</p>
       <div class="doors">

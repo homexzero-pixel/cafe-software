@@ -40,6 +40,9 @@ const Cust = (() => {
   const whereOf = (o) => (o.table ? `Table ${o.table}` : 'Takeaway');
   const whereLabel = () => (cart.type === 'dine-in' ? (cart.table ? `Table ${cart.table} · Dine-in` : 'Dine-in · choose your table') : 'Takeaway · order ahead');
   const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
+  // the café's name set as a wordmark with an italic word after it, and the greeting under it
+  const wordmark = (acc, tag = 'h1') => `<${tag} class="wm"><span>${esc(set().name)}</span>${acc ? ` <em>${esc(acc)}</em>` : ''}</${tag}>`;
+  const hello = () => `${me && me.name ? `Hi, ${esc(firstName(me.name))}.` : `${greeting()}.`} <em>What are you craving today?</em>`;
   const emptyBox = (ic, h, p, extra = '') => `<div class="empty"><span class="empty-ic">${icon(ic)}</span><h2>${esc(h)}</h2>${p ? `<p>${esc(p)}</p>` : ''}${extra}</div>`;
   const loading = () => `<div class="empty"><span class="empty-ic spin">${icon('cup')}</span><h2>Loading the menu</h2></div>`;
   const noMatch = () => emptyBox('search', 'No dishes match', 'Try another word or clear the filters.', '<button class="btn ghost sm" data-act="clear">Clear filters</button>');
@@ -70,6 +73,9 @@ const Cust = (() => {
   }
   const pts = () => (me ? D.points(me.phone, phoneList(), set()) : { balance: 0, earned: 0, used: 0, pending: 0 });
   const stc = () => (me ? D.card(me.phone, phoneList(), set(), meAdj) : null);
+  // the number by the guest's initials: stamps on the card, else loyalty points
+  const starCount = () => { if (!me) return null; const s = set(); return D.stampOn(s) ? stc().stamps : s.loyalty !== false ? pts().balance : null; };
+  const starLabel = (n) => (D.stampOn(set()) ? plural(n, 'stamp') : plural(n, 'point'));
   function cartBill() {
     const lines = cartLines(), s = set();
     const sub = lines.reduce((a, l) => a + Math.round(l.price * 100) * l.qty, 0);
@@ -146,7 +152,7 @@ const Cust = (() => {
         ${best ? `<span class="pc-badge">${icon('star', 'fill')}Bestseller</span>` : offer ? `<span class="pc-badge offer">${Math.round((1 - d.price / d.was) * 100)}% off</span>` : ''}</button>
       <button class="pc-fav" data-fav="${esc(d.id)}" aria-pressed="${fav}" aria-label="${fav ? 'Remove' : 'Save'} ${esc(d.name)}">${icon('heart', fav ? 'fill' : '')}</button>
       <div class="pc-b"><button class="pc-n" data-open="${esc(d.id)}" tabindex="-1">${vmark(d.veg, D.isEgg(d))}<span>${esc(d.name)}</span></button>
-        <div class="pc-s">${esc(d.size ? `${d.size} · ${d.category}` : d.category)}</div>
+        <div class="pc-s">${esc(d.inside || (d.size ? `${d.size} · ${d.category}` : d.category))}</div>
         <div class="pc-f"><span class="pc-p">${D.rupees(d.price)}${offer ? `<s>${D.rupees(d.was)}</s>` : ''}</span>${act}</div>
         ${s.ok && s.low ? `<span class="pc-low">Only ${s.portions} left</span>` : ''}</div>
     </article>`;
@@ -164,11 +170,10 @@ const Cust = (() => {
         ${s.ok && s.low ? `<span class="pc-low">Only ${s.portions} left</span>` : ''}</div>
     </article>`;
   }
-  // category chips with a picture of the category's first dish, like the reference app
-  const chips = () => `<div class="chips" role="toolbar" aria-label="Categories">${['All', ...cats()].map((c) => {
-    const d = c === 'All' ? null : shown().find((x) => x.category === c);
-    return `<button class="chip-c" data-cat="${esc(c)}" aria-pressed="${cat === c && !q.trim()}"><span class="ci">${d ? Viewer.pic(d) : icon('explore', 'sm')}</span>${esc(c)}</button>`;
-  }).join('')}</div>`;
+  // category chips: grey text pills, the chosen one black
+  const chips = (cls = '') => `<div class="chips ${cls}" role="toolbar" aria-label="Categories">${['All', ...cats()].map((c) => `<button class="chip-c" data-cat="${esc(c)}" aria-pressed="${cat === c && !q.trim()}">${esc(c)}</button>`).join('')}</div>`;
+  // search, the saved dishes and the filters, at the top of the white menu panel
+  const savedBtn = () => `<a class="c-ibtn heart" href="#saved" aria-label="Saved dishes${saved.length ? `, ${saved.length}` : ''}" title="Saved dishes">${icon('heart', 'fill')}</a>`;
   function filtered() {
     const ql = q.trim().toLowerCase();
     const list = shown().filter((d) => (ql || cat === 'All' || d.category === cat) && (!vegOnly || d.veg)
@@ -219,23 +224,25 @@ const Cust = (() => {
   const activeO = (o) => { const [k, t] = stText(o); return `<button class="active-o ${k}" data-order="${esc(o.id)}"><span class="tok"><small>Token</small><b>${esc(o.token || '–')}</b></span><span class="grow"><b>${esc(t)}</b><small>${esc(whereOf(o))} · ${plural(items(o), 'item')} · ${D.money(o.total)}</small></span>${timer(o)}</button>`; };
 
   /* ---------- views ---------- */
-  // light tan header like the reference coffee app: greeting and name, order type, offers; the search pill sits on its lower edge
+  // the guest's initials, with their stamps (or points) under them like the reference's star count
+  const meBtn = (cls = '') => { const n = starCount(); return `<button class="c-me ${cls}" data-act="account" aria-label="Your account${n != null ? `, ${starLabel(n)}` : ''}"><span class="c-avatar">${esc(UI.initials(me.name)) || icon('user')}</span>${n != null ? `<small class="c-star">${icon('star', 'fill')}${n}</small>` : ''}</button>`; };
+  // phone home: order type and account on the grey ground, the wordmark and greeting, offers, then the white menu panel
   function heroHead() {
-    const nm = me && me.name ? firstName(me.name) : '';
     const where = cart.type === 'dine-in' ? (cart.table ? `Table ${cart.table}` : 'Dine-in') : 'Takeaway';
     return `<header class="c-hero">
       <div class="c-hero-top">
-        <div class="c-hi">${me ? acctBtn() : `<span class="mark">${icon('cup')}</span>`}<div class="c-hi-t"><small>${esc(greeting())}</small><h1>${esc(nm || set().name)}</h1></div></div>
         <button class="c-round" data-act="mode" aria-label="Order type: ${esc(whereLabel())}. Change">${icon(cart.type === 'dine-in' ? 'dine' : 'takeaway', 'sm')}<span>${esc(where)}</span>${icon('chevD', 'sm')}</button>
-        ${me ? '' : `<button class="c-round" data-act="signin" aria-label="Sign in" title="Sign in">${icon('user')}</button>`}
+        <span class="grow"></span>
+        ${me ? meBtn() : `<button class="c-round" data-act="signin" aria-label="Sign in" title="Sign in">${icon('user')}</button>`}
       </div>
+      <div class="c-hi">${wordmark('Menu')}<p class="c-greet">${hello()}</p></div>
       ${promos()}
-    </header>
-    <div class="c-searchbar"><label class="c-sb-in">${icon('search')}<input type="search" placeholder="Search coffee, food and more" value="${esc(q)}" data-in="q" aria-label="Search the menu" enterkeyhint="search"></label>
-      <button class="c-filter" data-act="filter" aria-label="Filters" ${vegOnly || sortBy !== 'menu' ? 'data-on="1"' : ''}>${icon('sliders')}</button></div>`;
+    </header>`;
   }
+  const searchBar = () => `<div class="c-searchbar"><label class="c-sb-in">${icon('search')}<input type="search" placeholder="Search coffee, food and more" value="${esc(q)}" data-in="q" aria-label="Search the menu" enterkeyhint="search"></label>
+      ${savedBtn()}<button class="c-ibtn c-filter" data-act="filter" aria-label="Filters" title="Filters" ${vegOnly || sortBy !== 'menu' ? 'data-on="1"' : ''}>${icon('sliders')}</button></div>`;
   function homeView() {
-    return `${heroHead()}<div class="c-wrap">${modeNote()}${activeStrip()}${installCard()}${chips()}<div id="c-list">${listHtml()}</div></div>`;
+    return `${heroHead()}<div class="c-wrap c-sheet">${searchBar()}${modeNote()}${activeStrip()}${installCard()}${chips()}<div id="c-list">${listHtml()}</div></div>`;
   }
   function listHtml() {
     if (!S().ready) return loading();
@@ -260,7 +267,7 @@ const Cust = (() => {
     return cats().filter((c) => groups[c]).map((c) => `<section class="gsec"><div class="sec-h"><h2>${esc(c)}</h2><span>${plural(groups[c].length, 'dish', 'dishes')}</span></div><div class="pgrid">${groups[c].map(card).join('')}</div></section>`).join('');
   }
   function menuView() {
-    return `<header class="c-ph"><h1>Menu</h1>${acctBtn('sm')}</header>
+    return `<header class="c-ph">${wordmark('Menu')}${me ? meBtn('sm') : acctBtn('sm')}</header>
       <div class="menu-tools"><div class="row"><label class="c-search light">${icon('search')}<input type="search" placeholder="Search the menu" value="${esc(q)}" data-in="q" aria-label="Search the menu" enterkeyhint="search"></label>
         <button class="vchip" data-act="veg" aria-pressed="${vegOnly}">${vmark(true)}Veg</button></div>${chips()}</div>
       <div class="c-wrap">${modeNote()}<div id="c-list">${listHtml()}</div></div>`;
@@ -272,35 +279,50 @@ const Cust = (() => {
   }
   const pageHead = (t, back) => `<header class="c-ph">${back ? `<a class="c-back" href="#home" aria-label="Back to the menu">${icon('back')}</a>` : ''}<h1>${esc(t)}</h1></header>`;
 
-  /* tablet and desktop: category rail, top bar, order panel */
+  /* tablet and desktop: the menu panel, the order panel and a glass dock of round buttons */
   function rail(v) {
-    const first = (c) => shown().find((d) => d.category === c);
-    const act = myOrders().some(isActive);
-    const link = (k, ic, l, extra = '') => `<a class="r-link${v === k ? ' on' : ''}" href="#${k}" ${v === k ? 'aria-current="page"' : ''}>${icon(ic)}<span>${l}</span>${extra}</a>`;
-    return `<aside class="c-rail">
-      <a class="r-brand" href="#home" aria-label="${esc(set().name)}, menu"><span class="mark">${icon('cup')}</span><b>${esc(set().name)}</b></a>
-      <nav class="r-cats" aria-label="Categories">${['All', ...cats()].map((c) => { const d = c === 'All' ? null : first(c); return `<button class="r-cat" data-cat="${esc(c)}" aria-pressed="${v === 'home' && cat === c && !q.trim()}"><span class="r-ic">${d ? Viewer.pic(d) : icon('explore')}</span><span>${esc(c)}</span></button>`; }).join('')}</nav>
-      <nav class="r-foot" aria-label="Your account">${link('orders', 'receipt', 'Orders', act ? '<i class="nd"></i>' : '')}${link('saved', 'heart', 'Saved')}${link('account', 'user', me ? 'Account' : 'Sign in')}${installState() !== 'installed' ? `<button class="r-link" data-act="install">${icon('install')}<span>Install</span></button>` : ''}</nav>
+    const act = myOrders().some(isActive), n = starCount(), on = (k) => (v === k ? ' on' : '');
+    const btn = (k, ic, l, extra = '') => `<a class="r-btn${on(k)}" href="#${k}" aria-label="${l}" title="${l}" ${v === k ? 'aria-current="page"' : ''}>${icon(ic, v === k && k === 'home' ? 'fill' : '')}${extra}</a>`;
+    const you = me ? `<a class="r-me${on('account')}" href="#account" aria-label="Your account${n != null ? `, ${starLabel(n)}` : ''}" title="Your account" ${v === 'account' ? 'aria-current="page"' : ''}><span class="c-avatar">${esc(UI.initials(me.name)) || icon('user')}</span>${n != null ? `<small class="c-star">${icon('star', 'fill')}${n}</small>` : ''}</a>`
+      : `<button class="r-me" data-act="signin" aria-label="Sign in" title="Sign in"><span class="r-btn">${icon('user')}</span><small>Sign in</small></button>`;
+    return `<aside class="c-rail" aria-label="${esc(set().name)}">
+      <a class="r-brand" href="#home" aria-label="${esc(set().name)}, menu" title="${esc(set().name)}"><span class="mark">${icon('cup')}</span></a>
+      <nav class="r-dock" aria-label="Your account">${btn('orders', 'bell', 'Your orders', act ? '<i class="nd"></i>' : '')}${you}${btn('saved', 'heart', 'Saved dishes')}${installState() !== 'installed' ? `<button class="r-btn" data-act="install" aria-label="Install the app" title="Install the app">${icon('install')}</button>` : ''}${btn('home', 'home', 'Menu')}</nav>
     </aside>`;
   }
   function topbar() {
     return `<header class="t-top">
-      <div class="t-hi"><h1>${greeting()}${me && me.name ? `, <em>${esc(firstName(me.name))}</em>` : ''}</h1><p>${esc(D.dateLong(Date.now()))}</p></div>
-      <label class="t-search">${icon('search')}<input type="search" placeholder="Search coffee, food and more" value="${esc(q)}" data-in="q" aria-label="Search the menu"></label>
+      <div class="t-hi">${wordmark('Menu')}<p class="t-greet">${hello()}</p></div>
       <div class="t-tools"><button class="t-chip" data-act="veg" aria-pressed="${vegOnly}">${vmark(true)}Veg only</button>
-        <button class="t-chip where" data-act="mode">${icon(cart.type === 'dine-in' ? 'dine' : 'takeaway', 'sm')}<span>${esc(cart.type === 'dine-in' ? (cart.table ? `Table ${cart.table}` : 'Dine-in') : 'Takeaway')}</span>${icon('chevD', 'sm')}</button>
-        ${acctBtn()}</div>
+        <button class="t-chip where" data-act="mode">${icon(cart.type === 'dine-in' ? 'dine' : 'takeaway', 'sm')}<span>${esc(cart.type === 'dine-in' ? (cart.table ? `Table ${cart.table}` : 'Dine-in') : 'Takeaway')}</span>${icon('chevD', 'sm')}</button></div>
     </header>`;
   }
   function tabHome() {
-    return `${topbar()}<div class="t-body">${modeNote()}${activeStrip()}${installCard()}${promos()}<div id="c-list">${listHtml()}</div></div>`;
+    return `${topbar()}<div class="t-body">${modeNote()}${activeStrip()}${installCard()}${promos()}
+      <section class="t-panel" aria-label="Menu">
+        <div class="t-bar"><label class="t-search" title="Search the menu">${icon('search')}<input type="search" placeholder="Search coffee, food and more" value="${esc(q)}" data-in="q" aria-label="Search the menu" enterkeyhint="search"></label>${savedBtn()}${chips('t-chips')}</div>
+        <div id="c-list">${listHtml()}</div>
+      </section></div>`;
   }
+  // what this order earns, for the grey band under the bill; a guest who is not signed in taps it to sign in
+  function earnLine(b) {
+    const s = set(), parts = []; let gap = '';
+    if (D.stampOn(s)) { const n = D.stampsFor(b.total, s), g = D.stampGap(b.total, s); if (n) parts.push(plural(n, 'stamp')); else if (g) gap = `Add ${D.money(g)} more to earn a stamp`; }
+    if (s.loyalty !== false) { const e = D.earnFor(b.total, s); if (e) parts.push(plural(e, 'point')); }
+    if (!parts.length) return gap ? { text: gap } : null;
+    return me ? { text: `You’ll earn ${parts.join(' and ')}` } : { text: `Sign in to earn ${parts.join(' and ')}`, signin: true };
+  }
+  const whereShort = () => (cart.type === 'dine-in' ? (cart.table ? `Table ${cart.table} · Dine-in` : 'Dine-in · choose your table') : `Takeaway · ${+cart.pickup ? `pick up in ${cart.pickup} min` : 'pick up when ready'}`);
+  // the order panel: the order on a paper receipt, the bill card with payment, and what the order earns under it
   function panel() {
     const lines = cartLines(), act = myOrders().filter(isActive);
-    const head = `<div class="op-h"><div class="grow"><h2>${lines.length ? 'Current order' : 'Your order'}</h2><button class="op-where" data-act="mode">${icon(cart.type === 'dine-in' ? 'dine' : 'takeaway', 'sm')}${esc(whereLabel())}</button></div>${lines.length ? '<button class="btn xs ghost" data-act="clear-cart">Clear</button>' : ''}</div>`;
+    const head = `<div class="op-h"><div class="grow"><h2>${lines.length ? 'Current order' : 'Your order'}</h2><button class="op-where" data-act="mode" aria-label="Order type: ${esc(whereShort())}. Change">${icon(cart.type === 'dine-in' ? 'dine' : 'takeaway', 'sm')}<span>${esc(whereShort())}</span>${icon('chevD', 'sm')}</button></div>${lines.length ? `<span class="op-n">${plural(count(), 'item')}</span><button class="btn xs ghost" data-act="clear-cart">Clear</button>` : ''}</div>`;
     if (!lines.length) return `${head}${act.length ? `<div class="op-act">${act.map(activeO).join('')}</div>` : ''}<div class="op-empty"><span class="op-ill">${icon('bag')}</span><b>No dishes yet</b><span>Tap a dish to add it to your order.</span></div>`;
-    const p = cartParts();
-    return `${head}<div class="op-top">${p.top}</div><div class="op-lines clines">${p.list}</div><div class="op-bottom">${p.bottom}</div>`;
+    const p = cartParts(), e = earnLine(cartBill());
+    const foot = !e ? '' : e.signin ? `<button class="op-earn" data-act="signin">${icon('star', 'fill sm')}<span>${esc(e.text)}</span>${icon('chevR', 'sm')}</button>` : `<p class="op-earn">${icon('star', 'fill sm')}<span>${esc(e.text)}</span></p>`;
+    return `${head}
+      <div class="op-paper"><div class="op-rh">${wordmark(set().tagline || '', 'b')}<small>${esc(D.dateLong(Date.now()))}</small></div><div class="op-lines clines">${p.list}</div></div>
+      <div class="op-bottom"><div class="op-card">${p.loyal}${p.bill}</div>${foot}</div>`;
   }
 
   /* cart: shared by the phone page and the tablet order panel */
@@ -353,13 +375,13 @@ const Cust = (() => {
     const top = `<div class="seg full" role="group" aria-label="Order type"><button data-type="dine-in" aria-pressed="${cart.type === 'dine-in'}">${icon('dine', 'sm')}Dine-in</button><button data-type="takeaway" aria-pressed="${cart.type === 'takeaway'}">${icon('takeaway', 'sm')}Takeaway</button></div>
       ${cart.type === 'dine-in' ? `<button class="where-row" data-act="table">${icon('table')}<span class="grow"><b>${cart.table ? `Table ${esc(cart.table)}` : 'Choose your table'}</b><small>We bring the order to your table</small></span><span class="link">Change</span></button>`
         : `<label class="where-row">${icon('clock')}<span class="grow"><b>Pick up at the counter</b><small>We alert you when it’s ready</small></span><select class="in sm" data-pickup aria-label="Pick-up time">${[0, 15, 30, 45, 60].map((m) => `<option value="${m}" ${+cart.pickup === m ? 'selected' : ''}>${m ? `In ${m} min` : 'When ready'}</option>`).join('')}</select></label>`}`;
-    const bottom = `${stampRow(b)}${pointsRow(b)}<div class="sum">${sumRows(b)}</div>
+    const loyal = `${stampRow(b)}${pointsRow(b)}`, bill = `<div class="sum">${sumRows(b)}</div>
       <p class="fine">${b.incl ? 'Prices include GST.' : `GST ${b.rate}% is added to menu prices.`} No service charge is added.</p>
       <div class="paym" role="radiogroup" aria-label="Payment">${pm('counter', 'store', 'At counter')}${pm('upi', 'upi', 'UPI')}${pm('card', 'card', 'Card')}</div>
       <p class="fine pay-note">${PAYNOTE[payMethod]}</p>
       ${paused ? '<p class="cl-bad">Takeaway orders are paused right now.</p>' : ''}
       <button class="btn lg block place" data-act="place" ${bad || paused ? 'disabled' : ''}>${bad ? 'Remove unavailable dishes' : `<span>Place order</span><b>${D.money(b.total)}</b>`}</button>`;
-    return { top, list: lines.map(cline).join(''), bottom };
+    return { top, list: lines.map(cline).join(''), loyal, bill, bottom: loyal + bill };
   }
   function cartView() {
     const head = pageHead('Your cart', true);
@@ -463,7 +485,7 @@ const Cust = (() => {
     lastView = v; lastLayout = L;
     const views = { home: L === 'phone' ? homeView : tabHome, menu: menuView, cart: cartView, orders: ordersView, account: accountView, saved: savedView };
     const body = (views[v] || views.home)();
-    root.innerHTML = `<div class="capp ${L}" data-view="${v}">${L === 'phone' ? '' : rail(v)}<div class="c-main">${body}</div>${L === 'wide' ? `<aside class="c-order${view === 'cart' ? ' focus' : ''}" aria-label="Your order">${panel()}</aside>` : ''}${cartbar(v, L)}${L === 'phone' ? bnav(v) : ''}</div>`;
+    root.innerHTML = `<div class="capp ${L}" data-view="${v}"><div class="c-main">${body}</div>${L === 'wide' ? `<aside class="c-order${view === 'cart' ? ' focus' : ''}" aria-label="Your order">${panel()}</aside>` : ''}${L === 'phone' ? '' : rail(v)}${cartbar(v, L)}${L === 'phone' ? bnav(v) : ''}</div>`;
     window.scrollTo(0, same ? y : 0);
   }
   // keep typing smooth: while the search box has focus only the list and counters change
@@ -940,7 +962,7 @@ const Invoice = (() => {
     const D = Data, p = o.pay || {};
     const cust = o.custName || o.phone ? `${esc(o.custName || 'Guest')}${o.phone ? ` (xx${esc(String(o.phone).slice(-4))})` : ''}` : '';
     return `<div class="receipt">
-      <div class="c"><h3>${esc(s.name)}</h3><div class="small">${esc(s.address)}<br>${esc(s.phone)}</div>
+      <div class="c"><h3>${esc(s.name)}</h3>${s.tagline ? `<div class="tg">${esc(s.tagline)}</div>` : ''}<div class="small">${esc(s.address)}<br>${esc(s.phone)}</div>
       <div class="small">GSTIN ${esc(s.gstin)}<br>FSSAI Lic. No. ${esc(s.fssai)}</div></div>
       <div class="hr"></div><div class="c"><b>Tax invoice</b></div>
       <table><tbody><tr><td>Invoice</td><td class="r">${esc(o.inv || o.id)}</td></tr><tr><td>Order</td><td class="r">${esc(o.id)}</td></tr>
@@ -965,11 +987,11 @@ const Invoice = (() => {
       <div class="c small">SAC ${esc(s.sac || '996331')} Restaurant service<br>No service charge levied. Thank you!</div></div>`;
   }
   function html(o, s) {
-    return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(o.id)} bill</title><style>
-      body{margin:0;padding:24px;background:#F5F1EC;font-family:ui-monospace,Menlo,Consolas,monospace}
-      .receipt{font-size:12.5px;line-height:1.45;background:#fff;color:#1C1A17;max-width:320px;margin:0 auto;padding:16px 14px;border-radius:8px}
-      .c{text-align:center}h3{font-family:Georgia,serif;font-weight:400;font-size:21px;margin:0}.hr{border-top:1px dashed #A29D97;margin:8px 0}
-      table{width:100%;border-collapse:collapse}td{padding:1px 0;vertical-align:top}td.r{text-align:right;white-space:nowrap}.tot td{font-weight:700;font-size:14px}.small{font-size:11px;color:#6F6A64}
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(o.id)} bill</title><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=Archivo:wdth,wght@112,800&family=Instrument+Serif:ital@1&display=swap" rel="stylesheet"><style>
+      body{margin:0;padding:24px;background:#EDEDEF;font-family:Inter,system-ui,-apple-system,'Segoe UI',sans-serif}
+      .receipt{font-size:12.5px;line-height:1.5;background:#fff;color:#0B0B0C;max-width:320px;margin:0 auto;padding:18px 16px;border-radius:6px;font-variant-numeric:tabular-nums}
+      .c{text-align:center}h3{font-family:Archivo,'Arial Black',sans-serif;font-weight:800;font-stretch:112%;font-size:21px;line-height:1.05;letter-spacing:-.02em;text-transform:uppercase;margin:0}.tg{font-family:'Instrument Serif',Georgia,serif;font-style:italic;font-size:18px;line-height:1.1;margin:0 0 4px}.hr{border-top:1.5px dotted #A1A1A6;margin:9px 0}
+      table{width:100%;border-collapse:collapse}td{padding:1px 0;vertical-align:top}td.r{text-align:right;white-space:nowrap}.tot td{font-weight:700;font-size:14px}.small{font-size:11px;color:#6C6C70}
       @media print{body{background:#fff;padding:0}.receipt{max-width:none}}</style></head><body>${lines(o, s)}</body></html>`;
   }
   return { lines, html, payLabel };

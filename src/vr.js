@@ -57,7 +57,7 @@ const VR = (() => {
   let floor = null;
   function floorModel() {
     if (floor) return floor;
-    floor = E3.bake(Viewer.R, { parts: [{ geo: E3.disc(1, 72), mat: { color: '#E8DFD3', rough: 0.85, wrap: 0.3, recv: true, fadeR: 3.2 } }] });
+    floor = E3.bake(Viewer.R, { parts: [{ geo: E3.disc(1, 72), mat: { color: '#E6E6E8', rough: 0.85, wrap: 0.3, recv: true, fadeR: 3.2 } }] });
     return floor;
   }
   function sceneAt(base, now, m, big) {
