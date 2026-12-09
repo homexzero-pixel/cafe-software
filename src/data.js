@@ -443,16 +443,16 @@ const Data = (() => {
     for (const o of orders || []) {
       if (o.phone !== phone || o.status === 'cancelled' || (o.pay && o.pay.status === 'refunded')) continue;
       const paid = !!o.pay && o.pay.status === 'paid';
-      ev.push({ at: o.createdAt || 0, add: paid ? o.stamps || 0 : 0, pend: paid ? 0 : o.stamps || 0, use: o.stampUse || 0 });
+      ev.push({ at: o.createdAt || 0, add: paid ? o.stamps || 0 : 0, pend: paid ? 0 : o.stamps || 0, use: o.stampUse || 0, visit: true });
     }
-    for (const a of adj || []) ev.push({ at: a.at || 0, add: Number(a.n) || 0, pend: 0, use: 0 });
+    for (const a of adj || []) ev.push({ at: a.at || 0, add: Number(a.n) || 0, pend: 0, use: 0, visit: false });
     ev.sort((a, b) => a.at - b.at);
     let cur = 0, seen = false;
     for (const e of ev) {
       if (days && seen && e.at - r.last > days * DAY) cur = 0;
       r.ready -= e.use; r.used += e.use; r.pending += e.pend;
       if (e.add) {
-        cur += e.add; r.earned += e.add; if (e.add > 0) { r.last = e.at; seen = true; r.visits++; }
+        cur += e.add; r.earned += e.add; if (e.add > 0) { r.last = e.at; seen = true; if (e.visit) r.visits++; }
         if (cur < 0) cur = 0;
         while (cur >= goal) { cur -= goal; r.ready++; }
       }
@@ -477,9 +477,38 @@ const Data = (() => {
   }
 
   /* ---------------- sample sales ---------------- */
+  // sample guests for the customers page. Their numbers (900000 1xxx) are kept for samples, and the billing software
+  // offers no call or WhatsApp buttons for them. A few have a birthday this month.
+  const SAMPLE_NAMES = [['Priya Sharma', 'Oat milk in her coffee'], ['Arjun Mehta', ''], ['Kavya Iyer', 'Allergic to peanuts'], ['Rohan Das', ''],
+    ['Ananya Reddy', 'Less sugar'], ['Vikram Singh', ''], ['Meera Nair', ''], ['Siddharth Rao', 'Extra hot cappuccino'], ['Isha Kapoor', ''],
+    ['Aditya Joshi', ''], ['Neha Gupta', 'Vegan, no dairy'], ['Karan Malhotra', ''], ['Pooja Menon', ''], ['Rahul Verma', '']];
+  function sampleGuestList(now = Date.now()) {
+    const m = new Date(now).getMonth();
+    return SAMPLE_NAMES.map(([name, note], i) => ({ phone: '900000' + (1001 + i), name, note, bday: `${pad2(((m + i * 5) % 12) + 1)}-${pad2(1 + ((i * 7 + 3) % 28))}` }));
+  }
+  // customer accounts for the sample guests found in a list of sample orders
+  function sampleGuests(orders, now = Date.now()) {
+    const info = {}, by = {};
+    for (const g of sampleGuestList(now)) info[g.phone] = g;
+    for (const o of orders) {
+      const g = o.demo && o.phone && info[o.phone]; if (!g) continue;
+      const c = by[o.phone] || (by[o.phone] = { phone: o.phone, name: g.name, pin: '', createdAt: o.createdAt, last: o.createdAt, bday: g.bday, note: g.note, demo: true });
+      c.createdAt = Math.min(c.createdAt, o.createdAt); c.last = Math.max(c.last, o.createdAt);
+    }
+    return Object.values(by);
+  }
   function sampleOrders(menu, settings, startNo, days = 14) {
     const r = E3.rng(20260419 + startNo);
     const out = [];
+    const goal = stampGoal(settings), cardAt = {}, fullAt = {};
+    // eight regulars (the first come most often), three new guests in the last 12 days, three who stopped coming a month ago
+    const guests = sampleGuestList().map((g, i) => Object.assign(g, i < 8 ? { from: 1e9, to: 0, w: 1 / (1 + i * 0.45) } : i < 11 ? { from: 12, to: 0, w: 0.3 } : { from: 38, to: 31, w: 1.4 }));
+    const pickGuest = (day) => {
+      const el = guests.filter((g) => day <= g.from && day >= g.to);
+      let x = r() * el.reduce((a, g) => a + g.w, 0);
+      for (const g of el) { x -= g.w; if (x <= 0) return g; }
+      return el[el.length - 1] || null;
+    };
     const byCat = {};
     for (const d of menu) (byCat[d.category] = byCat[d.category] || []).push(d);
     const pick = (arr) => arr[Math.floor(r() * arr.length)];
@@ -498,13 +527,27 @@ const Data = (() => {
         const hr = new Date(t).getHours();
         const n = 1 + Math.floor(r() * 3), lines = [];
         for (let k = 0; k < n; k++) {
-          const cat = hr < 11 ? pick(['Coffee', 'Coffee', 'Tea & coolers', 'Bakery', 'Breakfast', 'Breakfast']) : hr < 16 ? pick(['Coffee', 'Mains', 'Mains', 'Snacks', 'Tea & coolers', 'Desserts']) : pick(['Coffee', 'Mains', 'Snacks', 'Desserts', 'Desserts', 'Tea & coolers']);
+          const cat = hr < 11 ? pick(['Coffee', 'Coffee', 'Tea & coolers', 'Bakery', 'Breakfast', 'Breakfast', 'South Indian', 'Healthy bowls'])
+            : hr < 16 ? pick(['Coffee', 'Mains', 'Indian classics', 'South Indian', 'Sandwiches & wraps', 'Soups & salads', 'Snacks', 'Tea & coolers', 'Desserts'])
+              : pick(['Coffee', 'Street food', 'Snacks', 'Mains', 'Indian classics', 'Desserts', 'Desserts', 'Tea & coolers', 'Sandwiches & wraps']);
           const pool = (byCat[cat] || menu).filter((d) => inWindow(d, new Date(t)));
           const d = pick(pool.length ? pool : menu);
           const ex = lines.find((l) => l.id === d.id);
           if (ex) ex.qty++; else lines.push({ id: d.id, name: d.name, price: d.price, base: d.price, qty: 1 + (r() < 0.2 ? 1 : 0), veg: d.veg, model: d.model, note: '', ex: [] });
         }
-        const b = bill(lines, { rate: settings.gstRate, incl: settings.taxInclusive });
+        // about four in ten orders come from a guest with an account; a full card is usually spent on the next visit
+        const g = r() < 0.42 ? pickGuest(day) : null, extra = {};
+        let off = 0;
+        // guests spend a full card a few days after filling it, so the latest full cards are still waiting
+        if (g && stampOn(settings) && (cardAt[g.phone] || 0) >= goal && t - (fullAt[g.phone] || 0) > 5 * 864e5 && r() < 0.8) { off = rewardOff(lines.reduce((a, l) => a + Math.round(l.price * 100) * l.qty, 0), settings); cardAt[g.phone] -= goal; }
+        const b = bill(lines, { rate: settings.gstRate, incl: settings.taxInclusive, disc: off });
+        if (g) {
+          Object.assign(extra, { phone: g.phone, custName: g.name, stamps: stampsFor(b.total, settings), earn: earnFor(b.total, settings) });
+          if (off) Object.assign(extra, { stampUse: 1, stampOff: off });
+          const had = cardAt[g.phone] || 0;
+          cardAt[g.phone] = had + extra.stamps;
+          if (had < goal && cardAt[g.phone] >= goal) fullAt[g.phone] = t;
+        }
         const pr = r(), method = pr < 0.58 ? 'upi' : pr < 0.82 ? 'card' : 'cash';
         no++; token++;
         const ids = orderIds(no, settings.prefix, t);
@@ -515,7 +558,7 @@ const Data = (() => {
           source: portal ? 'portal' : 'pos', items: lines, status: 'served', use: {}, demo: true, note: '',
           pay: { method, status: 'paid', at: Math.round(t + 6e5), ref: method === 'upi' ? 'UPI' + Math.floor(r() * 1e9) : method === 'card' ? 'TEST' + Math.floor(r() * 1e6) : '', last4: method === 'card' ? String(1000 + Math.floor(r() * 8999)) : '' },
           log: [{ s: 'new', at: Math.round(t) }, { s: 'ready', at: ready }, { s: 'served', at: ready + 120000 }],
-        }, b, { type: takeaway ? 'takeaway' : 'dine-in' }));
+        }, b, extra, { type: takeaway ? 'takeaway' : 'dine-in' }));
       }
     }
     return out;
@@ -593,6 +636,7 @@ const Data = (() => {
     async addLedger(e) { this.mem.ledger.push(e); this.save(); },
     async getCustomer(phone) { this.load(); return this.mem.customers[phone] ? Object.assign({}, this.mem.customers[phone]) : null; },
     async putCustomer(c) { this.mem.customers[c.phone] = Object.assign({}, c); this.save(); },
+    async delCustomers(phones) { for (const p of phones) delete this.mem.customers[p]; this.save(); },
     watchCustomers() { return () => {}; },
     // a signed-in guest's own orders (all of them, for points and history)
     watchOrdersFor(phone, cb) { const run = () => cb(state.orders.filter((o) => o.phone === phone)); run(); return on(run); },
@@ -669,6 +713,7 @@ const Data = (() => {
     addLedger(e) { const { id, ...rest } = e; return this.write('ledger/' + id, () => this.db.doc('ledger/' + id).set(this.clean(rest))); },
     async getCustomer(phone) { const s = await this.db.doc('customers/' + phone).get(); return s.exists ? Object.assign({ phone }, s.data()) : null; },
     putCustomer(c) { const { phone, ...rest } = c; return this.write('customers/' + phone, () => this.db.doc('customers/' + phone).set(this.clean(Object.assign({ phone }, rest)))); },
+    async delCustomers(phones) { for (const p of phones) await this.retry(() => this.db.doc('customers/' + p).delete()); },
     // staff only: guests never load the customer list
     watchCustomers() {
       if (this.custUnsub) return this.custUnsub;
@@ -705,7 +750,7 @@ const Data = (() => {
     get adapter() { return adapter; },
     setSettings: (p) => adapter.setSettings(p), putDish: (d) => adapter.putDish(d), patchDish: (id, p) => adapter.patchDish(id, p), delDish: (id) => adapter.delDish(id),
     putStock: (s) => adapter.putStock(s), delStock: (id) => adapter.delStock(id), nextNo: () => adapter.nextNo(),
-    putOrder: (o) => adapter.putOrder(o), patchOrder: (id, p) => adapter.patchOrder(id, p), putOrders: (l, pr) => adapter.putOrders(l, pr), delOrders: (ids, pr) => adapter.delOrders(ids, pr),
+    delCustomers: (l) => adapter.delCustomers(l), putOrder: (o) => adapter.putOrder(o), patchOrder: (id, p) => adapter.patchOrder(id, p), putOrders: (l, pr) => adapter.putOrders(l, pr), delOrders: (ids, pr) => adapter.delOrders(ids, pr),
     addLedger: (e) => adapter.addLedger(e), seed: (pr) => adapter.seed(pr), reset: () => (adapter.reset ? adapter.reset() : null), putMany: (c, l, pr) => adapter.putMany(c, l, pr),
     getCustomer: (p) => adapter.getCustomer(p), putCustomer: (c) => adapter.putCustomer(c), watchCustomers: () => adapter.watchCustomers(), watchOrdersFor: (p, cb) => adapter.watchOrdersFor(p, cb),
   };
@@ -755,7 +800,7 @@ const Data = (() => {
 
   return {
     SETTINGS, CATEGORIES, ALLERGENS, defaultMenu, defaultStock, money, rupees, compact, NUM, toMin, pad2, fy, dayKey, startOfDay, time12, dateShort, dateLong, hm,
-    bill, lineUnit, lineKey, pickExtras, exIds, computeStock, consumption, dishStatus, extraOk, visible, inWindow, foodCost, rid, orderIds, maxTokenToday, sampleOrders,
+    bill, lineUnit, lineKey, pickExtras, exIds, computeStock, consumption, dishStatus, extraOk, visible, inWindow, foodCost, rid, orderIds, maxTokenToday, sampleOrders, sampleGuests,
     cleanPhone, fmtPhone, sha256, pinHash, signIn, earnFor, points, redeemable, isEgg, MENU_VER, upgrade,
     stampOn, stampGoal, stampsFor, stampGap, stampRule, card, rewardOff, discParts,
     state, on, notify, init, api, derived, safeLS, onWriteError: (fn) => { writeErrorHandler = fn; },

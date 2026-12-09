@@ -210,6 +210,63 @@ async function signIn(page, name) {
     await counter.waitForSelector('.tbl td:has-text("Asha Rao")');
   });
 
+  /* ---------- 3b. loyalty: stamp settings, manual stamps, the reward at the counter, the guest's card ---------- */
+  await step('loyalty: Setup sets the stamp rule and shows what it costs', async () => {
+    await counter.goto(URL + '#staff-setup');
+    await counter.fill('[name=stampMin]', '100');
+    await counter.fill('[name=stampGoal]', '3');
+    await counter.waitForFunction(() => /every order of ₹100 or more.*Fill all 3/.test(document.querySelector('[data-stprev]').textContent));
+    await counter.click('[data-a=ssave]');
+    await counter.waitForFunction(() => Data.state.settings.stampMin === 100 && Data.state.settings.stampGoal === 3);
+  });
+  await step('loyalty: staff add stamps by hand and the guest’s card fills', async () => {
+    await counter.goto(URL + '#staff-customers');
+    await counter.click(`tr[data-cust="${PHONE}"]`);
+    await counter.waitForSelector('.cust-dialog .cd-st-h:has-text("1 of 3 stamps")');
+    for (let i = 0; i < 2; i++) {
+      await counter.click('.cust-dialog [data-cadj="1"]');
+      await counter.fill('[data-an]', 'Missed on a bill');
+      await counter.keyboard.press('Enter');
+    }
+    await counter.waitForSelector('.cust-dialog .cd-st-h:has-text("1 reward ready")');
+    await shot(counter, 'e2e-counter-guest-profile');
+    await counter.keyboard.press('Escape');
+    const card = await counter.evaluate((ph) => { const c = Data.state.customers.find((x) => x.phone === ph); return Data.card(ph, Data.state.orders, Data.state.settings, c.stampAdj); }, PHONE);
+    assert.ok(card.ready === 1 && card.stamps === 0, `a full card: ${JSON.stringify(card)}`);
+  });
+  await step('loyalty: the reward comes off a counter bill and the bill earns a new stamp', async () => {
+    await counter.goto(URL + '#staff-pos');
+    await counter.click('[data-padd="cappuccino"]');
+    await counter.fill('[data-pphone]', PHONE);
+    await counter.waitForSelector('.tk-cust:has-text("1 reward ready")');
+    await counter.locator('[data-prew]').check({ force: true });
+    await counter.waitForSelector('[data-ptot]:has-text("Stamp card reward")');
+    await counter.waitForSelector('.tk-stamp:has-text("₹68 more for a stamp")');
+    await counter.click('[data-pay="cash"]');
+    await counter.click('.pay-dialog .dialog-f .btn:last-child');
+    await counter.waitForSelector('.receipt-dialog');
+    const o = await counter.evaluate((ph) => Data.state.orders.find((x) => x.phone === ph && x.source === 'pos'), PHONE);
+    assert.ok(o && o.stampUse === 1 && o.stampOff === 15000 && o.disc === 15000, `the reward is on the bill: ${JSON.stringify(o && { stampUse: o.stampUse, stampOff: o.stampOff, disc: o.disc })}`);
+    assert.strictEqual(o.total, 3200, 'a ₹180 cappuccino less the ₹150 reward, plus 5% GST');
+    assert.ok(/Stamp card reward/.test(await counter.textContent('.receipt-dialog')), 'the receipt shows the reward');
+    await counter.click('.receipt-dialog .dialog-f .btn:last-child');
+    const card = await counter.evaluate((ph) => { const c = Data.state.customers.find((x) => x.phone === ph); return Data.card(ph, Data.state.orders, Data.state.settings, c.stampAdj); }, PHONE);
+    assert.ok(card.ready === 0 && card.used === 1, `the reward is used once: ${JSON.stringify(card)}`);
+    assert.strictEqual(card.stamps, 0, 'a ₹32 bill is under the ₹100 minimum, so no new stamp');
+  });
+  await step('loyalty: the guest sees the stamp card in the app', async () => {
+    await phone.goto(URL + '#account');
+    await phone.waitForSelector('.st-card');
+    const t = await phone.textContent('.st-card');
+    assert.ok(/0\s*of 3/.test(t) && /every order of ₹100 or more/.test(t), `the card on the account page: ${t.replace(/\s+/g, ' ')}`);
+    await shot(phone, 'e2e-phone-stamp-card');
+    await counter.goto(URL + '#staff-setup');
+    await counter.fill('[name=stampMin]', '200');
+    await counter.fill('[name=stampGoal]', '8');
+    await counter.click('[data-a=ssave]');
+    await counter.waitForFunction(() => Data.state.settings.stampMin === 200 && Data.state.settings.stampGoal === 8);
+  });
+
   /* ---------- 4. customer layouts, dish page and VR ---------- */
   await step('the tablet layout has a side rail; desktop adds the order panel', async () => {
     await phone.evaluate(() => { location.hash = 'order'; });
@@ -312,7 +369,8 @@ async function signIn(page, name) {
   await step('shared database: the counter sees the customer and can reset the PIN', async () => {
     await go('staff-customers');
     await pg.waitForSelector('.tbl td:has-text("Ravi")');
-    await pg.click('[data-cpin]');
+    await pg.click(`tr[data-cust="${PHONE}"]`);
+    await pg.click('.cust-dialog [data-cpin]');
     await pg.click('.dialog-f .btn:last-child');
     await pg.waitForFunction((ph) => window.__store.get('customers/' + ph).pin === '', PHONE);
   });

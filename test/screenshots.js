@@ -44,7 +44,7 @@ async function liveOrders(page) {
   for (const k of '1234') await s.click(`[data-pin="${k}"]`);
   await s.waitForSelector('.sapp');
   await s.waitForFunction(() => Data.state.ready && Data.state.menu.length > 0);
-  await s.evaluate(async () => { const list = Data.sampleOrders(Data.state.menu, Data.state.settings, 1000, 14).filter((o) => o.createdAt < Data.startOfDay()); await Data.api.putOrders(list); });
+  await s.evaluate(async () => { const list = Data.sampleOrders(Data.state.menu, Data.state.settings, 1000, 40).filter((o) => o.createdAt < Data.startOfDay()); await Data.api.putOrders(list); for (const g of Data.sampleGuests(list)) await Data.api.putCustomer(g); });
   await liveOrders(s);
   await wait(s, 800);
   await s.evaluate(() => document.querySelectorAll('#toasts > *').forEach((t) => t.remove())); // new-order alerts would cover the title

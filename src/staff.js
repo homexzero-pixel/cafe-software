@@ -15,10 +15,10 @@ const Staff = (() => {
   const ALIAS = { billing: 'pos', overview: 'today', kitchen: 'orders' };
   const href = (p) => '#staff' + (p === 'orders' ? '' : '-' + p);
   let root = null, page = 'orders', unlocked = false, navOpen = false, ticker = 0, pinBuf = '', audioOk = false;
-  let custUnwatch = null, custAdapter = null, drawer = null, soundOn = true, primed = false, lastPage = '', jumpIO = null;
+  let custUnwatch = null, custAdapter = null, drawer = null, cdlg = null, soundOn = true, primed = false, lastPage = '', jumpIO = null;
   const seen = new Set(), payWas = new Map();
-  const pos = { lines: [], type: 'dine-in', table: '', disc: '', discMode: 'pct', cat: 'All', q: '', phone: '', usePts: false };
-  const qf = { src: 'all' }, bf = { range: 'today', status: 'all', src: 'all', q: '' }, mf = { q: '', cat: 'All' }, sf = { tab: 'items', q: '' }, rf = { range: '7d' }, cf = { q: '' };
+  const pos = { lines: [], type: 'dine-in', table: '', disc: '', discMode: 'pct', cat: 'All', q: '', phone: '', usePts: false, useRew: false };
+  const qf = { src: 'all' }, bf = { range: 'today', status: 'all', src: 'all', q: '' }, mf = { q: '', cat: 'All' }, sf = { tab: 'items', q: '' }, rf = { range: '7d' }, cf = { q: '', seg: 'all', sort: 'last' };
   try { unlocked = sessionStorage.getItem('km.staff') === '1'; } catch (e) { unlocked = false; }
   try { soundOn = localStorage.getItem('km.staff.sound') !== '0'; } catch (e) { soundOn = true; }
   try { const p0 = JSON.parse(sessionStorage.getItem('km.pos') || 'null'); if (p0 && Array.isArray(p0.lines)) Object.assign(pos, p0, { q: '' }); } catch (e) { /* ignore */ }
@@ -261,6 +261,8 @@ const Staff = (() => {
       </button>
       <ul class="tkt-items">${(o.items || []).map((l) => `<li><b>${l.qty}×</b><span>${esc(l.name)}${(l.ex || []).length ? `<small>+ ${esc(l.ex.map((x) => x.name).join(', '))}</small>` : ''}${l.note ? `<small class="note">${esc(l.note)}</small>` : ''}</span></li>`).join('')}</ul>
       ${o.pickupAt && o.status !== 'served' ? `<div class="tkt-pick">${icon('clock', 'sm')}Pick up around ${esc(D.time12(o.pickupAt))}</div>` : ''}
+      ${prefOf(o.phone) ? `<div class="tkt-pick pref">${icon('info', 'sm')}${esc(prefOf(o.phone))}</div>` : ''}
+      ${o.stampUse ? `<div class="tkt-pick">${icon('gift', 'sm')}Stamp card reward, ${D.money(o.stampOff || 0)} off</div>` : ''}
       <div class="tkt-pay"><b class="money">${D.money(o.total)}</b>${payChip}<span class="tkt-tools">
         <button class="icon-b" data-kot="${id}" aria-label="Kitchen ticket for token ${esc(o.token || '')}" title="Kitchen ticket">${icon(UI.canPrint() ? 'print' : 'download', 'sm')}</button>
         <button class="icon-b danger" data-cancel="${id}" aria-label="Cancel token ${esc(o.token || '')}" title="Cancel order">${icon('trash', 'sm')}</button></span></div>
@@ -285,7 +287,9 @@ const Staff = (() => {
     await D.api.patchOrder(id, { status: 'cancelled', log: [...(o.log || []), { s: 'cancelled', at: Date.now() }], pay: Object.assign({}, o.pay, wasPaid ? { status: 'refunded', refundAt: Date.now() } : {}) });
     toast(`${id} cancelled`);
   }
-  const kotHtml = (o) => `<div class="kot-p"><h1>Token ${esc(o.token || '–')}</h1><div>${esc(whereOf(o))} · ${esc(o.id)} · ${esc(D.time12(o.createdAt))}</div>${o.custName ? `<div>${esc(o.custName)}</div>` : ''}<hr><ul>${(o.items || []).map((l) => `<li><b>${l.qty} x ${esc(l.name)}</b>${(l.ex || []).map((x) => `<small>+ ${esc(x.name)}</small>`).join('')}${l.note ? `<small>${esc(l.note)}</small>` : ''}</li>`).join('')}</ul><hr></div>`;
+  // a guest's standing preferences and allergies, from their profile
+  const prefOf = (phone) => { if (!phone) return ''; const c = (S().customers || []).find((x) => x.phone === phone); return (c && c.note) || ''; };
+  const kotHtml = (o) => `<div class="kot-p"><h1>Token ${esc(o.token || '–')}</h1><div>${esc(whereOf(o))} · ${esc(o.id)} · ${esc(D.time12(o.createdAt))}</div>${o.custName ? `<div>${esc(o.custName)}</div>` : ''}${prefOf(o.phone) ? `<div><b>Guest note: ${esc(prefOf(o.phone))}</b></div>` : ''}<hr><ul>${(o.items || []).map((l) => `<li><b>${l.qty} x ${esc(l.name)}</b>${(l.ex || []).map((x) => `<small>+ ${esc(x.name)}</small>`).join('')}${l.note ? `<small>${esc(l.note)}</small>` : ''}</li>`).join('')}</ul><hr></div>`;
   const kotDoc = (o) => `<!DOCTYPE html><html><head><meta charset="utf-8"><title>KOT ${esc(o.id)}</title><style>body{font-family:ui-monospace,Menlo,monospace;font-size:14px;max-width:300px;margin:10px auto}h1{font-size:26px;margin:0}hr{border:0;border-top:1px dashed #000}ul{padding-left:18px}li{margin:4px 0}small{display:block;color:#444}</style></head><body>${kotHtml(o)}</body></html>`;
   function printHtml(inner) {
     let area = $('#print-area'); if (!area) { area = document.createElement('div'); area.id = 'print-area'; document.body.appendChild(area); }
@@ -385,7 +389,7 @@ const Staff = (() => {
     const isPaid = paid(o);
     return modal({
       title: isPaid ? `Bill ${o.id}` : `Token ${o.token || ''} sent to the kitchen`, cls: 'receipt-dialog',
-      body: `<div class="rd-tok"><span class="tok-big"><small>Token</small><b>${esc(o.token || '–')}</b></span><span class="grow"><b>${esc(whereOf(o))}</b><small>${isPaid ? `Paid by ${esc(PAY[o.pay.method] || 'card')}` : `Collect ${D.money(o.total)} later. It waits in Orders under To pay.`}</small>${o.custName || o.phone ? `<small>${esc(o.custName || 'Guest')}${o.phone ? ' · ' + esc(mask(o.phone)) : ''}${o.earn ? ` · earns ${esc(o.earn)} points` : ''}</small>` : ''}</span></div>
+      body: `<div class="rd-tok"><span class="tok-big"><small>Token</small><b>${esc(o.token || '–')}</b></span><span class="grow"><b>${esc(whereOf(o))}</b><small>${isPaid ? `Paid by ${esc(PAY[o.pay.method] || 'card')}` : `Collect ${D.money(o.total)} later. It waits in Orders under To pay.`}</small>${o.custName || o.phone ? `<small>${esc(o.custName || 'Guest')}${o.phone ? ' · ' + esc(mask(o.phone)) : ''}${o.stamps ? ` · ${isPaid ? `${plural(o.stamps, 'stamp')} added` : `earns ${plural(o.stamps, 'stamp')} once paid`}` : ''}${o.stampUse ? ' · reward used' : ''}${o.earn ? ` · earns ${esc(o.earn)} points` : ''}</small>` : ''}</span></div>
         ${change ? `<div class="banner ok">${icon('cash')}<span>Return change of <b class="money">${D.money(change)}</b></span></div>` : ''}
         ${isPaid ? Invoice.lines(o, set()) : ''}`,
       actions: [
@@ -413,15 +417,18 @@ const Staff = (() => {
   function posCustomer() {
     const ph = D.cleanPhone(pos.phone); if (!ph) return null;
     const c = (S().customers || []).find((x) => x.phone === ph) || null;
-    return { phone: ph, name: c ? c.name || '' : '', known: !!c, pts: D.points(ph, S().orders, set()) };
+    const mine = S().orders.filter((o) => o.phone === ph);
+    return { phone: ph, name: (c && c.name) || ((mine.find((o) => o.custName) || {}).custName) || '', known: !!c, c, prev: mine.filter(sales).length,
+      pts: D.points(ph, mine, set()), card: D.card(ph, mine, set(), (c && c.stampAdj) || []) };
   }
   function posBill() {
     const lines = posLines(), s = set(), cu = posCustomer();
     const sub = lines.reduce((a, l) => a + Math.round(l.price * 100) * l.qty, 0);
     const redeem = cu && pos.usePts ? D.redeemable(cu.pts.balance, sub, s) : 0;
+    const rew = cu && pos.useRew && D.stampOn(s) && cu.card.ready > 0 ? D.rewardOff(sub - redeem * 100, s) : 0;
     const manual = pos.discMode === 'pct' ? Math.round((sub * Math.min(100, Math.max(0, parseFloat(pos.disc) || 0))) / 100) : Math.round(Math.max(0, parseFloat(pos.disc) || 0) * 100);
-    const b = D.bill(lines, { rate: s.gstRate, incl: s.taxInclusive, disc: redeem ? redeem * 100 : manual });
-    b.redeem = redeem;
+    const b = D.bill(lines, { rate: s.gstRate, incl: s.taxInclusive, disc: redeem || rew ? redeem * 100 + rew : manual });
+    b.redeem = redeem; b.stampOff = rew; b.stampUse = rew ? 1 : 0;
     return b;
   }
   const posCount = () => pos.lines.reduce((a, l) => a + l.qty, 0);
@@ -451,29 +458,48 @@ const Staff = (() => {
     }).join('');
   }
   const sumRows = (b) => `<div><span>Item total</span><span>${D.money(b.sub, true)}</span></div>
-    ${b.disc ? `<div class="good"><span>${b.redeem ? `Points used (${b.redeem})` : 'Discount'}</span><span>−${D.money(b.disc, true)}</span></div>` : ''}
+    ${D.discParts(b).map(([t, v]) => `<div class="good"><span>${esc(t)}</span><span>−${D.money(v, true)}</span></div>`).join('')}
     ${b.incl ? `<div class="sub"><span>Includes GST ${b.rate}%</span><span>${D.money(b.cgst + b.sgst, true)}</span></div>` : `<div class="sub"><span>CGST ${b.rate / 2}%</span><span>${D.money(b.cgst, true)}</span></div><div class="sub"><span>SGST ${b.rate / 2}%</span><span>${D.money(b.sgst, true)}</span></div>`}
     ${b.round ? `<div class="sub"><span>Round off</span><span>${b.round > 0 ? '+' : '−'}${D.money(Math.abs(b.round), true)}</span></div>` : ''}
     <div class="tot"><span>Total</span><span>${D.money(b.total)}</span></div>`;
   function ticketHtml() {
     const lines = posLines(), b = posBill(), s = set(), n = s.tables || 12, cu = posCustomer(), items = posCount();
     const canPts = cu && s.loyalty !== false ? D.redeemable(cu.pts.balance, b.sub, s) : 0;
+    const phoneHint = D.stampOn(s) ? 'Guest phone, for the stamp card' : s.loyalty !== false ? 'Guest phone, for points' : 'Guest phone (optional)';
     return `<div class="tk-head"><div class="grow"><h2>Current bill</h2><small>${items ? plural(items, 'item') : 'No items yet'}</small></div>${lines.length ? '<button class="btn xs ghost" data-a="pclear">Clear</button>' : ''}</div>
       <div class="seg full" role="group" aria-label="Order type">${[['dine-in', 'dine', 'Dine-in'], ['takeaway', 'takeaway', 'Takeaway']].map(([k, ic, l]) => `<button data-pt="${k}" aria-pressed="${pos.type === k}">${icon(ic, 'sm')}${l}</button>`).join('')}</div>
       <div class="tk-meta">${pos.type === 'dine-in' ? `<select class="in sm" data-ptable aria-label="Table"><option value="">No table</option>${Array.from({ length: n }, (_, i) => `<option value="${i + 1}" ${+pos.table === i + 1 ? 'selected' : ''}>Table ${i + 1}</option>`).join('')}</select>` : ''}
-        <label class="tk-phone">${icon('phone', 'sm')}<input data-pphone type="tel" inputmode="numeric" maxlength="14" placeholder="Guest phone, for points" value="${esc(pos.phone)}" aria-label="Guest phone number, for points" autocomplete="off"></label></div>
-      ${cu ? `<div class="tk-cust">${icon('user', 'sm')}<span class="grow">${cu.known ? `<b>${esc(cu.name || 'Guest')}</b> · ${cu.pts.balance} points` : '<b>New guest</b> · points are saved to this number'}</span></div>` : ''}
+        <label class="tk-phone">${icon('phone', 'sm')}<input data-pphone type="tel" inputmode="numeric" maxlength="14" placeholder="${phoneHint}" value="${esc(pos.phone)}" aria-label="Guest phone number" autocomplete="off"></label></div>
+      ${cu ? `<div class="tk-cust">${icon('user', 'sm')}<span class="grow">${custLine(cu)}</span>${cu.known || cu.prev ? `<button class="btn xs ghost" data-cust="${esc(cu.phone)}">Profile</button>` : ''}</div>${cu.c && cu.c.note ? `<div class="tk-pref">${icon('info', 'sm')}<span>${esc(cu.c.note)}</span></div>` : ''}` : ''}
       <div class="tk-lines">${lines.length ? lines.map((l) => `<div class="tl"><button class="tl-n" data-pedit="${esc(l.key)}" title="Add-ons and note">${vmark(l.veg)}<span><b>${esc(l.name)}</b>${l.ex.length ? `<small>+ ${esc(l.ex.map((x) => x.name).join(', '))}</small>` : ''}${l.note ? `<small class="note">${esc(l.note)}</small>` : ''}<small class="u">${D.rupees(l.price)} each</small></span></button>
           <div class="stepper sm"><button data-pdec="${esc(l.key)}" aria-label="One less ${esc(l.name)}">${icon('minus', 'sm')}</button><span>${l.qty}</span><button data-pinc="${esc(l.key)}" aria-label="One more ${esc(l.name)}">${icon('plus', 'sm')}</button></div>
           <b class="money tl-a">${D.money(Math.round(l.price * 100) * l.qty)}</b></div>`).join('') : `<div class="tk-empty">${icon('register', 'lg')}<b>Tap a dish to start a bill</b><span>Press / to search. Enter adds the first match.</span></div>`}</div>
       <div class="tk-bottom">
+        ${cu && D.stampOn(s) && cu.card.ready ? `<label class="pts-row st-row rew">${icon('gift')}<span class="grow"><b>Use the stamp card reward, up to ${D.rupees(s.stampValue)} off</b><small>${esc(s.stampReward || 'The guest’s card is full')}${cu.card.ready > 1 ? ` · ${cu.card.ready} rewards ready` : ''}</small></span><span class="switch"><input type="checkbox" data-prew ${pos.useRew ? 'checked' : ''} aria-label="Use the stamp card reward"></span></label>` : ''}
         ${canPts ? `<label class="pts-row">${icon('ticket')}<span class="grow"><b>Use ${canPts} points, save ${D.rupees(canPts)}</b><small>${cu.pts.balance} points available</small></span><span class="switch"><input type="checkbox" data-ppts ${pos.usePts ? 'checked' : ''} aria-label="Use points"></span></label>` : ''}
-        <div class="tk-disc"><span>${icon('spark', 'sm')}Discount</span><input class="in sm" inputmode="decimal" placeholder="0" value="${esc(pos.disc)}" data-pdisc ${b.redeem ? 'disabled' : ''} aria-label="Discount"><div class="seg sm"><button data-pdm="pct" aria-pressed="${pos.discMode === 'pct'}" aria-label="Percent">%</button><button data-pdm="amt" aria-pressed="${pos.discMode === 'amt'}" aria-label="Rupees">₹</button></div></div>
+        <div class="tk-disc"><span>${icon('spark', 'sm')}Discount</span><input class="in sm" inputmode="decimal" placeholder="0" value="${esc(pos.disc)}" data-pdisc ${b.redeem || b.stampOff ? 'disabled' : ''} aria-label="Discount"><div class="seg sm"><button data-pdm="pct" aria-pressed="${pos.discMode === 'pct'}" aria-label="Percent">%</button><button data-pdm="amt" aria-pressed="${pos.discMode === 'amt'}" aria-label="Rupees">₹</button></div></div>
         <div class="sum" data-ptot>${sumRows(b)}</div>
+        <div data-pst>${stampHint(b, cu, lines.length)}</div>
         <div class="tk-pay">${['cash', 'upi', 'card'].map((k) => `<button class="btn pay-${k}" data-pay="${k}" ${lines.length ? '' : 'disabled'}>${icon(k)}<span>${PAY[k]}</span></button>`).join('')}</div>
         <button class="btn ghost block tk-later" data-pay="later" ${lines.length ? '' : 'disabled'}>${icon('clock', 'sm')}Send to kitchen, pay later</button>
         <p class="tk-keys">${icon('keyboard', 'sm')}<span><kbd>/</kbd> search · <kbd>Enter</kbd> add · <kbd>Ctrl</kbd> + <kbd>Enter</kbd> cash</span></p>
       </div>`;
+  }
+  // the guest on the bill: name, stamp card, points
+  function custLine(cu) {
+    const s = set(), cd = cu.card, bits = [];
+    if (!cu.known && !cu.prev) return `<b>New guest</b> · ${D.stampOn(s) ? 'stamps' : 'points'} are saved to this number`;
+    if (D.stampOn(s)) bits.push(`${cd.stamps} of ${cd.goal} stamps${cd.ready ? ` · <span class="rw">${plural(cd.ready, 'reward')} ready</span>` : ''}`);
+    if (s.loyalty !== false) bits.push(`${cu.pts.balance} points`);
+    if (!bits.length) bits.push(plural(cu.prev, 'visit'));
+    return `<b>${esc(cu.name || 'Guest')}</b> · ${bits.join(' · ')}`;
+  }
+  // what this bill earns on the stamp card, and how much more earns the next stamp
+  function stampHint(b, cu, n) {
+    const s = set(); if (!D.stampOn(s) || !n) return '';
+    const earn = D.stampsFor(b.total, s), gap = D.stampGap(b.total, s), more = gap ? `${D.money(gap)} more for ${earn ? 'another' : 'a'} stamp` : '';
+    if (!cu) return earn ? `<p class="tk-stamp">${icon('stamp', 'sm')}<span>Add the guest’s phone to give ${plural(earn, 'stamp')}</span></p>` : '';
+    return `<p class="tk-stamp${earn ? ' on' : ''}">${icon('stamp', 'sm')}<span>${earn ? `This bill earns ${plural(earn, 'stamp')}` : 'No stamp on this bill yet'}${more ? ` · ${more}` : ''}</span></p>`;
   }
   // redraw a part while keeping the cursor in the field being typed in
   function keepFocus(box, fn) {
@@ -490,7 +516,8 @@ const Staff = (() => {
     const j = $('.pos-jump', root); if (j) { j.hidden = !posCount(); j.innerHTML = jumpHtml(); }
   }
   function refreshTotals() {
-    const t = $('[data-ptot]', root); if (t) t.innerHTML = sumRows(posBill());
+    const b = posBill(), t = $('[data-ptot]', root); if (t) t.innerHTML = sumRows(b);
+    const st = $('[data-pst]', root); if (st) st.innerHTML = stampHint(b, posCustomer(), pos.lines.length);
     const j = $('.pos-jump', root); if (j) j.innerHTML = jumpHtml();
   }
   function posAdd(id, note = '', ex = []) {
@@ -555,9 +582,10 @@ const Staff = (() => {
         status: 'new', log: [{ s: 'new', at: now }], use: D.consumption(pos.lines, X().menuById), pay, note: '',
       }, b);
       if (!b.redeem) delete order.redeem;
-      if (cu) order.earn = D.earnFor(b.total, s);
+      if (!b.stampUse) { delete order.stampUse; delete order.stampOff; }
+      if (cu) { order.earn = D.earnFor(b.total, s); order.stamps = D.stampsFor(b.total, s); }
       await D.api.putOrder(order);
-      Object.assign(pos, { lines: [], disc: '', table: '', phone: '', usePts: false, q: '' }); savePos();
+      Object.assign(pos, { lines: [], disc: '', table: '', phone: '', usePts: false, useRew: false, q: '' }); savePos();
       refreshPos();
       return order;
     } catch (e) { toast('Could not save the bill. Try again.', 'bad'); return null; }
@@ -663,7 +691,7 @@ const Staff = (() => {
       <div class="kpi"><small>Waiting for payment</small><b class="money">${D.money(sumBy(up, (o) => o.total))}</b><span>${plural(up.length, 'bill')}</span></div></div>`;
     if (!all.length) {
       return head('Today', esc(D.dateLong(now)), `<a class="btn" href="#staff-pos">${icon('plus')}New bill</a>`) + kpis +
-        `<div class="s-box">${emptyBox('chart', 'No sales yet', 'Place a test order from the customer app, or add two weeks of sample sales to explore the dashboard and reports. Sample sales are marked and can be removed in Setup.', `<div class="row" style="justify-content:center;margin-top:14px;flex-wrap:wrap"><a class="btn" href="#order">Open the customer app</a><button class="btn ghost" data-a="sample">Add sample sales</button></div>`)}</div>`;
+        `<div class="s-box">${emptyBox('chart', 'No sales yet', 'Place a test order from the customer app, or add six weeks of sample sales to explore the dashboard, reports and customers. Sample sales are marked and can be removed in Setup.', `<div class="row" style="justify-content:center;margin-top:14px;flex-wrap:wrap"><a class="btn" href="#order">Open the customer app</a><button class="btn ghost" data-a="sample">Add sample sales</button></div>`)}</div>`;
     }
     const hrs = td.map((o) => new Date(o.createdAt).getHours()), byHour = []; for (let h = Math.min(7, ...hrs), h1 = Math.max(22, ...hrs); h <= h1; h++) { const v = sumBy(td.filter((o) => new Date(o.createdAt).getHours() === h), (o) => o.total); byHour.push({ l: h % 12 === 0 ? '12' + (h < 12 ? 'a' : 'p') : (h % 12) + (h < 12 ? 'a' : 'p'), v, tip: `<b>${D.money(v)}</b> between ${D.hm(D.pad2(h) + ':00')} and ${D.hm(D.pad2((h + 1) % 24) + ':00')}` }); }
     const days = []; for (let k = 13; k >= 0; k--) { const a = sod - k * 864e5, b = a + 864e5; const l = all.filter((o) => o.createdAt >= a && o.createdAt < b && sales(o)); const v = sumBy(l, (o) => o.total); days.push({ l: k === 0 ? 'Today' : D.dateShort(a), v, tip: `<b>${D.money(v)}</b> on ${D.dateShort(a)}, ${l.length} orders` }); }
@@ -939,18 +967,213 @@ const Staff = (() => {
   }
 
   /* ---------------- customers ---------------- */
-  function customers() {
-    const list = S().customers || [], ql = cf.q.trim().toLowerCase(), s = set();
-    const stats = {};
-    for (const o of S().orders) if (o.phone) { const st = (stats[o.phone] = stats[o.phone] || { n: 0, v: 0, last: 0 }); if (sales(o)) { st.n++; st.v += o.total; } st.last = Math.max(st.last, o.createdAt); }
-    const rows = list.filter((c) => !ql || (c.name || '').toLowerCase().includes(ql) || String(c.phone).includes(ql.replace(/\D/g, '') || '~'));
-    return head('Customers', `${plural(list.length, 'account')}. Guests sign in once on the customer app with their phone number and a 4-digit PIN.`, '') +
-      `<div class="s-filters"><label class="s-search">${icon('search')}<input type="search" placeholder="Name or phone" value="${esc(cf.q)}" data-cq aria-label="Search customers"></label>
-        ${s.loyalty !== false ? `<span class="s-note">${icon('ticket', 'sm')}1 point for every ₹${esc(s.earnPer)} paid · 1 point = ₹1 off from ${esc(s.minRedeem)} points</span>` : `<span class="s-note">${icon('ticket', 'sm')}Points are off. Turn them on in Setup.</span>`}</div>
-      <div class="s-table"><table class="tbl"><thead><tr><th>Guest</th><th>Phone</th><th class="r">Orders</th><th class="r">Spent</th><th class="r">Points</th><th>Last visit</th><th></th></tr></thead><tbody>
-      ${rows.map((c) => { const st = stats[c.phone] || { n: 0, v: 0, last: 0 }, p = D.points(c.phone, S().orders, s), last = Math.max(st.last, c.last || 0); return `<tr><td><div class="row" style="gap:10px"><span class="avatar xs">${esc(UI.initials(c.name)) || icon('user', 'sm')}</span><b>${esc(c.name || 'Guest')}</b></div></td><td>${esc(D.fmtPhone(c.phone))}</td><td class="r num">${st.n}</td><td class="r money">${D.money(st.v)}</td><td class="r num">${p.balance}${p.pending ? ` <span class="faint">+${p.pending} after payment</span>` : ''}</td><td>${last ? esc(D.dateShort(last)) : '–'}</td><td class="r">${c.pin ? `<button class="btn xs ghost" data-cpin="${esc(c.phone)}">${icon('refresh', 'sm')}Reset PIN</button>` : chip('', 'New PIN at next sign-in')}</td></tr>`; }).join('') || `<tr><td colspan="7">${emptyBox('users', 'No customer accounts yet', 'Guests create one the first time they sign in on the customer app.')}</td></tr>`}
-      </tbody></table></div>`;
+  /* ---------------- customers (CRM): every guest with a phone number, their stamp card, visits and spend ---------------- */
+  const DAY = 864e5;
+  const SEGS = [['all', 'All guests', ''], ['reward', 'Reward ready', 'Their stamp card is full'], ['regular', 'Regulars', '3 or more visits in the last 60 days'],
+    ['new', 'New', 'First visit in the last 30 days'], ['lapsed', 'Not back in 30 days', '2 or more visits, none in the last 30 days'],
+    ['bday', 'Birthdays this month', 'Birthday saved in their profile'], ['app', 'Have the app', 'Signed in on the customer app']];
+  const SEG_CHIP = [['reward', 'ok', 'Reward ready'], ['regular', 'info', 'Regular'], ['new', 'new', 'New'], ['lapsed', 'warn', 'Not back lately'], ['bday', 'gold', 'Birthday this month']];
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const firstName = (n) => String(n || '').trim().split(/\s+/)[0] || '';
+  const lcFirst = (t) => String(t).charAt(0).toLowerCase() + String(t).slice(1);
+  const avgBill = (g) => (g.n ? D.money(Math.round(g.v / g.n / 100) * 100) : '–');
+  const bdayText = (b) => (/^\d{2}-\d{2}$/.test(b || '') ? `${+b.slice(3)} ${MONTHS[+b.slice(0, 2) - 1] || ''}` : '');
+  const daysAgo = (t) => { const d = Math.round((D.startOfDay() - D.startOfDay(t)) / DAY); return d <= 0 ? 'Today' : d === 1 ? 'Yesterday' : d < 14 ? `${d} days ago` : d < 60 ? `${Math.round(d / 7)} weeks ago` : `${Math.round(d / 30)} months ago`; };
+  const monthYear = (t) => new Date(t).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
+  const segChips = (g, max = 2) => SEG_CHIP.filter(([k]) => g.seg.has(k)).slice(0, max).map(([, cls, l]) => chip(cls, esc(l))).join(' ');
+  const miniCard = (g) => `<span class="mini-card" title="${g.card.stamps} of ${g.card.goal} stamps">${Array.from({ length: g.card.goal }, (_, i) => `<i class="${i < g.card.stamps ? 'on' : ''}"></i>`).join('')}</span>`;
+  // one profile per phone number: accounts from the app or added by staff, and numbers typed on counter bills
+  function guests() {
+    const s = set(), now = Date.now(), by = {}, month = new Date(now).getMonth() + 1;
+    const mk = (phone, c) => ({ phone, c, name: (c && c.name) || '', n: 0, v: 0, n60: 0, first: 0, last: 0, orders: [], items: {} });
+    for (const c of S().customers || []) if (c && c.phone) by[c.phone] = mk(c.phone, c);
+    for (const o of S().orders) {
+      if (!o.phone) continue;
+      const g = by[o.phone] || (by[o.phone] = mk(o.phone, null));
+      if (!g.name && o.custName) g.name = o.custName;
+      g.orders.push(o);
+      if (!sales(o)) continue;
+      g.n++; g.v += o.total || 0; if (now - o.createdAt < 60 * DAY) g.n60++;
+      g.first = g.first ? Math.min(g.first, o.createdAt) : o.createdAt; g.last = Math.max(g.last, o.createdAt);
+      for (const l of o.items || []) g.items[l.name] = (g.items[l.name] || 0) + l.qty;
+    }
+    return Object.values(by).map((g) => {
+      const c = g.c || {}, t = [g.first, c.createdAt].filter(Boolean);
+      g.since = t.length ? Math.min(...t) : 0;
+      g.card = D.card(g.phone, g.orders, s, c.stampAdj || [], now);
+      g.seg = new Set();
+      if (D.stampOn(s) && g.card.ready) g.seg.add('reward');
+      if (g.n60 >= 3) g.seg.add('regular');
+      if (g.since && now - g.since < 30 * DAY) g.seg.add('new');
+      if (g.n >= 2 && now - g.last >= 30 * DAY) g.seg.add('lapsed');
+      if (c.bday && +String(c.bday).slice(0, 2) === month) g.seg.add('bday');
+      if (c.pin) g.seg.add('app');
+      return g;
+    });
   }
+  function custRows(all) {
+    const ql = cf.q.trim().toLowerCase(), qd = ql.replace(/\D/g, '');
+    const rows = all.filter((g) => (cf.seg === 'all' || g.seg.has(cf.seg)) && (!ql || g.name.toLowerCase().includes(ql) || (qd.length >= 3 && g.phone.includes(qd))));
+    const by = { last: (a, b) => (b.last || b.since) - (a.last || a.since), spent: (a, b) => b.v - a.v, visits: (a, b) => b.n - a.n || b.v - a.v, name: (a, b) => (a.name || '~').localeCompare(b.name || '~') };
+    return rows.sort(by[cf.sort] || by.last);
+  }
+  function customers() {
+    const s = set(), all = guests(), now = Date.now(), d0 = new Date(now), som = new Date(d0.getFullYear(), d0.getMonth(), 1).getTime();
+    const segs = SEGS.filter(([k]) => k !== 'reward' || D.stampOn(s));
+    if (!segs.some(([k]) => k === cf.seg)) cf.seg = 'all';
+    const cnt = (k) => (k === 'all' ? all.length : all.filter((g) => g.seg.has(k)).length);
+    const rows = custRows(all);
+    const withOrders = all.filter((g) => g.n > 0), repeat = withOrders.filter((g) => g.n >= 2).length, active = all.filter((g) => g.last && now - g.last < 30 * DAY).length;
+    const ready = sumBy(all, (g) => g.card.ready), month = S().orders.filter((o) => o.createdAt >= som && sales(o));
+    const given = sumBy(month.filter(paid), (o) => o.stamps || 0), used = month.filter((o) => o.stampUse), usedV = sumBy(used, (o) => o.stampOff || 0);
+    const kpis = `<div class="kpis">
+      <div class="kpi"><small>Guests</small><b>${all.length}</b><span>${cnt('app')} with the app · ${active} came in the last 30 days</span></div>
+      <div class="kpi"><small>Come back</small><b>${withOrders.length ? Math.round((repeat / withOrders.length) * 100) + '%' : '–'}</b><span>${repeat} of ${withOrders.length} guests ordered more than once</span></div>
+      ${D.stampOn(s) ? `<div class="kpi"><small>Stamps given this month</small><b>${given}</b><span>${plural(used.length, 'reward')} used · ${D.money(usedV)} off</span></div>
+      <div class="kpi"><small>Rewards ready</small><b>${ready}</b><span>${ready ? `Worth up to ${D.rupees(ready * (Number(s.stampValue) || 0))}` : 'No full cards right now'}</span></div>`
+    : `<div class="kpi"><small>Stamp card</small><b>Off</b><span>Turn it on in Setup to reward regulars</span></div>`}</div>`;
+    return head('Customers', `Every guest who gave a phone number: visits, spend and ${D.stampOn(s) ? 'stamp card' : 'points'}. Tap a guest for their profile.`,
+        `<button class="btn ghost" data-a="ccsv">${icon('download', 'sm')}Export list</button><button class="btn" data-a="cnew">${icon('plus', 'sm')}Add guest</button>`) + kpis +
+      `<div class="s-filters"><label class="s-search">${icon('search')}<input type="search" placeholder="Name or phone" value="${esc(cf.q)}" data-cq aria-label="Search guests"></label>
+        <label class="s-sort"><span>Sort</span><select class="in sm" data-csort aria-label="Sort guests">${[['last', 'Last visit'], ['spent', 'Most spent'], ['visits', 'Most visits'], ['name', 'Name']].map(([k, l]) => `<option value="${k}" ${cf.sort === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+      <div class="pills c-segs" role="group" aria-label="Show guests">${segs.map(([k, l, tip]) => `<button class="pill" data-cseg="${k}" aria-pressed="${cf.seg === k}"${tip ? ` title="${esc(tip)}"` : ''}>${l}<small>${cnt(k)}</small></button>`).join('')}</div>
+      <div class="s-table"><table class="tbl cust-tbl"><thead><tr><th>Guest</th><th>Phone</th><th class="r">Visits</th><th class="r">Spent</th><th class="r">Average bill</th>${D.stampOn(s) ? '<th>Stamp card</th>' : ''}${s.loyalty !== false ? '<th class="r">Points</th>' : ''}<th>Last visit</th></tr></thead><tbody>
+      ${rows.slice(0, 400).map((g) => `<tr class="click" data-cust="${esc(g.phone)}" tabindex="0"><td><div class="row" style="gap:10px"><span class="avatar xs">${esc(UI.initials(g.name)) || icon('user', 'sm')}</span><span class="cu-n"><b>${esc(g.name || 'Guest')}</b>${segChips(g)}</span></div></td>
+        <td class="nowrap">${esc(D.fmtPhone(g.phone))}</td><td class="r num">${g.n}</td><td class="r money">${D.money(g.v)}</td><td class="r money">${avgBill(g)}</td>
+        ${D.stampOn(s) ? `<td><span class="row" style="gap:8px">${miniCard(g)}<small class="num">${g.card.stamps}/${g.card.goal}</small>${g.card.ready ? chip('ok', `${icon('gift', 'sm')}${g.card.ready > 1 ? g.card.ready + ' ready' : 'Ready'}`) : ''}</span></td>` : ''}
+        ${s.loyalty !== false ? `<td class="r num">${D.points(g.phone, g.orders, s).balance}</td>` : ''}
+        <td class="nowrap">${g.last ? `${esc(daysAgo(g.last))}<br><span class="faint">${esc(D.dateShort(g.last))}</span>` : '<span class="faint">No orders yet</span>'}</td></tr>`).join('') ||
+      `<tr><td colspan="8">${all.length ? emptyBox('search', 'No guests match', 'Try another name, number or group.') : emptyBox('users', 'No guests yet', 'Guests appear here when they sign in on the customer app, or when you add their phone number to a bill.')}</td></tr>`}
+      </tbody></table></div>${rows.length > 400 ? `<p class="faint">Showing 400 of ${rows.length}. Export the list for all of them.</p>` : ''}`;
+  }
+  // a guest's profile: stamp card with manual stamps, habits, favourite dishes, orders, contact and notes
+  function custDialog(phone) {
+    let g = guests().find((x) => x.phone === phone); if (!g) return;
+    const c0 = g.c || {}, bd = /^\d{2}-\d{2}$/.test(c0.bday || '') ? c0.bday.split('-') : ['', ''];
+    const m = modal({
+      title: 'Guest profile', wide: true, cls: 'cust-dialog', foot: false, onClose: () => { cdlg = null; },
+      body: `<div class="cd-grid"><div class="cd-main" data-cmain></div><aside class="cd-side">
+        <form class="cd-form" data-cform novalidate><h3 class="sheet-sub" style="margin-top:0">Profile</h3>
+          <label class="field"><span>Name</span><input class="in" name="name" maxlength="40" value="${esc(g.name)}" autocomplete="off"></label>
+          <div class="field"><span>Birthday</span><div class="grid2"><select class="in" name="bd" aria-label="Birthday, day"><option value="">Day</option>${Array.from({ length: 31 }, (_, i) => `<option value="${D.pad2(i + 1)}" ${bd[1] === D.pad2(i + 1) ? 'selected' : ''}>${i + 1}</option>`).join('')}</select>
+            <select class="in" name="bm" aria-label="Birthday, month"><option value="">Month</option>${MONTHS.map((l, i) => `<option value="${D.pad2(i + 1)}" ${bd[0] === D.pad2(i + 1) ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
+          <label class="field"><span>Preferences and allergies</span><textarea class="in" name="note" rows="3" maxlength="120" placeholder="Oat milk, less sugar, allergic to peanuts">${esc(c0.note || '')}</textarea><small class="faint">Shows on their bills at the counter, order tickets and kitchen tickets.</small></label>
+          <button class="btn block" type="submit">${icon('check', 'sm')}Save profile</button></form>
+        ${c0.pin ? `<button class="btn ghost sm block" data-cpin="${esc(phone)}">${icon('refresh', 'sm')}Reset the app PIN</button>` : ''}
+      </aside></div>`,
+    });
+    const draw = () => { const n = guests().find((x) => x.phone === phone); if (n) g = n; const el = $('[data-cmain]', m.el); if (el) el.innerHTML = custMain(g); };
+    draw(); cdlg = { m, draw };
+    m.el.addEventListener('click', (e) => {
+      const t = e.target;
+      let el;
+      if ((el = t.closest('[data-cadj]'))) return stampAdjust(g, +el.dataset.cadj);
+      if ((el = t.closest('[data-cpin]'))) return resetPin(el.dataset.cpin);
+      if ((el = t.closest('[data-bill]'))) return billDialog(el.dataset.bill);
+      if ((el = t.closest('[data-ccopy]'))) return UI.copy(el.dataset.ccopy);
+    });
+    m.el.addEventListener('submit', (e) => { e.preventDefault(); saveProfile(phone, e.target); });
+  }
+  function custMain(g) {
+    const s = set(), c = g.c || {}, cd = g.card, fn = firstName(g.name) || 'there', st = D.stampOn(s);
+    const paidL = g.orders.filter(sales), part = (f) => paidL.filter(f).length;
+    const fav = Object.entries(g.items).sort((a, b) => b[1] - a[1]).slice(0, 4);
+    const hour = (o) => new Date(o.createdAt).getHours();
+    const when = [['Mornings', part((o) => hour(o) < 12)], ['Afternoons', part((o) => hour(o) >= 12 && hour(o) < 17)], ['Evenings', part((o) => hour(o) >= 17)]].sort((a, b) => b[1] - a[1])[0][0];
+    const pays = ['upi', 'card', 'cash'].map((k) => [PAY[k], part((o) => o.pay && o.pay.method === k)]).sort((a, b) => b[1] - a[1]);
+    const msg = st && cd.ready ? `Hi ${fn}, your ${s.name} stamp card is full! Your reward is ready: ${s.stampReward || D.rupees(s.stampValue) + ' off your bill'}. See you soon.`
+      : g.seg.has('bday') ? `Happy birthday, ${fn}! Warm wishes from all of us at ${s.name}.`
+        : g.seg.has('lapsed') ? `Hi ${fn}, we miss you at ${s.name}.${st && cd.stamps ? ` You have ${cd.stamps} of ${cd.goal} stamps on your card.` : ''} See you soon!`
+          : `Hi ${fn}, thank you for visiting ${s.name}!`;
+    const contact = c.demo ? chip('', 'Sample guest') : `<a class="btn ghost sm" href="tel:+91${esc(g.phone)}">${icon('phone', 'sm')}Call</a>
+      <a class="btn ghost sm" href="https://wa.me/91${esc(g.phone)}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">${icon('chat', 'sm')}WhatsApp</a>
+      <button class="icon-b" data-ccopy="${esc(g.phone)}" aria-label="Copy the number" title="Copy the number">${icon('copy', 'sm')}</button>`;
+    const adj = (c.stampAdj || []).slice(-3).reverse();
+    const stamp = st ? `<div class="cd-stamp"><div class="cd-st-h"><div class="grow"><b>${cd.stamps} of ${cd.goal} stamps</b>
+        <small>${cd.ready ? `<span class="rw">${plural(cd.ready, 'reward')} ready</span>` : `${plural(cd.goal - cd.stamps, 'more stamp')} for a reward`} · ${cd.earned} earned in all · ${plural(cd.used, 'reward')} used${cd.pending ? ` · ${plural(cd.pending, 'stamp')} waiting for payment` : ''}${cd.expires ? ` · part-filled card clears ${esc(D.dateShort(cd.expires))}` : ''}</small></div>
+        <button class="btn ghost sm" data-cadj="-1" ${cd.stamps ? '' : 'disabled'}>${icon('minus', 'sm')}Take one off</button><button class="btn sm" data-cadj="1">${icon('plus', 'sm')}Add a stamp</button></div>
+      <div class="st-grid" style="--cols:${Math.min(10, cd.goal)}">${Array.from({ length: cd.goal }, (_, i) => `<span class="${i < cd.stamps ? 'on' : i === cd.goal - 1 ? 'gift' : ''}">${i < cd.stamps ? icon('cup', 'sm') : i === cd.goal - 1 ? icon('gift', 'sm') : i + 1}</span>`).join('')}</div>
+      ${adj.length ? `<p class="cd-adj">${adj.map((a) => `${a.n > 0 ? 'Added' : 'Took off'} ${plural(Math.abs(a.n), 'stamp')} on ${esc(D.dateShort(a.at))}${a.note ? `: ${esc(a.note)}` : ''}`).join(' · ')}</p>` : ''}</div>` : '';
+    const list = g.orders.slice().sort((a, b) => b.createdAt - a.createdAt);
+    return `<div class="cd-top"><span class="avatar">${esc(UI.initials(g.name)) || icon('user')}</span><div class="grow"><h3>${esc(g.name || 'Guest')}</h3>
+        <p>${esc(D.fmtPhone(g.phone))}${g.since ? ` · guest since ${esc(monthYear(g.since))}` : ''}${bdayText(c.bday) ? ` · birthday ${esc(bdayText(c.bday))}` : ''}</p>
+        <div class="cd-chips">${segChips(g, 5)}${c.pin ? chip('', `${icon('phone', 'sm')}Has the app`) : ''}</div></div><div class="cd-contact">${contact}</div></div>
+      ${c.note ? `<div class="banner info">${icon('info')}<span>${esc(c.note)}</span></div>` : ''}
+      <div class="cd-stats"><div><small>Visits</small><b>${g.n}</b></div><div><small>Spent</small><b class="money">${D.money(g.v)}</b></div><div><small>Average bill</small><b class="money">${avgBill(g)}</b></div><div><small>Last visit</small><b>${g.last ? esc(daysAgo(g.last)) : '–'}</b></div></div>
+      ${stamp}
+      <div class="cd-cols"><div><h3 class="sheet-sub">Favourite dishes</h3>${fav.length ? `<ul class="cd-list">${fav.map(([n, q]) => `<li><span class="grow">${esc(n)}</span><b>${q}×</b></li>`).join('')}</ul>` : '<p class="muted">No orders yet.</p>'}</div>
+        <div><h3 class="sheet-sub">Habits</h3>${paidL.length ? `<ul class="cd-list"><li><span class="grow">Usually comes</span><b>${when}</b></li><li><span class="grow">Takeaway</span><b>${Math.round((part((o) => o.type === 'takeaway') / paidL.length) * 100)}% of orders</b></li><li><span class="grow">Usually pays by</span><b>${esc(pays[0][1] ? pays[0][0] : '–')}</b></li></ul>` : '<p class="muted">No orders yet.</p>'}</div></div>
+      <h3 class="sheet-sub">Orders <small>${plural(list.length, 'order')}</small></h3>
+      ${list.length ? `<div class="cd-orders">${list.slice(0, 12).map((o) => `<button class="cd-o" data-bill="${esc(o.id)}"><span class="grow"><b>${esc(D.dateShort(o.createdAt))}, ${esc(D.time12(o.createdAt))} · ${esc(whereOf(o))}</b><small>${esc((o.items || []).map((l) => `${l.qty}× ${l.name}`).join(', ')).slice(0, 80)}</small></span>
+        ${st && o.stamps && paid(o) ? `<span class="cd-st" title="${plural(o.stamps, 'stamp')}">${icon('stamp', 'sm')}${o.stamps}</span>` : ''}${o.stampUse ? `<span class="cd-st rw" title="Reward used">${icon('gift', 'sm')}</span>` : ''}<b class="money">${D.money(o.total)}</b>${stChip(o)}</button>`).join('')}</div>${list.length > 12 ? `<p class="faint">The latest 12. Search the phone number under Bills for the rest.</p>` : ''}` : '<p class="muted">No orders yet. Stamps and visits appear here after their first bill.</p>'}`;
+  }
+  // a short reason for a manual stamp; resolves to null when cancelled
+  function askNote(title, ph, ok) {
+    return new Promise((res) => {
+      let done = false;
+      const finish = (v) => { if (!done) { done = true; res(v); } };
+      const m = modal({
+        title, onClose: () => finish(null),
+        body: `<label class="field"><span>Reason <small class="faint">optional</small></span><input class="in" maxlength="60" data-an placeholder="${esc(ph)}" autocomplete="off" autofocus></label>`,
+        actions: [{ label: 'Cancel', cls: 'ghost' }, { label: ok, cls: '', onClick: (api) => finish($('[data-an]', api.el).value.trim()) }],
+      });
+      m.el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('[data-an]')) { e.preventDefault(); finish(e.target.value.trim()); m.close(); } });
+    });
+  }
+  async function stampAdjust(g, n) {
+    const note = await askNote(n > 0 ? `Add a stamp for ${g.name || 'this guest'}?` : `Take a stamp off for ${g.name || 'this guest'}?`, n > 0 ? 'For example: missed on a bill' : 'For example: added by mistake', n > 0 ? 'Add stamp' : 'Take it off');
+    if (note === null) return;
+    try {
+      const cur = (await D.api.getCustomer(g.phone)) || { phone: g.phone, name: g.name || '', pin: '', createdAt: Date.now(), last: 0 };
+      await D.api.putCustomer(Object.assign({}, cur, { stampAdj: (cur.stampAdj || []).concat([{ at: Date.now(), n, note }]) }));
+      toast(n > 0 ? `Stamp added for ${g.name || 'the guest'}` : 'Stamp taken off');
+    } catch (e) { /* handled globally */ }
+  }
+  async function saveProfile(phone, f) {
+    const el = f.elements, name = el.name.value.trim().replace(/\s+/g, ' ').slice(0, 40), d = el.bd.value, mo = el.bm.value, note = el.note.value.trim().replace(/\s+/g, ' ').slice(0, 120);
+    if (!!d !== !!mo) return toast('Pick both the day and the month of the birthday', 'warn');
+    try {
+      const cur = (await D.api.getCustomer(phone)) || { phone, pin: '', createdAt: Date.now(), last: 0 };
+      await D.api.putCustomer(Object.assign({}, cur, { name, bday: d && mo ? `${mo}-${d}` : '', note }));
+      toast('Profile saved');
+    } catch (e) { /* handled globally */ }
+  }
+  function addGuest() {
+    modal({
+      title: 'Add a guest',
+      body: `<form data-gform novalidate><label class="field"><span>Name</span><input class="in" name="name" maxlength="40" autocomplete="off" autofocus></label>
+        <label class="field"><span>Mobile number</span><input class="in" name="phone" type="tel" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="98765 43210"></label>
+        <p class="faint" style="margin:0">Stamps and bills follow this number. If the guest signs in on the customer app with it later, everything carries over.</p></form>`,
+      actions: [{ label: 'Cancel', cls: 'ghost' }, { label: 'Add guest', cls: '', onClick: async (api) => {
+        const f = $('[data-gform]', api.el).elements, phone = D.cleanPhone(f.phone.value), name = f.name.value.trim().replace(/\s+/g, ' ').slice(0, 40);
+        if (!name) { toast('Enter the guest’s name', 'warn'); return false; }
+        if (!phone) { toast('Enter a 10-digit mobile number', 'warn'); return false; }
+        try {
+          const cur = await D.api.getCustomer(phone);
+          if (cur) toast(`${cur.name || 'This number'} is already a guest`, 'info');
+          else { await D.api.putCustomer({ phone, name, pin: '', createdAt: Date.now(), last: 0 }); toast(`${name} added`); }
+        } catch (e) { return false; }
+        setTimeout(() => custDialog(phone), 120);
+      } }],
+    });
+  }
+  function exportGuests() {
+    const rows = custRows(guests());
+    UI.download(`guests-${D.dayKey(Date.now())}.csv`, csv([['Name', 'Phone', 'Visits', 'Spent', 'Average bill', 'Last visit', 'Guest since', 'Stamps', 'Rewards ready', 'Rewards used', 'Birthday', 'Preferences', 'Has the app'],
+      ...rows.map((g) => { const c = g.c || {}; return [g.name, g.phone, g.n, (g.v / 100).toFixed(2), g.n ? (g.v / g.n / 100).toFixed(2) : '', g.last ? D.dayKey(g.last) : '', g.since ? D.dayKey(g.since) : '', g.card.stamps, g.card.ready, g.card.used, bdayText(c.bday), c.note || '', c.pin ? 'Yes' : 'No']; })]), 'text/csv');
+  }
+  // the stamp card rule and what it costs, for Setup
+  function stampPreview(st) {
+    if (st.stamps === false) return `${icon('info', 'sm')}<span>The stamp card is off. Guests see no stamps and bills earn none.</span>`;
+    const min = Number(st.stampMin) || 0, goal = D.stampGoal(st), val = Number(st.stampValue) || 0, spend = min * goal;
+    return `${icon('stamp', 'sm')}<span><b>${esc(D.stampRule(st))}</b> Fill all ${goal} for ${esc(st.stampReward ? lcFirst(st.stampReward) : `${D.rupees(val)} off the bill`)}.${spend && val ? ` A guest spends at least ${D.rupees(spend)} to earn a ${D.rupees(val)} reward: about ${String(Math.round((val / spend) * 1000) / 10)}% back.` : ''}</span>`;
+  }
+  function setupStampLive() {
+    const fm = $('[data-sform]', root), box = fm && $('[data-stprev]', fm); if (!box) return;
+    const e = fm.elements;
+    box.innerHTML = stampPreview({ stamps: e.stamps.checked, stampMin: e.stampMin.value, stampMax: e.stampMax.value, stampGoal: e.stampGoal.value, stampValue: e.stampValue.value, stampReward: e.stampReward.value.trim() });
+  }
+
   async function resetPin(phone) {
     const c = (S().customers || []).find((x) => x.phone === phone); if (!c) return;
     if (!(await confirmBox(`Reset the PIN for ${c.name || D.fmtPhone(phone)}? Their next sign-in sets a new PIN. Points and orders stay.`, { title: 'Reset this PIN?', ok: 'Reset PIN' }))) return;
@@ -1048,7 +1271,14 @@ const Staff = (() => {
           ${sw('timeMenus', 'Serve dishes only in their set hours', s.timeMenus !== false)}
           ${f('waitAlert', 'Turn a waiting ticket red after (minutes)', 'inputmode="numeric" maxlength="3"')}
           ${f('pin', 'Staff PIN', 'inputmode="numeric" maxlength="4"')}</div>
-        <div class="s-box"><h2>Points for guests</h2>${sw('loyalty', 'Give points on every paid order', s.loyalty !== false)}
+        <div class="s-box"><h2>Stamp card</h2>${sw('stamps', 'Give guests a stamp card', s.stamps !== false)}
+          <div class="grid2">${f('stampMin', 'Bill amount for 1 stamp (₹)', 'inputmode="numeric" placeholder="0 for every order"')}${f('stampMax', 'Most stamps on one bill', 'inputmode="numeric"')}</div>
+          <div class="grid2">${f('stampGoal', 'Stamps for a reward', 'inputmode="numeric"')}${f('stampValue', 'Reward value (₹ off the bill)', 'inputmode="numeric"')}</div>
+          ${f('stampReward', 'The reward, as guests see it', 'maxlength="60" placeholder="A free coffee or dessert, up to ₹150"')}
+          ${f('stampDays', 'Clear a part-filled card after this many days without a visit', 'inputmode="numeric" placeholder="0 keeps stamps for ever"')}
+          <div class="st-prev" data-stprev>${stampPreview(s)}</div>
+          <small class="faint">Stamps count from paid bills with the guest’s phone number, so cancelled and refunded orders never earn. Stamps already given stay when you change the amount; a new goal applies to every card at once.</small></div>
+        <div class="s-box"><h2>Points for guests <small>Optional, alongside the stamp card</small></h2>${sw('loyalty', 'Give points on every paid order', s.loyalty !== false)}
           <div class="grid2">${f('earnPer', 'Rupees paid for 1 point', 'inputmode="numeric"')}${f('minRedeem', 'Points needed before they can be used', 'inputmode="numeric"')}</div>
           <small class="faint">1 point = ₹1 off. Points pay up to half the item total. They are counted from paid orders, so cancelled and refunded orders never earn.</small></div>
         <div class="s-box"><h2>Data</h2><p class="muted">${S().mode === 'cloud' ? 'Orders, menu and stock are shared live between every device that opens this page while signed in to Claude.' : 'Data is saved in this browser. To share orders between phones and the counter, connect a shared database or open this page inside Claude.'}</p>
@@ -1060,10 +1290,13 @@ const Staff = (() => {
     const fm = $('[data-sform]', root); if (!fm) return;
     const v = (n) => (fm.elements[n].type === 'checkbox' ? fm.elements[n].checked : fm.elements[n].value.trim());
     const int = (n, lo, hi, def) => Math.max(lo, Math.min(hi, parseInt(v(n), 10) || def));
+    const num = (n, lo, hi, def) => { const x = parseInt(v(n), 10); return Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : def; };
     const patch = {
       name: v('name'), tagline: v('tagline'), address: v('address'), phone: v('phone'), gstin: v('gstin').toUpperCase(), fssai: v('fssai'), gstRate: +v('gstRate'), sac: v('sac'), taxInclusive: v('taxInclusive'),
       upiId: v('upiId'), upiName: v('upiName'), prefix: v('prefix').toUpperCase().replace(/[^A-Z]/g, '') || 'VC', tables: int('tables', 1, 99, 12), timeMenus: v('timeMenus'), pin: v('pin'),
       takeaway: v('takeaway'), waitAlert: int('waitAlert', 1, 120, 15), loyalty: v('loyalty'), earnPer: int('earnPer', 1, 10000, 20), minRedeem: int('minRedeem', 0, 100000, 50),
+      stamps: v('stamps'), stampMin: num('stampMin', 0, 100000, 200), stampMax: num('stampMax', 1, 20, 1), stampGoal: num('stampGoal', 2, 50, 8),
+      stampValue: num('stampValue', 1, 100000, 150), stampReward: v('stampReward').replace(/\s+/g, ' ').slice(0, 60), stampDays: num('stampDays', 0, 3650, 0),
     };
     if (!patch.name) return toast('Enter the café name', 'warn');
     if (!/^\d{4}$/.test(patch.pin)) return toast('The staff PIN needs 4 digits', 'warn');
@@ -1081,7 +1314,9 @@ const Staff = (() => {
     if (a === 'alerts') { const r = await UI.askNotify(); toast(r === 'granted' ? 'Desktop alerts are on for new orders' : 'Alerts are blocked. Allow notifications for this site in the browser settings.', r === 'granted' ? 'ok' : 'warn', 3600); render(); }
     if (a === 'stock') stockDrawer();
     if (a === 'jump') { const t = $('[data-ticket]', root); if (t) t.scrollIntoView({ behavior: UI.reduceMotion() ? 'auto' : 'smooth', block: 'start' }); }
-    if (a === 'pclear') { Object.assign(pos, { lines: [], disc: '', phone: '', usePts: false }); savePos(); refreshPos(); }
+    if (a === 'pclear') { Object.assign(pos, { lines: [], disc: '', phone: '', usePts: false, useRew: false }); savePos(); refreshPos(); }
+    if (a === 'ccsv') exportGuests();
+    if (a === 'cnew') addGuest();
     if (a === 'bcsv') exportBills();
     if (a === 'gstcsv') exportGST();
     if (a === 'itemcsv') exportItems();
@@ -1096,16 +1331,23 @@ const Staff = (() => {
       else UI.download(`purchase-list-${D.dayKey(Date.now())}.csv`, csv([['Ingredient', 'Quantity', 'Supplier', 'Estimated cost'], ...list]), 'text/csv');
     }
     if (a === 'sample') {
-      const ok = await confirmBox('Add about two weeks of sample sales so the dashboard and reports have data? They are marked as samples, do not touch stock, and can be removed here later.', { title: 'Add sample sales?', ok: 'Add sample sales', cancel: 'Not now' });
+      const ok = await confirmBox('Add about six weeks of sample sales and sample guests so the dashboard, reports and customers have data? They are marked as samples, do not touch stock, and can be removed here later.', { title: 'Add sample sales?', ok: 'Add sample sales', cancel: 'Not now' });
       if (!ok) return;
       const start = Math.max(1000, ...S().orders.map((o) => o.no || 0));
-      const list = D.sampleOrders(S().menu.length ? S().menu : D.defaultMenu(), set(), start, 14);
+      const list = D.sampleOrders(S().menu.length ? S().menu : D.defaultMenu(), set(), start, 40);
       toast(`Adding ${list.length} sample sales…`, 'ok', 2000);
-      try { await D.api.putOrders(list, (i, n) => toast(`Added ${i} of ${n}…`, 'ok', 1200)); if (S().mode === 'cloud') await D.api.adapter.db.doc('meta/counter').set({ no: start + list.length, at: Date.now() }); toast(`${list.length} sample sales added`); } catch (e) { toast('Could not add all sample sales', 'bad'); }
+      try {
+        await D.api.putOrders(list, (i, n) => toast(`Added ${i} of ${n}…`, 'ok', 1200)); if (S().mode === 'cloud') await D.api.adapter.db.doc('meta/counter').set({ no: start + list.length, at: Date.now() });
+        const have = new Set((S().customers || []).map((c) => c.phone));
+        for (const g of D.sampleGuests(list)) if (!have.has(g.phone)) await D.api.putCustomer(g);
+        toast(`${list.length} sample sales added`);
+      } catch (e) { toast('Could not add all sample sales', 'bad'); }
     }
     if (a === 'unsample') {
-      const ids = S().orders.filter((o) => o.demo).map((o) => o.id);
-      if (await confirmBox(`Remove ${ids.length} sample sales? Real orders stay.`, { title: 'Remove sample sales?', ok: 'Remove', danger: true })) { toast('Removing…', 'ok', 1500); await D.api.delOrders(ids, (i, n) => toast(`Removed ${i} of ${n}…`, 'ok', 1200)); toast('Sample sales removed'); }
+      const ids = S().orders.filter((o) => o.demo).map((o) => o.id), ph = (S().customers || []).filter((c) => c.demo).map((c) => c.phone);
+      if (await confirmBox(`Remove ${ids.length} sample sales${ph.length ? ` and ${ph.length} sample guests` : ''}? Real orders and guests stay.`, { title: 'Remove sample sales?', ok: 'Remove', danger: true })) {
+        toast('Removing…', 'ok', 1500); await D.api.delOrders(ids, (i, n) => toast(`Removed ${i} of ${n}…`, 'ok', 1200)); if (ph.length) await D.api.delCustomers(ph); toast('Sample sales removed');
+      }
     }
     if (a === 'seed') {
       if (S().menu.length && !(await confirmBox('Replace the menu and stock with the starter set? Orders and bills stay.', { title: 'Reset menu and stock?', ok: 'Reset', danger: true }))) return;
@@ -1150,6 +1392,8 @@ const Staff = (() => {
     if ((el = g('[data-sedit]'))) return ingredientEditor(el.dataset.sedit);
     if ((el = g('[data-rr]'))) { rf.range = el.dataset.rr; return render(); }
     if ((el = g('[data-cpin]'))) return resetPin(el.dataset.cpin);
+    if ((el = g('[data-cust]'))) return custDialog(el.dataset.cust);
+    if ((el = g('[data-cseg]'))) { cf.seg = el.dataset.cseg; return render(); }
     if (navOpen && g('.s-rail a')) navOpen = false;
   }
   let typingTimer = 0;
@@ -1161,7 +1405,8 @@ const Staff = (() => {
     const t = e.target;
     if (t.matches('[data-pq]')) { pos.q = t.value; const g = $('[data-tiles]', root); if (g) g.innerHTML = tilesHtml(); $$('[data-pc]', root).forEach((b) => b.setAttribute('aria-pressed', b.dataset.pc === pos.cat && !pos.q.trim())); return; }
     if (t.matches('[data-pdisc]')) { pos.disc = t.value; savePos(); refreshTotals(); return; }
-    if (t.matches('[data-pphone]')) { const before = !!posCustomer(); pos.phone = t.value; if (!D.cleanPhone(pos.phone)) pos.usePts = false; savePos(); if (before !== !!posCustomer()) refreshPos(); return; }
+    if (t.matches('[data-pphone]')) { const before = !!posCustomer(); pos.phone = t.value; if (!D.cleanPhone(pos.phone)) { pos.usePts = false; pos.useRew = false; } savePos(); if (before !== !!posCustomer()) refreshPos(); return; }
+    if (t.closest('[data-sform]') && /^stamp/.test(t.name || '')) return setupStampLive();
     if (t.matches('[data-bq]')) { bf.q = t.value; return redrawKeepingSearch('data-bq'); }
     if (t.matches('[data-mq]')) { mf.q = t.value; return redrawKeepingSearch('data-mq'); }
     if (t.matches('[data-sq]')) { sf.q = t.value; return redrawKeepingSearch('data-sq'); }
@@ -1171,6 +1416,9 @@ const Staff = (() => {
     const t = e.target;
     if (t.matches('[data-ptable]')) { pos.table = t.value; savePos(); }
     if (t.matches('[data-ppts]')) { pos.usePts = t.checked; savePos(); refreshPos(); }
+    if (t.matches('[data-prew]')) { pos.useRew = t.checked; savePos(); refreshPos(); }
+    if (t.matches('[data-csort]')) { cf.sort = t.value; render(); }
+    if (t.closest('[data-sform]') && t.name === 'stamps') setupStampLive();
     if (t.matches('[data-dact]')) { const d = X().menuById[t.dataset.dact]; if (d) D.api.patchDish(d.id, { active: t.checked }).then(() => toast(`${d.name} ${t.checked ? 'is on the menu' : 'is hidden from the menu'}`)); }
     if (t.matches('[data-dsold]')) setSoldOut(t.dataset.dsold, !t.checked);
   }
@@ -1186,6 +1434,7 @@ const Staff = (() => {
     const t = e.target, typing = t && t.matches && t.matches('input,textarea,select');
     if (e.key === '/' && !typing) { const s = $('[data-pq],[data-bq],[data-mq],[data-sq],[data-cq]', root); if (s) { e.preventDefault(); s.focus(); s.select(); } return; }
     if (e.key === 'Enter' && t && t.matches && t.matches('tr[data-bill]')) { billDialog(t.dataset.bill); return; }
+    if (e.key === 'Enter' && t && t.matches && t.matches('tr[data-cust]')) { custDialog(t.dataset.cust); return; }
     if (page !== 'pos') return;
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); posCharge('cash'); return; }
     if (t && t.matches && t.matches('[data-pq]')) {
@@ -1235,6 +1484,7 @@ const Staff = (() => {
   function onData() {
     if (!root || !document.body.classList.contains('s-mode')) return;
     if (drawer) drawer.draw();
+    if (cdlg) cdlg.draw();
     if (!unlocked) return;
     if (page === 'pos' && $('.pos', root)) { refreshPos(); updateShell(); return; }
     const a = document.activeElement;

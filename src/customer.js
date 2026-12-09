@@ -906,6 +906,8 @@ const Cust = (() => {
     if (opts.online) { cart.type = 'takeaway'; saveCart(); }
     if (VR.isOpen()) VR.close();
     view = ['home', 'menu', 'cart', 'orders', 'account', 'saved'].includes(v) ? v : 'home';
+    // stamps the staff added by hand live on the guest's account: fetch them again when the card is on screen
+    if (me && (view === 'account' || view === 'cart' || view === 'home')) loadMe();
     render();
     startTicker();
   }
