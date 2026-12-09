@@ -48,6 +48,8 @@
   --sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);
   --dish-bg:linear-gradient(180deg,#F5F5F6 0,#F0F0F1 100%);
 }
+/* browsers without backdrop blur get near-solid white glass, so text on it stays readable */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){:root{--glass:rgba(255,255,255,.95);--glass-2:#fff}}
 
 /* ---------- base ---------- */
 *,*::before,*::after{box-sizing:border-box}
@@ -344,6 +346,11 @@ body.c-mode{background:var(--bg)}
 .pc-add .ic{width:18px;height:18px;stroke-width:2.2}
 .pc-add:hover{background:var(--ink);color:#fff}
 .pc-add:active{transform:scale(.9)}
+/* small round buttons keep a 44px touch target */
+.pc-add,.stepper button{position:relative}
+.pc-add::after,.pc-fav::after,.stepper button::after{content:'';position:absolute;inset:-5px}
+.pc-fav::after{inset:-7px}
+.stepper button::after{inset:-7px -3px}
 .pc-off{display:inline-flex;align-items:center;min-height:34px;padding:0 12px;border-radius:999px;background:var(--cream);color:var(--ink-2);font-size:12px;font-weight:600;white-space:nowrap}
 .pc-low{margin-top:4px;font-size:11.5px;font-weight:600;color:var(--orange-d)}
 .pc.off .pc-img img,.mrow.off .mrow-img img{filter:grayscale(.85);opacity:.55}
@@ -461,7 +468,11 @@ body.c-mode{background:var(--bg)}
 .op-rh .wm{flex-direction:column;align-items:center;font-size:16px}
 .op-rh .wm>em{margin-top:1px;font-size:1.15em}
 .op-rh small{font-size:11px;color:var(--ink-3)}
-.op-lines{flex:1 1 0;min-height:100px;padding:0 16px 22px;overflow-y:auto;scrollbar-width:thin;-webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 26px),transparent);mask-image:linear-gradient(180deg,#000 calc(100% - 26px),transparent)}
+.op-lines{flex:1 1 0;min-height:100px;padding:0 16px 6px;overflow-y:auto;scrollbar-width:thin}
+/* a soft fade at the bottom only while more lines are below (where scroll-linked animations exist) */
+@property --op-fade{syntax:'<length>';inherits:false;initial-value:0px}
+@supports (animation-timeline:scroll()){.op-lines{-webkit-mask-image:linear-gradient(180deg,#000 calc(100% - var(--op-fade)),transparent);mask-image:linear-gradient(180deg,#000 calc(100% - var(--op-fade)),transparent);animation:op-fade linear both;animation-timeline:scroll(self)}}
+@keyframes op-fade{0%,92%{--op-fade:30px}100%{--op-fade:0px}}
 .op-lines .cline{border-bottom:1.5px dotted var(--line-2)}
 .op-lines .cline:last-child{border-bottom:0}
 .op-bottom{flex:none;margin:12px 16px 16px;border-radius:32px;background:#E6E6E8}
