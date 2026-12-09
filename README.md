@@ -2,13 +2,13 @@
 
 One web page, two apps for an Indian café, in a white, black and liquid glass theme: a light grey ground, white panels, black pills and frosted glass bars.
 
-**Customer app** (phones, tablets and the web). Guests scan the QR code on their table, or open the online ordering app, which is set to takeaway by default. The menu has 103 dishes in 13 categories, from coffee and South Indian breakfasts to street food, sandwiches, bakery and desserts, 90 of them with photos. Tapping a dish shows everything about it: its photo (or a 3D model to turn around), price and offer, size, calories, prep time, what's inside, allergens and add-ons, plus a VR view to swipe through dishes. Every order gets a token number with a live timer. The app tells the guest when the order is ready, and when the counter marks it paid, the GST bill appears in the app. Signing in asks once for a name, phone number and 4-digit PIN. It keeps orders and the stamp card across visits (a stamp on every order of ₹200 or more, a treat after 8 stamps; both are set in Setup), and the app offers to install itself on the phone.
+**Customer app** (phones, tablets and the web). Guests scan the QR code on their table, or open the online ordering app, which is set to takeaway by default. The menu has 103 dishes in 13 categories, from coffee and South Indian breakfasts to street food, sandwiches, bakery and desserts, 90 of them with photos. Tapping a dish shows everything about it: its photo (or a 3D model to turn around), price and offer, size, calories, prep time, what's inside, allergens and add-ons, plus a VR view to swipe through dishes. Every order gets a token number with a live timer. The app tells the guest when the order is ready, and when the counter marks it paid, the GST bill appears in the app. At the table, guests can call a server, ask for the bill or for water, and once an order is served they can rate it with stars and a note. Online takeaway follows the café's opening hours. Signing in asks once for a name, phone number and 4-digit PIN. It keeps orders and the stamp card across visits (a stamp on every order of ₹200 or more, a treat after 8 stamps; both are set in Setup), and the app offers to install itself on the phone.
 
 **Billing software** (counter PC or tablet, staff PIN 1234). Two modes in the top bar:
-- **Online & QR orders**: tickets from table QR codes, the online app and the counter, oldest first. Each shows its token, a running wait timer that turns amber, then red, and Start, Ready and Paid buttons. Ready alerts the guest's phone. Paid sends the bill to their app.
+- **Online & QR orders**: tickets from table QR codes, the online app and the counter, oldest first. Each shows its token, a running wait timer that turns amber, then red, and Start, Ready and Paid buttons. Ready alerts the guest's phone. Paid sends the bill to their app. Calls from tables chime and wait at the top with a Done button, and one switch pauses online takeaway orders in a rush.
 - **Counter billing**: tap dish tiles or type to search. Choose dine-in or takeaway, add the guest's phone number for their stamp card, then charge cash (with change), UPI (QR on screen) or card. The receipt shows the token.
 
-**Stock in/out** switches a dish off in one tap. It disappears from the customer app and the billing tiles until it is switched back on. Also included: bills, a dashboard for today, a menu editor (upload a photo or pick one from the photo library, with an optional 3D model), recipe-based stock, customers (profiles with visits, spend, birthdays, notes and the stamp card), GST reports, table QR codes and setup.
+**Stock in/out** switches a dish off in one tap. It disappears from the customer app and the billing tiles until it is switched back on. Also included: bills, a dashboard for today with guest ratings and notes, a menu editor (upload a photo or pick one from the photo library, with an optional 3D model), recipe-based stock, customers (profiles with visits, spend, birthdays, notes and the stamp card), GST reports, table QR codes and setup.
 
 <p>
 <img src="docs/screenshots/phone-home.jpg" width="200" alt="Phone home: wordmark and greeting, offers, search, chips and dishes">
@@ -77,7 +77,7 @@ npm run test:e2e
 npm run screenshots
 ```
 
-`npm test` checks GST billing, stock, tokens, sign-in, the stamp card and points, and the 3D geometry. `npm run test:e2e` runs the whole order flow in Chromium: QR sign-in, order, counter alert, Ready, Paid, stock switches, counter billing, the stamp card, tablet and desktop layouts, VR, the installable app and the shared database. `npm run screenshots` regenerates `docs/screenshots/`.
+`npm test` checks GST billing, stock, tokens, sign-in, the stamp card and points, opening hours, ratings and calls, and the 3D geometry. `npm run test:e2e` runs the whole order flow in Chromium: QR sign-in, order, counter alert, Ready, Paid, stock switches, counter billing, the stamp card, calls from tables, ratings, opening hours, tablet and desktop layouts, VR, the installable app and the shared database. `npm run screenshots` regenerates `docs/screenshots/`.
 
 ## Work on it with Claude Code
 

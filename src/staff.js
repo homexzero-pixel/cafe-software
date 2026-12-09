@@ -16,7 +16,7 @@ const Staff = (() => {
   const href = (p) => '#staff' + (p === 'orders' ? '' : '-' + p);
   let root = null, page = 'orders', unlocked = false, navOpen = false, ticker = 0, pinBuf = '', audioOk = false;
   let custUnwatch = null, custAdapter = null, drawer = null, cdlg = null, soundOn = true, primed = false, lastPage = '', jumpIO = null;
-  const seen = new Set(), payWas = new Map();
+  const seen = new Set(), payWas = new Map(), seenCalls = new Set();
   const pos = { lines: [], type: 'dine-in', table: '', disc: '', discMode: 'pct', cat: 'All', q: '', phone: '', usePts: false, useRew: false };
   const qf = { src: 'all' }, bf = { range: 'today', status: 'all', src: 'all', q: '' }, mf = { q: '', cat: 'All' }, sf = { tab: 'items', q: '' }, rf = { range: '7d' }, cf = { q: '', seg: 'all', sort: 'last' };
   try { unlocked = sessionStorage.getItem('km.staff') === '1'; } catch (e) { unlocked = false; }
@@ -94,6 +94,21 @@ const Staff = (() => {
       <a href="#staff-pos" class="${page === 'pos' ? 'on' : ''}" ${page === 'pos' ? 'aria-current="page"' : ''}>${icon('register', 'sm')}<span class="l">Counter billing</span><span class="s">Billing</span></a>`;
   }
   const stockTool = (c) => `${icon('box', 'sm')}<span>Stock in/out</span>${c.out ? `<b>${c.out} out</b>` : ''}`;
+  // calls from tables (a server, the bill, water) and guest ratings
+  const callTxt = (c) => `Table ${c.table} ${(D.CALLS[c.kind] || D.CALLS.staff)[1]}`;
+  const callIc = (k) => icon(k === 'bill' ? 'receipt' : k === 'water' ? 'water' : 'service');
+  const callsPill = () => { const l = D.openCalls(S().calls); return l.length ? `<a class="s-calls" href="#staff" title="Calls from tables">${icon('service', 'sm')}<span>${esc(l.length === 1 ? callTxt(l[0]) : `${l.length} tables need you`)}</span></a>` : ''; };
+  const starsOf = (n) => `<span class="fb-stars" role="img" aria-label="${Math.round(n * 10) / 10} out of 5 stars">${[1, 2, 3, 4, 5].map((k) => icon('star', k <= Math.round(n) ? 'fill' : '')).join('')}</span>`;
+  function callStrip() {
+    const l = D.openCalls(S().calls);
+    if (!l.length) return '';
+    return `<div class="calls" role="region" aria-label="Calls from tables">${l.map((c) => {
+      const o = c.kind === 'bill' ? S().orders.find((x) => x.table === c.table && x.createdAt >= D.startOfDay() && owing(x)) : null;
+      return `<div class="call-c ${esc(c.kind)}"><span class="call-ic">${callIc(c.kind)}</span><span class="grow"><b>${esc(callTxt(c))}</b><small>Waiting <span class="tm" data-since="${c.at}">${UI.mmss(c.at)}</span></small></span>
+        ${o ? `<button class="btn sm ghost" data-bill="${esc(o.id)}">${icon('receipt', 'sm')}Bill ${D.money(o.total)}</button>` : ''}<button class="btn sm ok" data-calldone="${esc(c.id)}">${icon('check', 'sm')}Done</button></div>`;
+    }).join('')}</div>`;
+  }
+  async function callDone(id) { try { await D.api.patchCall(id, { status: 'done', doneAt: Date.now() }); toast('Done', 'ok', 1400); } catch (e) { /* handled globally */ } }
   function shell(body) {
     const st = S(), c = counts();
     const sync = st.mode === 'cloud' ? (st.error ? ['err', 'Sync problem, retrying'] : st.synced ? ['ok', 'Synced across devices'] : ['', 'Connecting…']) : st.mode === 'connecting' ? ['', 'Connecting…'] : ['', 'Saved on this device'];
@@ -111,6 +126,7 @@ const Staff = (() => {
           <button class="s-menu" data-a="nav" aria-label="Open the menu">${icon('menu')}</button>
           <nav class="s-modes" aria-label="Billing mode">${modeTabs(c)}</nav>
           <span class="grow"></span>
+          <span class="s-callw">${callsPill()}</span>
           <button class="s-tool" data-a="stock">${stockTool(c)}</button>
           <button class="s-tool icon" data-a="sound" aria-pressed="${soundOn}" aria-label="${soundOn ? 'Order sounds are on. Turn off' : 'Order sounds are off. Turn on'}" title="${soundOn ? 'Order sounds on' : 'Order sounds off'}">${icon(soundOn ? 'sound' : 'mute', 'sm')}</button>
           <span class="s-clock"><b data-clock>${esc(D.time12(Date.now()))}</b><small>${esc(D.dateShort(Date.now()))}</small></span>
@@ -125,6 +141,7 @@ const Staff = (() => {
     const l = $('.s-links', root); if (l) l.innerHTML = railLinks(c);
     const m = $('.s-modes', root); if (m) m.innerHTML = modeTabs(c);
     const t = $('.s-tool[data-a=stock]', root); if (t) t.innerHTML = stockTool(c);
+    const w = $('.s-callw', root); if (w) w.innerHTML = callsPill();
   }
   const head = (title, sub, acts = '') => `<div class="s-head"><div class="grow"><h1>${title}</h1>${sub ? `<p>${sub}</p>` : ''}</div>${acts ? `<div class="s-acts">${acts}</div>` : ''}</div>`;
   function modeBanner() {
@@ -232,9 +249,11 @@ const Staff = (() => {
     const lane = (k, t, f) => { const l = list.filter(f); return `<section class="lane lane-${k}" aria-label="${t}"><h2><span>${t}</span><b>${l.length}</b></h2><div class="lane-b">${l.length ? l.map(ticket).join('') : `<p class="lane-none">${LANE_NOTE[k]}</p>`}</div></section>`; };
     const done = S().orders.filter((o) => o.createdAt >= sod && o.status === 'served' && paid(o)).slice(0, 12);
     const alertsBtn = UI.canNotify() && Notification.permission === 'default' ? `<button class="btn ghost sm" data-a="alerts">${icon('bell', 'sm')}Desktop alerts</button>` : '';
+    const tw = set().takeaway !== false, twOpen = D.openState(set()).open;
+    const twBtn = `<button class="btn ghost sm tw-btn${tw && twOpen ? '' : ' off'}" data-a="takeaway" aria-pressed="${tw}" title="${tw ? 'Pause online takeaway orders' : 'Take online takeaway orders again'}"><i></i>${tw ? (twOpen ? 'Takeaway on' : 'Takeaway closed now') : 'Takeaway paused'}</button>`;
     return head('Online &amp; QR orders', `Oldest first. Timers turn amber, then red after ${esc(set().waitAlert || 15)} minutes. Ready alerts the guest’s phone; Paid sends the bill to their app.`,
-        `<div class="seg" role="group" aria-label="Show orders from">${[['all', 'All'], ['table', 'Table QR'], ['online', 'Online'], ['counter', 'Counter']].map(([k, l]) => `<button data-qf="${k}" aria-pressed="${qf.src === k}">${l}<small>${cnt(k)}</small></button>`).join('')}</div>${alertsBtn}`) +
-      `<div class="q-stats">
+        `<div class="seg" role="group" aria-label="Show orders from">${[['all', 'All'], ['table', 'Table QR'], ['online', 'Online'], ['counter', 'Counter']].map(([k, l]) => `<button data-qf="${k}" aria-pressed="${qf.src === k}">${l}<small>${cnt(k)}</small></button>`).join('')}</div>${twBtn}${alertsBtn}`) +
+      `${callStrip()}<div class="q-stats">
         <div><small>In the queue</small><b>${list.length}</b></div>
         <div><small>Longest wait</small><b>${oldest ? `<span class="tm" data-since="${oldest}">${UI.mmss(oldest)}</span>` : '–'}</b></div>
         <div><small>Average time to ready today</small><b>${avg != null ? mins(avg) : '–'}</b></div>
@@ -664,6 +683,7 @@ const Staff = (() => {
           <div class="row wrap" style="gap:6px">${stChip(o)}${payCell(o)}${o.demo ? chip('', 'Sample') : ''}</div>
           <ol class="bd-log">${(o.log || []).map((l) => `<li><b>${esc(LOG[l.s] || l.s)}</b><span>${esc(D.time12(l.at))}${l.s !== 'new' ? ` · ${esc(UI.mmss(o.createdAt, l.at))} after ordering` : ''}</span></li>`).join('')}${p.status === 'paid' && p.at ? `<li class="paid"><b>Paid by ${esc(PAY[p.method] || '')}</b><span>${esc(D.time12(p.at))}${p.change ? ` · change ${esc(D.money(p.change))}` : ''}</span></li>` : ''}</ol>
           ${o.pickupAt ? `<p class="fine">${icon('clock', 'sm')} Pick up around ${esc(D.time12(o.pickupAt))}</p>` : ''}
+          ${o.rating ? `<div class="bd-rate">${starsOf(o.rating.stars)}${o.rating.text ? `<p>“${esc(o.rating.text)}”</p>` : ''}<small>Guest’s rating, ${esc(D.dateShort(o.rating.at))}, ${esc(D.time12(o.rating.at))}</small></div>` : ''}
         </div><div class="bd-bill">${Invoice.lines(o, set())}</div></div>`,
       actions: acts,
     });
@@ -703,6 +723,8 @@ const Staff = (() => {
     for (const o of up.slice(0, 5)) attn.push(`<button data-bill="${esc(o.id)}"><span class="at-ic ${o.pay.status === 'pending' ? 'warn' : 'info'}">${icon(o.pay.status === 'pending' ? 'upi' : 'receipt')}</span><span class="grow"><b>Token ${esc(o.token || '–')} ${o.pay.status === 'pending' ? 'says paid by UPI' : 'not paid'}</b><small>${esc(whereOf(o))} · ${D.money(o.total)} · ${UI.ago(o.createdAt)} ago</small></span></button>`);
     for (const s of stockIssues().slice(0, 6)) attn.push(`<a href="#staff-stock"><span class="at-ic ${s.state === 'out' ? 'bad' : 'warn'}">${icon('box')}</span><span class="grow"><b>${esc(s.name)} ${s.state === 'out' ? 'is out' : 'is running low'}</b><small>${fmtQty(Math.max(0, s.qty), s.unit)} left, reorder at ${fmtQty(s.reorder, s.unit)}</small></span></a>`);
     const soldOut = S().menu.filter((d) => d.active !== false && (d.soldOut || status(d).reason === 'stock'));
+    const fb = D.feedback(all, sod - 6 * 864e5), fbToday = D.feedback(all, sod);
+    for (const o of fbToday.list.filter((x) => x.rating.stars <= 2).slice(0, 3)) attn.push(`<button data-bill="${esc(o.id)}"><span class="at-ic bad">${icon('star')}</span><span class="grow"><b>${plural(o.rating.stars, 'star')} from ${esc(whereOf(o))}</b><small>${o.rating.text ? `“${esc(o.rating.text)}”` : 'No note'} · token ${esc(o.token || '–')}</small></span></button>`);
     if (soldOut.length) attn.push(`<button data-a="stock"><span class="at-ic bad">${icon('utensils')}</span><span class="grow"><b>${plural(soldOut.length, 'dish', 'dishes')} out of stock</b><small>${esc(soldOut.map((d) => d.name).join(', '))}</small></span></button>`);
     return head('Today', esc(D.dateLong(now)), `<a class="btn ghost" href="#staff">${icon('bell')}Orders</a><a class="btn" href="#staff-pos">${icon('plus')}New bill</a>`) + kpis +
       `<div class="dash"><div class="col">
@@ -710,6 +732,9 @@ const Staff = (() => {
         <div class="s-box"><h2>Last 14 days <small>Daily sales</small></h2>${columns(days, { label: 'Daily sales, last 14 days', fmtAxis: (v) => D.compact(v), maxLabels: 7, min: 10000 })}</div>
       </div><div class="col">
         <div class="s-box"><h2>Needs attention</h2>${attn.length ? `<div class="attn">${attn.join('')}</div>` : '<p class="muted">Nothing needs you right now.</p>'}</div>
+        <div class="s-box"><h2>Guest feedback <small>Last 7 days</small></h2>${fb.n ? `<div class="fb-top"><b class="fb-avg">${fb.avg.toFixed(1)}</b><span class="grow">${starsOf(fb.avg)}<small>${plural(fb.n, 'rating')}${fbToday.n ? ` · ${fbToday.n} today` : ''}</small></span></div>
+          ${fb.list.some((o) => o.rating.text) ? `<div class="fb-list">${fb.list.filter((o) => o.rating.text).slice(0, 4).map((o) => `<button class="fb-i" data-bill="${esc(o.id)}">${starsOf(o.rating.stars)}<span class="grow">“${esc(o.rating.text)}”<small>${esc(whereOf(o))} · ${esc(D.dateShort(o.rating.at))}</small></span></button>`).join('')}</div>` : ''}`
+          : '<p class="muted">No ratings yet. Guests rate an order in the app once it is served or paid.</p>'}</div>
         <div class="s-box"><h2>Top dishes today</h2>${topRows.length ? hbars(topRows, (r) => `${r.v} sold`) : '<p class="muted">No dishes sold yet today.</p>'}</div>
         <div class="s-box"><h2>Payments today <small>Paid bills</small></h2>${sumBy(payParts, (p) => p.v) ? split(payParts) : '<p class="muted">No paid bills yet today.</p>'}</div>
       </div></div>`;
@@ -1268,6 +1293,9 @@ const Staff = (() => {
           <small class="faint">Guests pay to this UPI ID from the QR on their bill. Card payments in the customer app run in test mode until a payment gateway such as Razorpay is connected on your own website.</small></div>
         <div class="s-box"><h2>Orders and the queue</h2><div class="grid2">${f('prefix', 'Order ID prefix', 'maxlength="4" style="text-transform:uppercase"')}${f('tables', 'Tables', 'inputmode="numeric"')}</div>
           ${sw('takeaway', 'Accept online takeaway orders', s.takeaway !== false)}
+          <div class="grid2"><label class="field"><span>Opens at</span><input class="in" type="time" name="opensAt" value="${esc(s.opensAt || '')}"></label><label class="field"><span>Closes at</span><input class="in" type="time" name="closesAt" value="${esc(s.closesAt || '')}"></label></div>
+          <div class="field"><span>Closed on</span><div class="days" role="group" aria-label="Closed on">${D.WEEKDAYS.map((w, i) => `<label class="day"><input type="checkbox" name="closedOn" value="${i}" ${(s.closedOn || []).map(Number).includes(i) ? 'checked' : ''}><span>${w.slice(0, 3)}</span></label>`).join('')}</div></div>
+          <small class="faint">Online takeaway orders come in only while you are open. Leave both times empty to take them all day; a closing time after midnight works too. Table orders and counter billing always work.</small>
           ${sw('timeMenus', 'Serve dishes only in their set hours', s.timeMenus !== false)}
           ${f('waitAlert', 'Turn a waiting ticket red after (minutes)', 'inputmode="numeric" maxlength="3"')}
           ${f('pin', 'Staff PIN', 'inputmode="numeric" maxlength="4"')}</div>
@@ -1297,7 +1325,10 @@ const Staff = (() => {
       takeaway: v('takeaway'), waitAlert: int('waitAlert', 1, 120, 15), loyalty: v('loyalty'), earnPer: int('earnPer', 1, 10000, 20), minRedeem: int('minRedeem', 0, 100000, 50),
       stamps: v('stamps'), stampMin: num('stampMin', 0, 100000, 200), stampMax: num('stampMax', 1, 20, 1), stampGoal: num('stampGoal', 2, 50, 8),
       stampValue: num('stampValue', 1, 100000, 150), stampReward: v('stampReward').replace(/\s+/g, ' ').slice(0, 60), stampDays: num('stampDays', 0, 3650, 0),
+      opensAt: v('opensAt'), closesAt: v('closesAt'), closedOn: Array.from(fm.querySelectorAll('[name=closedOn]:checked')).map((x) => +x.value),
     };
+    if (!patch.opensAt !== !patch.closesAt) return toast('Set both the opening and the closing time, or leave both empty', 'warn');
+    if (patch.closedOn.length === 7) return toast('Leave at least one day open', 'warn');
     if (!patch.name) return toast('Enter the café name', 'warn');
     if (!/^\d{4}$/.test(patch.pin)) return toast('The staff PIN needs 4 digits', 'warn');
     if (patch.upiId && !/^[\w.-]{2,}@[a-zA-Z]{2,}$/.test(patch.upiId)) return toast('That UPI ID doesn’t look right, for example yourcafe@okaxis', 'warn');
@@ -1311,6 +1342,7 @@ const Staff = (() => {
     if (a === 'lock') { unlocked = false; navOpen = false; try { sessionStorage.removeItem('km.staff'); } catch (e) { /* ignore */ } if (custUnwatch) { custUnwatch(); custUnwatch = null; custAdapter = null; } UI.closeAll(); render(); }
     if (a === 'nav') { navOpen = !navOpen; const el = $('.sapp', root); if (el) el.classList.toggle('nav-open', navOpen); }
     if (a === 'sound') { soundOn = !soundOn; try { localStorage.setItem('km.staff.sound', soundOn ? '1' : '0'); } catch (e) { /* ignore */ } if (soundOn) { UI.unlockAudio(); UI.chime('new'); } const b = $('[data-a=sound]', root); if (b) { b.setAttribute('aria-pressed', soundOn); b.innerHTML = icon(soundOn ? 'sound' : 'mute', 'sm'); b.title = soundOn ? 'Order sounds on' : 'Order sounds off'; } toast(soundOn ? 'Order sounds on' : 'Order sounds off', 'info', 1600); }
+    if (a === 'takeaway') { const on = set().takeaway === false; try { await D.api.setSettings({ takeaway: on }); toast(on ? 'Online takeaway orders are on' : 'Online takeaway orders are paused. Table orders still come in.', on ? 'ok' : 'warn'); } catch (e) { /* handled globally */ } }
     if (a === 'alerts') { const r = await UI.askNotify(); toast(r === 'granted' ? 'Desktop alerts are on for new orders' : 'Alerts are blocked. Allow notifications for this site in the browser settings.', r === 'granted' ? 'ok' : 'warn', 3600); render(); }
     if (a === 'stock') stockDrawer();
     if (a === 'jump') { const t = $('[data-ticket]', root); if (t) t.scrollIntoView({ behavior: UI.reduceMotion() ? 'auto' : 'smooth', block: 'start' }); }
@@ -1367,6 +1399,7 @@ const Staff = (() => {
     if ((el = g('[data-collect]'))) return collect(el.dataset.collect);
     if ((el = g('[data-cancel]'))) return cancelOrder(el.dataset.cancel);
     if ((el = g('[data-kot]'))) { const o = S().orders.find((x) => x.id === el.dataset.kot); if (o) kot(o); return; }
+    if ((el = g('[data-calldone]'))) return callDone(el.dataset.calldone);
     if ((el = g('[data-bill]'))) return billDialog(el.dataset.bill);
     if ((el = g('[data-qf]'))) { qf.src = el.dataset.qf; return render(); }
     if ((el = g('[data-padd]'))) {
@@ -1452,9 +1485,16 @@ const Staff = (() => {
     UI.sysNotify(t, (o.items || []).map((l) => `${l.qty}× ${l.name}`).join(', '), 'order-' + o.id);
     UI.flashTitle(t);
   }
+  function callAlert(c) {
+    const t = callTxt(c);
+    toast(t, 'warn', 9000, page === 'orders' ? null : { label: 'View', onClick: () => { location.hash = 'staff'; } });
+    if (soundOn) UI.chime('new');
+    UI.sysNotify(t, 'Press Done on the Orders screen once someone is on the way.', 'call-' + c.id);
+    UI.flashTitle(t);
+  }
   function watch() {
     const list = S().orders;
-    if (!primed) { if (S().ready && (S().mode !== 'cloud' || S().synced)) { for (const o of list) { seen.add(o.id); payWas.set(o.id, o.pay && o.pay.status); } primed = true; } return; }
+    if (!primed) { if (S().ready && (S().mode !== 'cloud' || S().synced)) { for (const o of list) { seen.add(o.id); payWas.set(o.id, o.pay && o.pay.status); } for (const c of S().calls) seenCalls.add(c.id); primed = true; } return; }
     const here = unlocked && document.body.classList.contains('s-mode');
     for (const o of list) {
       const ps = o.pay && o.pay.status;
@@ -1467,6 +1507,11 @@ const Staff = (() => {
         payWas.set(o.id, ps);
         if (here && ps === 'pending' && o.pay.claimed) { toast(`Token ${o.token || o.id} says they paid ${D.money(o.total)} by UPI. Confirm it.`, 'info', 7000, { label: 'Confirm', onClick: () => collect(o.id) }); if (soundOn) UI.chime('new'); }
       }
+    }
+    for (const c of D.openCalls(S().calls)) {
+      if (seenCalls.has(c.id)) continue;
+      seenCalls.add(c.id);
+      if (here && Date.now() - c.at < 5 * 60000) callAlert(c);
     }
   }
 

@@ -106,6 +106,26 @@ const dp = D.discParts({ disc: 25000, redeem: 50, stampOff: 15000 });
 assert(dp.length === 3 && dp[0][1] === 15000 && dp[1][1] === 5000 && dp[2][1] === 5000, 'a bill shows the reward, points and other discount apart: ' + JSON.stringify(dp));
 assert(D.SETTINGS.stamps === true && D.SETTINGS.loyalty === false, 'new cafés start with the stamp card, points off');
 
+// opening hours (9 Dec 2026 is a Wednesday)
+const T = (d, h, m = 0) => new Date(2026, 11, d, h, m).getTime();
+assert(D.openState({}).open && D.openState({}).always && D.openLabel({}) === '', 'no hours set: always open');
+const day = { opensAt: '08:00', closesAt: '22:00', closedOn: [] };
+assert(!D.openState(day, T(9, 7, 59)).open && D.openState(day, T(9, 8)).open && D.openState(day, T(9, 21, 59)).open && !D.openState(day, T(9, 22)).open, 'open from 8 am up to 10 pm');
+assert(D.openState(day, T(9, 23)).next === T(10, 8), 'after closing, the next opening is tomorrow morning');
+const late = { opensAt: '18:00', closesAt: '02:00', closedOn: [1] };
+assert(D.openState(late, T(9, 1)).open && D.openState(late, T(9, 1)).until === T(9, 2), 'a late night runs past midnight');
+assert(D.openState(late, T(14, 1)).open && !D.openState(late, T(14, 19)).open && D.openState(late, T(14, 19)).next === T(15, 18), 'closed on Mondays, but Sunday night still runs into Monday');
+assert(!D.openState({ closedOn: [3] }, T(9, 12)).open && D.openState({ closedOn: [3] }, T(10, 12)).open, 'a closed weekday without hours');
+assert(!D.openState({ closedOn: [0, 1, 2, 3, 4, 5, 6] }, T(9, 12)).open, 'closed every day');
+
+// ratings and calls from tables
+const rated = (st, at, extra) => Object.assign({ status: 'served', rating: D.cleanRating(st, '  great   coffee ', at) }, extra);
+const fbk = D.feedback([rated(5, 10), rated(4, 20), rated(2, 30, { status: 'cancelled' }), { status: 'served' }, rated(3, 5)], 8);
+assert(fbk.n === 2 && fbk.avg === 4.5 && fbk.list[0].rating.at === 20 && fbk.list[0].rating.text === 'great coffee', 'feedback counts ratings in the period, newest first, cancelled orders left out');
+assert(D.cleanRating(9).stars === 5 && D.cleanRating(0).stars === 1 && D.cleanRating(3, 'x'.repeat(400)).text.length === 280, 'ratings are 1 to 5 stars with a short note');
+const now0 = T(9, 12), calls = [{ id: 'a', table: 2, kind: 'bill', at: now0 - 60000, status: 'open' }, { id: 'b', table: 3, kind: 'staff', at: now0 - 120000, status: 'open' }, { id: 'c', table: 4, kind: 'water', at: now0 - 30000, status: 'done' }, { id: 'd', table: 5, kind: 'staff', at: now0 - 3 * 36e5, status: 'open' }];
+assert(D.openCalls(calls, now0).map((c) => c.id).join() === 'b,a', 'open calls, oldest first; done and stale calls are left out');
+
 (async () => {
   const r1 = await D.signIn({ name: 'Asha', phone: '98765 43210', pin: '1234' });
   assert(r1.ok && r1.created && r1.customer.pin !== '1234' && r1.customer.pin.length === 64, 'new phone creates an account with a hashed PIN');

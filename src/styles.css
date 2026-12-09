@@ -1405,3 +1405,75 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
   .grid3{grid-template-columns:1fr 1fr}
   .s-filters .s-search{max-width:none}
 }
+
+/* ---------- calls from tables, ratings, opening hours ---------- */
+/* guest: call staff */
+.c-call{position:relative}
+.c-call .nd{top:6px;left:auto;right:9px}
+.call-open{display:flex;flex-direction:column;gap:8px;margin:10px 0 14px}
+.call-o{display:flex;align-items:center;gap:12px;padding:12px 12px 12px 14px;border-radius:20px;background:var(--amber-t);color:var(--ink)}
+.call-o>.ic{color:var(--orange-d)}
+.call-o b{display:block;font-size:14.5px}
+.call-o small{display:block;margin-top:2px;font-size:12.5px;color:var(--ink-2)}
+.call-opts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+.call-k{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:118px;padding:16px 10px;border-radius:26px;background:var(--cream);box-shadow:var(--pill-sh);color:var(--ink);font-size:14px;text-align:center;transition:transform .12s,background .15s}
+.call-k .ic{width:30px;height:30px}
+.call-k:hover{background:var(--cream-2)}
+.call-k:active{transform:scale(.97)}
+.call-k[aria-pressed=true]{background:var(--ink);color:#fff}
+@media (max-width:380px){.call-opts{grid-template-columns:1fr}.call-k{flex-direction:row;justify-content:flex-start;min-height:64px;padding:12px 18px}}
+/* guest: ratings */
+.rate-card{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin:8px 0 14px;padding:14px 12px 14px 16px;border-radius:26px;background:#fff;box-shadow:var(--sh-1)}
+.rate-card b{display:block;font-size:15px}
+.rate-card small{display:block;margin-top:2px;font-size:12.5px;color:var(--ink-2)}
+.bill-sheet .rate-card,.order-sheet .rate-card{background:var(--foam);box-shadow:none}
+.stars{display:inline-flex;align-items:center;gap:0;flex:none}
+.stars button{display:grid;place-items:center;width:40px;height:44px;border-radius:12px;color:var(--ink-3);transition:color .12s,transform .12s}
+.stars button .ic{width:26px;height:26px}
+.stars:hover button,.stars button:focus-visible{color:var(--orange)}
+.stars button:hover~button{color:var(--ink-3)}
+.stars button:active{transform:scale(.86)}
+.stars.lg{display:flex;justify-content:center;gap:4px;margin:8px 0 18px}
+.stars.lg button{width:54px;height:56px}
+.stars.lg button .ic{width:38px;height:38px}
+.stars.lg button:has(.ic.fill){color:var(--orange)}
+.rated{display:inline-flex;gap:1px;color:var(--orange)}
+.rated .ic{width:14px;height:14px}
+.rated .ic:not(.fill){color:var(--line-2)}
+.orow-l .rated{margin-top:5px}
+.rate-done{display:flex;align-items:center;gap:10px;margin:10px 0 4px;padding:12px 14px;border-radius:20px;background:var(--foam);font-size:13.5px;color:var(--ink-2)}
+/* billing: calls from tables */
+.s-callw:empty{display:none}
+.s-calls{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:999px;background:var(--orange-g);color:#fff;font-weight:700;font-size:13.5px;white-space:nowrap;box-shadow:0 6px 16px rgba(255,149,0,.3);animation:callpulse 2s ease-in-out infinite}
+@keyframes callpulse{0%,100%{box-shadow:0 6px 16px rgba(255,149,0,.28)}50%{box-shadow:0 6px 24px rgba(255,149,0,.6)}}
+.calls{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;margin-bottom:16px}
+.call-c{display:flex;align-items:center;gap:10px;padding:12px 12px 12px 14px;border-radius:24px;background:#fff;box-shadow:var(--sh-1),inset 0 0 0 2px var(--orange)}
+.call-c b{display:block;font-size:15px}
+.call-c small{display:block;margin-top:2px;font-size:12.5px;color:var(--ink-2)}
+.call-ic{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:var(--amber-t);color:var(--orange-d);flex:none}
+.call-c.bill .call-ic{background:#E8F0FE;color:var(--blue)}
+.tw-btn i{width:9px;height:9px;border-radius:50%;background:var(--green);flex:none}
+.tw-btn.off{color:var(--amber)}
+.tw-btn.off i{background:var(--orange)}
+/* billing: guest feedback */
+.fb-stars{display:inline-flex;gap:1px;color:var(--orange);flex:none}
+.fb-stars .ic{width:15px;height:15px}
+.fb-stars .ic:not(.fill){color:var(--line-2)}
+.fb-top{display:flex;align-items:center;gap:14px;margin:4px 0 12px}
+.fb-avg{font-family:var(--f-head);font-size:40px;font-weight:800;letter-spacing:-.03em;line-height:1}
+.fb-top small{display:block;margin-top:4px;font-size:12.5px;color:var(--ink-2)}
+.fb-list{display:flex;flex-direction:column;gap:6px}
+.fb-i{display:flex;align-items:flex-start;gap:10px;width:100%;padding:10px 12px;border-radius:18px;background:var(--foam);text-align:left;font-size:13.5px;color:var(--ink)}
+.fb-i:hover{background:var(--cream)}
+.fb-i .fb-stars{margin-top:2px}
+.fb-i small{display:block;margin-top:3px;font-size:12px;color:var(--ink-3)}
+.bd-rate{margin-top:14px;padding:12px 14px;border-radius:20px;background:var(--foam)}
+.bd-rate p{margin:6px 0 4px;font-size:14px}
+.bd-rate small{font-size:12px;color:var(--ink-3)}
+/* setup: the days the café stays closed */
+.days{display:flex;flex-wrap:wrap;gap:6px}
+.day{position:relative;display:inline-flex}
+.day input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.day span{display:grid;place-items:center;min-width:52px;min-height:40px;padding:0 12px;border-radius:999px;background:var(--cream);box-shadow:var(--pill-sh);font-size:13.5px;font-weight:600;color:var(--ink-2)}
+.day input:checked+span{background:var(--ink);color:#fff}
+.day input:focus-visible+span{outline:2px solid var(--blue);outline-offset:2px}

@@ -267,6 +267,66 @@ async function signIn(page, name) {
     await counter.waitForFunction(() => Data.state.settings.stampMin === 200 && Data.state.settings.stampGoal === 8);
   });
 
+  /* ---------- 3b. calls from tables, ratings, opening hours ---------- */
+  await step('a guest at a table calls for the bill and the counter marks it done', async () => {
+    await phone.goto(URL + '#table-6');
+    await phone.waitForSelector('.capp.phone .c-hero [data-act=call]');
+    await phone.click('.c-hero [data-act=call]');
+    await phone.click('.call-sheet [data-ckind=bill]');
+    await phone.waitForSelector('.c-hero .c-call .nd');
+    await counter.goto(URL + '#staff');
+    await counter.waitForSelector('.call-c:has-text("Table 6 asks for the bill")');
+    assert.ok(/Table 6 asks for the bill/.test(await counter.textContent('.s-calls')), 'the top bar shows the call');
+    await shot(counter, 'e2e-counter-call');
+    await counter.click('.call-c [data-calldone]');
+    await counter.waitForFunction(() => Data.openCalls(Data.state.calls).length === 0);
+    await phone.waitForFunction(() => !document.querySelector('.c-hero .c-call .nd'));
+  });
+  await step('the guest rates a paid order and the counter sees the note', async () => {
+    await phone.evaluate(() => { location.hash = 'orders'; });
+    await phone.waitForSelector('.rate-card [data-rate$=":4"]');
+    await phone.click('.rate-card [data-rate$=":4"]');
+    await phone.fill('.rate-sheet [data-rtext]', 'Lovely cappuccino');
+    await phone.click('.rate-sheet .dialog-f .btn:last-child');
+    await phone.waitForFunction((ph) => Data.state.orders.some((o) => o.phone === ph && o.rating && o.rating.stars === 4 && o.rating.text === 'Lovely cappuccino'), PHONE);
+    const id = (await mine(phone)).find((o) => o.rating).id;
+    await phone.waitForFunction((x) => !document.querySelector(`.rate-card [data-rate^="${x}:"]`), id);
+    await counter.goto(URL + '#staff-bills');
+    await counter.click('[data-br=all]');
+    await counter.click(`tr[data-bill="${id}"]`);
+    await counter.waitForSelector('.bill-dialog .bd-rate:has-text("Lovely cappuccino")');
+    await counter.keyboard.press('Escape');
+  });
+  await step('outside opening hours the app takes no takeaway orders; table orders still work', async () => {
+    const t = (m) => { const d = new Date(Date.now() + m * 60000); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+    await counter.goto(URL + '#staff-setup');
+    await counter.fill('[name=opensAt]', t(90));
+    await counter.fill('[name=closesAt]', t(150));
+    await counter.click('[data-a=ssave]');
+    await counter.waitForFunction(() => !Data.openState(Data.state.settings).open);
+    await phone.evaluate(() => { location.hash = 'order'; });
+    await phone.click('[data-inc="cappuccino"] >> nth=0');
+    await phone.evaluate(() => { location.hash = 'cart'; });
+    await phone.waitForSelector('[data-act=place][disabled]');
+    assert.ok(/Closed now\. Opens/.test(await phone.textContent('.cartpage')), 'the cart says when takeaway opens');
+    await phone.click('.cartpage [data-type="dine-in"]');
+    await phone.waitForSelector('[data-act=place]:not([disabled])');
+    await phone.click('.cartpage [data-ldec] >> nth=0');
+    await counter.fill('[name=opensAt]', '');
+    await counter.fill('[name=closesAt]', '');
+    await counter.click('[data-a=ssave]');
+    await counter.waitForFunction(() => Data.openState(Data.state.settings).always);
+  });
+  await step('the counter pauses online takeaway orders with one switch', async () => {
+    await counter.goto(URL + '#staff');
+    await counter.click('[data-a=takeaway]');
+    await counter.waitForFunction(() => Data.state.settings.takeaway === false);
+    await phone.evaluate(() => { location.hash = 'order'; });
+    await phone.waitForSelector('.mode-note.warn:has-text("Takeaway orders are paused")');
+    await counter.click('[data-a=takeaway]');
+    await counter.waitForFunction(() => Data.state.settings.takeaway === true);
+  });
+
   /* ---------- 4. customer layouts, dish page and VR ---------- */
   await step('the tablet layout has a side rail; desktop adds the order panel', async () => {
     await phone.evaluate(() => { location.hash = 'order'; });
@@ -373,6 +433,14 @@ async function signIn(page, name) {
     await pg.click('.cust-dialog [data-cpin]');
     await pg.click('.dialog-f .btn:last-child');
     await pg.waitForFunction((ph) => window.__store.get('customers/' + ph).pin === '', PHONE);
+  });
+  await step('shared database: a call from a table reaches the counter and is marked done', async () => {
+    await pg.evaluate(() => Data.api.putCall({ id: 'call-e2e', table: 5, kind: 'water', at: Date.now(), status: 'open' }));
+    await pg.waitForFunction(() => Data.openCalls(Data.state.calls).some((c) => c.id === 'call-e2e'));
+    await go('staff');
+    await pg.waitForSelector('.call-c:has-text("Table 5 asks for water")');
+    await pg.click('.call-c [data-calldone]');
+    await pg.waitForFunction(() => window.__store.get('calls/call-e2e').status === 'done');
   });
   await c3.close();
   await browser.close();

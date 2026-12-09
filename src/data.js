@@ -10,6 +10,9 @@ const Data = (() => {
     upiId: 'yourcafe@upi', upiName: 'Vista Cafe',
     prefix: 'VC', tables: 12, pin: '1234', portalUrl: '', timeMenus: true,
     takeaway: true, // accept online takeaway orders
+    // opening hours for online takeaway orders: "HH:MM" (both empty = always open; a closing time at or before the
+    // opening time runs past midnight), and the weekdays the café stays closed (0 Sunday to 6 Saturday)
+    opensAt: '', closesAt: '', closedOn: [],
     // stamp card: a stamp for every stampMin (₹) on the bill (0 = every order), at most stampMax per order;
     // stampGoal stamps win a reward of up to stampValue (₹) off; stampDays without a stamp clears a part-filled card (0 = never)
     stamps: true, stampMin: 200, stampMax: 1, stampGoal: 8, stampValue: 150, stampReward: 'A free coffee or dessert, up to ₹150', stampDays: 0,
@@ -248,6 +251,50 @@ const Data = (() => {
   const dateShort = (t) => new Date(t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
   const dateLong = (t) => new Date(t).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
   const hm = (hhmm) => { const m = toMin(hhmm), h = Math.floor(m / 60) % 24, mm = m % 60; const ap = h < 12 ? 'am' : 'pm'; const h12 = h % 12 || 12; return mm ? `${h12}:${pad2(mm)} ${ap}` : `${h12} ${ap}`; };
+
+  /* ---------------- opening hours ---------------- */
+  const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const clock = (v) => (/^\d{1,2}:\d{2}$/.test(String(v || '').trim()) ? toMin(v) : null);
+  // is the café open at `now`? { open, always, hours, until (closing time while open), next (next opening while closed) }
+  function openState(st, now = Date.now()) {
+    const o = clock(st && st.opensAt), c = clock(st && st.closesAt), off = new Set(((st && st.closedOn) || []).map(Number));
+    const hours = o != null && c != null;
+    if (!hours && !off.size) return { open: true, always: true, hours, until: 0, next: 0 };
+    // midnight k days from today, plus `min` minutes (minutes past 24 hours run into the next day)
+    const at = (k, min) => { const d = new Date(now); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + k, 0, min).getTime(); };
+    // opening windows from yesterday (a late night can run past midnight) to a week ahead
+    for (let k = -1; k <= 8; k++) {
+      if (off.has(new Date(at(k, 0)).getDay())) continue;
+      const a = hours ? at(k, o) : at(k, 0), b = hours ? at(k, c > o ? c : c + 1440) : at(k + 1, 0);
+      if (now >= a && now < b) return { open: true, always: false, hours, until: b, next: 0 };
+      if (a > now) return { open: false, always: false, hours, until: 0, next: a };
+    }
+    return { open: false, always: false, hours, until: 0, next: 0 };
+  }
+  // one line for guests: "Open until 10:00 pm", "Closed now. Opens at 8:00 am", "Closed now. Opens tomorrow at 8:00 am"
+  function openLabel(st, now = Date.now()) {
+    const s = openState(st, now);
+    if (s.always) return '';
+    if (s.open) return s.hours ? `Open until ${time12(s.until)}` : 'Open today';
+    if (!s.next) return 'Closed for now';
+    const days = Math.round((startOfDay(s.next) - startOfDay(now)) / 864e5), t = s.hours ? ` at ${time12(s.next)}` : '';
+    return `Closed now. Opens ${days <= 0 ? t.trim() : days === 1 ? `tomorrow${t}` : `${WEEKDAYS[new Date(s.next).getDay()]}${t}`}`;
+  }
+
+  /* ---------------- guest feedback ---------------- */
+  // star ratings guests left on their orders between two times: how many, the average and the newest first
+  function feedback(orders, from = 0, to = Infinity) {
+    const list = (orders || []).filter((o) => o.rating && o.rating.stars && o.status !== 'cancelled' && (o.rating.at || 0) >= from && (o.rating.at || 0) < to).sort((a, b) => b.rating.at - a.rating.at);
+    const n = list.length, avg = n ? list.reduce((a, o) => a + Number(o.rating.stars), 0) / n : 0;
+    return { n, avg: Math.round(avg * 10) / 10, list };
+  }
+  const cleanRating = (stars, text, at = Date.now()) => ({ stars: Math.max(1, Math.min(5, Math.round(Number(stars) || 1))), text: String(text || '').replace(/\s+/g, ' ').trim().slice(0, 280), at });
+
+  /* ---------------- calls from tables ---------------- */
+  // a guest at a table can call a server, ask for the bill or for water; staff mark the call done
+  const CALLS = { staff: ['Call a server', 'needs a server'], bill: ['Bring the bill', 'asks for the bill'], water: ['Water for the table', 'asks for water'] };
+  // calls still open, oldest first. One left open for two hours is stale and dropped.
+  const openCalls = (calls, now = Date.now()) => (calls || []).filter((c) => c.status === 'open' && now - (c.at || 0) < 2 * 36e5).sort((a, b) => a.at - b.at);
 
   /* ---------------- billing (integer paise) ---------------- */
   function bill(lines, o = {}) {
@@ -497,8 +544,14 @@ const Data = (() => {
     }
     return Object.values(by);
   }
+  const SAMPLE_NOTES = {
+    5: ['Lovely filter coffee', 'Quick service and friendly staff', 'Best croissant in town', 'Perfect masala dosa, crisp and hot', 'Great place to work from'],
+    4: ['Good food, a little slow at lunch', 'Nice coffee, could be hotter', 'Tasty, the portion could be bigger'],
+    3: ['Food was fine, the wait was long', 'Sandwich was a bit dry'],
+    2: ['Coffee was cold when it came'],
+  };
   function sampleOrders(menu, settings, startNo, days = 14) {
-    const r = E3.rng(20260419 + startNo);
+    const r = E3.rng(20260419 + startNo), rr = E3.rng(7 + startNo);
     const out = [];
     const goal = stampGoal(settings), cardAt = {}, fullAt = {};
     // eight regulars (the first come most often), three new guests in the last 12 days, three who stopped coming a month ago
@@ -559,6 +612,11 @@ const Data = (() => {
           pay: { method, status: 'paid', at: Math.round(t + 6e5), ref: method === 'upi' ? 'UPI' + Math.floor(r() * 1e9) : method === 'card' ? 'TEST' + Math.floor(r() * 1e6) : '', last4: method === 'card' ? String(1000 + Math.floor(r() * 8999)) : '' },
           log: [{ s: 'new', at: Math.round(t) }, { s: 'ready', at: ready }, { s: 'served', at: ready + 120000 }],
         }, b, extra, { type: takeaway ? 'takeaway' : 'dine-in' }));
+        // about a third of app and QR orders get a rating from the guest, most of them good
+        if (portal && rr() < 0.34) {
+          const x = rr(), stars = x < 0.55 ? 5 : x < 0.85 ? 4 : x < 0.95 ? 3 : 2, at = ready + 120000 + Math.round((5 + rr() * 30) * 60000), notes = SAMPLE_NOTES[stars];
+          if (at < now) out[out.length - 1].rating = cleanRating(stars, rr() < 0.45 ? notes[Math.floor(rr() * notes.length)] : '', at);
+        }
       }
     }
     return out;
@@ -566,7 +624,7 @@ const Data = (() => {
 
   /* ---------------- storage ---------------- */
   // Common in-memory state + listeners. Adapters: Cloud (artifact db) or Local (this browser).
-  const state = { ready: false, mode: 'local', settings: Object.assign({}, SETTINGS), menu: [], stock: [], orders: [], ledger: [], customers: [], uid: null, canEdit: true, error: null, synced: false };
+  const state = { ready: false, mode: 'local', settings: Object.assign({}, SETTINGS), menu: [], stock: [], orders: [], ledger: [], customers: [], calls: [], uid: null, canEdit: true, error: null, synced: false };
   const listeners = new Set();
   let notifyQueued = false;
   function notify() { if (notifyQueued) return; notifyQueued = true; queueMicrotask(() => { notifyQueued = false; for (const fn of listeners) { try { fn(state); } catch (e) { console.error(e); } } }); }
@@ -579,7 +637,7 @@ const Data = (() => {
     set(k, v) { try { window.localStorage.setItem(k, v); return true; } catch (e) { return false; } },
     del(k) { try { window.localStorage.removeItem(k); } catch (e) { /* ignore */ } },
   };
-  const fresh = () => ({ settings: Object.assign({}, SETTINGS, { menuVer: MENU_VER }), menu: defaultMenu(), stock: defaultStock(), orders: [], ledger: [], customers: {}, counter: 1000 });
+  const fresh = () => ({ settings: Object.assign({}, SETTINGS, { menuVer: MENU_VER }), menu: defaultMenu(), stock: defaultStock(), orders: [], ledger: [], customers: {}, calls: [], counter: 1000 });
 
   /* Local adapter (self-hosted or offline): one browser, syncs across its tabs */
   const Local = {
@@ -590,6 +648,7 @@ const Data = (() => {
       let isNew = false;
       if (!d || !Array.isArray(d.menu)) { d = fresh(); isNew = true; }
       if (!d.customers || typeof d.customers !== 'object') d.customers = {};
+      if (!Array.isArray(d.calls)) d.calls = [];
       this.mem = d;
       if (isNew) safeLS.set(this.key, JSON.stringify(d));
       this.apply();
@@ -599,6 +658,7 @@ const Data = (() => {
       state.settings = Object.assign({}, SETTINGS, d.settings);
       state.menu = sortMenu(d.menu); state.stock = d.stock.slice(); state.orders = sortOrders(d.orders); state.ledger = d.ledger.slice().sort((a, b) => b.at - a.at);
       state.customers = Object.values(d.customers || {}).sort((a, b) => (b.last || 0) - (a.last || 0));
+      state.calls = (d.calls || []).slice().sort((a, b) => b.at - a.at);
       notify();
     },
     save(broadcast = true) {
@@ -634,6 +694,9 @@ const Data = (() => {
     async putOrders(list) { for (const o of list) { const i = this.mem.orders.findIndex((x) => x.id === o.id); if (i >= 0) this.mem.orders[i] = o; else this.mem.orders.push(o); } this.save(); },
     async delOrders(ids) { const s = new Set(ids); this.mem.orders = this.mem.orders.filter((o) => !s.has(o.id)); this.save(); },
     async addLedger(e) { this.mem.ledger.push(e); this.save(); },
+    // calls from tables: keep two days of them
+    async putCall(c) { this.load(); const now = Date.now(); this.mem.calls = this.mem.calls.filter((x) => x.id !== c.id && now - (x.at || 0) < 2 * 864e5).concat([c]).slice(-200); this.save(); },
+    async patchCall(id, patch) { this.load(); const c = this.mem.calls.find((x) => x.id === id); if (c) { Object.assign(c, patch); this.save(); } },
     async getCustomer(phone) { this.load(); return this.mem.customers[phone] ? Object.assign({}, this.mem.customers[phone]) : null; },
     async putCustomer(c) { this.mem.customers[c.phone] = Object.assign({}, c); this.save(); },
     async delCustomers(phones) { for (const p of phones) delete this.mem.customers[p]; this.save(); },
@@ -668,6 +731,8 @@ const Data = (() => {
       this.unsubs.push(db.collection('stock').onSnapshot((s) => { state.stock = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); mark(s); }, fail));
       this.unsubs.push(db.collection('orders').orderBy('createdAt', 'desc').limit(800).onSnapshot((s) => { state.orders = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); mark(s); }, fail));
       this.unsubs.push(db.collection('ledger').orderBy('at', 'desc').limit(400).onSnapshot((s) => { state.ledger = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); mark(s); }, fail));
+      // calls from tables: a problem here never stops orders
+      this.unsubs.push(db.collection('calls').orderBy('at', 'desc').limit(60).onSnapshot((s) => { state.calls = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); notify(); }, () => {}));
     },
     clean(o) { return JSON.parse(JSON.stringify(o)); },
     setSettings(patch) { const next = Object.assign({}, state.settings, patch); return this.write('cafe/settings', () => this.db.doc('cafe/settings').set(this.clean(next))); },
@@ -711,6 +776,8 @@ const Data = (() => {
     // many dishes or ingredients (starter menu, upgrades); derived stock fields are not stored
     async putMany(coll, list, progress) { let i = 0; for (const x of list) { const { id, qty, used, in: _i, out: _o, state: _s, ...rest } = x; await this.retry(() => this.db.doc(coll + '/' + id).set(this.clean(rest))); if (++i % 20 === 0 && progress) progress(i, list.length); } },
     addLedger(e) { const { id, ...rest } = e; return this.write('ledger/' + id, () => this.db.doc('ledger/' + id).set(this.clean(rest))); },
+    putCall(c) { const { id, ...rest } = c; return this.write('calls/' + id, () => this.db.doc('calls/' + id).set(this.clean(rest))); },
+    patchCall(id, patch) { return this.write('calls/' + id, () => this.db.doc('calls/' + id).update(this.clean(patch))); },
     async getCustomer(phone) { const s = await this.db.doc('customers/' + phone).get(); return s.exists ? Object.assign({ phone }, s.data()) : null; },
     putCustomer(c) { const { phone, ...rest } = c; return this.write('customers/' + phone, () => this.db.doc('customers/' + phone).set(this.clean(Object.assign({ phone }, rest)))); },
     async delCustomers(phones) { for (const p of phones) await this.retry(() => this.db.doc('customers/' + p).delete()); },
@@ -751,7 +818,7 @@ const Data = (() => {
     setSettings: (p) => adapter.setSettings(p), putDish: (d) => adapter.putDish(d), patchDish: (id, p) => adapter.patchDish(id, p), delDish: (id) => adapter.delDish(id),
     putStock: (s) => adapter.putStock(s), delStock: (id) => adapter.delStock(id), nextNo: () => adapter.nextNo(),
     delCustomers: (l) => adapter.delCustomers(l), putOrder: (o) => adapter.putOrder(o), patchOrder: (id, p) => adapter.patchOrder(id, p), putOrders: (l, pr) => adapter.putOrders(l, pr), delOrders: (ids, pr) => adapter.delOrders(ids, pr),
-    addLedger: (e) => adapter.addLedger(e), seed: (pr) => adapter.seed(pr), reset: () => (adapter.reset ? adapter.reset() : null), putMany: (c, l, pr) => adapter.putMany(c, l, pr),
+    addLedger: (e) => adapter.addLedger(e), putCall: (c) => adapter.putCall(c), patchCall: (id, p) => adapter.patchCall(id, p), seed: (pr) => adapter.seed(pr), reset: () => (adapter.reset ? adapter.reset() : null), putMany: (c, l, pr) => adapter.putMany(c, l, pr),
     getCustomer: (p) => adapter.getCustomer(p), putCustomer: (c) => adapter.putCustomer(c), watchCustomers: () => adapter.watchCustomers(), watchOrdersFor: (p, cb) => adapter.watchOrdersFor(p, cb),
   };
 
@@ -803,6 +870,7 @@ const Data = (() => {
     bill, lineUnit, lineKey, pickExtras, exIds, computeStock, consumption, dishStatus, extraOk, visible, inWindow, foodCost, rid, orderIds, maxTokenToday, sampleOrders, sampleGuests,
     cleanPhone, fmtPhone, sha256, pinHash, signIn, earnFor, points, redeemable, isEgg, MENU_VER, upgrade,
     stampOn, stampGoal, stampsFor, stampGap, stampRule, card, rewardOff, discParts,
+    WEEKDAYS, openState, openLabel, feedback, cleanRating, CALLS, openCalls,
     state, on, notify, init, api, derived, safeLS, onWriteError: (fn) => { writeErrorHandler = fn; },
   };
 })();

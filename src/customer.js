@@ -6,7 +6,7 @@ const Cust = (() => {
   const D = Data;
   const CK = 'km.cart.v3', IDK = 'km.cid', MEK = 'km.me', SVK = 'km.saved', IHK = 'km.install.hide';
   let root = null, view = 'home', cat = 'All', q = '', vegOnly = false, sortBy = 'menu', payMethod = 'counter';
-  let cart = { lines: [], table: null, tableAt: 0, type: 'takeaway', pickup: 0, usePts: true, useReward: false };
+  let cart = { lines: [], table: null, tableAt: 0, scan: null, type: 'takeaway', pickup: 0, usePts: true, useReward: false };
   let meAdj = []; // stamps the staff added or took off by hand, from the guest's account
   let signStay = false; // the sign-in sheet was opened from the cart or the account page
   let me = null, saved = [], phoneOrders = [], unwatch = null, openSheet = null, ticker = 0, installEvt = null, lastView = '', lastLayout = '';
@@ -204,11 +204,26 @@ const Cust = (() => {
     }
     return cards.length ? `<div class="promos">${cards.join('')}</div>` : '';
   }
+  // takeaway paused or closed comes first; a guest who was just at a table gets a one-tap switch to dine-in
   function modeNote() {
-    if (cart.type === 'takeaway' && cart.table && Date.now() - (cart.tableAt || 0) < 3 * 36e5) return `<div class="mode-note">${icon('table')}<span class="grow">At Table ${esc(cart.table)}? Order to your table instead.</span><button class="btn xs" data-act="dinein">Dine-in</button></div>`;
-    if (set().takeaway === false && cart.type === 'takeaway') return `<div class="mode-note warn">${icon('info')}<span class="grow">Takeaway orders are paused right now. You can still order at a table.</span></div>`;
+    if (cart.type !== 'takeaway') return '';
+    const s = set(), near = cart.table && Date.now() - (cart.tableAt || 0) < 3 * 36e5, dine = near ? '<button class="btn xs" data-act="dinein">Dine-in</button>' : '';
+    if (s.takeaway === false) return `<div class="mode-note warn">${icon('info')}<span class="grow">Takeaway orders are paused right now. You can still order at a table.</span>${dine}</div>`;
+    if (!D.openState(s).open) return `<div class="mode-note warn">${icon('clock')}<span class="grow">${esc(D.openLabel(s))}. Takeaway orders open again then.</span>${dine}</div>`;
+    if (near) return `<div class="mode-note">${icon('table')}<span class="grow">At Table ${esc(cart.table)}? Order to your table instead.</span>${dine}</div>`;
     return '';
   }
+  // calling staff needs the guest at the table: its QR code scanned in the last four hours, or an order of theirs there in progress
+  const atTable = () => cart.type === 'dine-in' && !!cart.table && ((cart.scan && cart.scan.table === cart.table && Date.now() - cart.scan.at < 4 * 36e5) || myOrders().some((o) => isActive(o) && o.table === cart.table));
+  const tableCalls = () => D.openCalls(S().calls).filter((c) => c.table === cart.table);
+  const callIc = (k) => icon(k === 'bill' ? 'receipt' : k === 'water' ? 'water' : 'service');
+  const callBtn = (cls) => { if (!atTable()) return ''; const n = tableCalls().length; return `<button class="${cls} c-call" data-act="call" aria-label="${n ? 'Staff are on the way. See your requests' : `Call staff to Table ${esc(cart.table)}`}">${icon('service', 'sm')}<span>${n ? 'On the way' : 'Call staff'}</span>${n ? '<i class="nd"></i>' : ''}</button>`; };
+  // ratings: the newest finished order from the last two days that has none yet
+  const finished = (o) => o.status !== 'cancelled' && (o.status === 'served' || (o.pay && o.pay.status === 'paid'));
+  const toRate = () => myOrders().filter((o) => !o.rating && finished(o) && Date.now() - o.createdAt < 2 * 864e5).sort((a, b) => b.createdAt - a.createdAt)[0] || null;
+  const starRow = (o) => `<div class="stars" role="group" aria-label="Rate this order">${[1, 2, 3, 4, 5].map((k) => `<button type="button" data-rate="${esc(o.id)}:${k}" aria-label="${k} star${k > 1 ? 's' : ''}">${icon('star')}</button>`).join('')}</div>`;
+  const rated = (o) => `<span class="rated" role="img" aria-label="Rated ${o.rating.stars} out of 5">${[1, 2, 3, 4, 5].map((k) => icon('star', k <= o.rating.stars ? 'fill' : '')).join('')}</span>`;
+  const rateCard = (o, title) => `<div class="rate-card"><span class="grow"><b>${esc(title)}</b><small>${esc(whereOf(o))} · ${esc(when(o.createdAt))}</small></span>${starRow(o)}</div>`;
   const isStandalone = () => !!((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true);
   const installState = () => (isStandalone() ? 'installed' : installEvt ? 'prompt' : UI.inClaude() ? 'preview'
     : /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'ios' : 'manual');
@@ -232,6 +247,7 @@ const Cust = (() => {
     return `<header class="c-hero">
       <div class="c-hero-top">
         <button class="c-round" data-act="mode" aria-label="Order type: ${esc(whereLabel())}. Change">${icon(cart.type === 'dine-in' ? 'dine' : 'takeaway', 'sm')}<span>${esc(where)}</span>${icon('chevD', 'sm')}</button>
+        ${callBtn('c-round')}
         <span class="grow"></span>
         ${me ? meBtn() : `<button class="c-round" data-act="signin" aria-label="Sign in" title="Sign in">${icon('user')}</button>`}
       </div>
@@ -293,7 +309,7 @@ const Cust = (() => {
   function topbar() {
     return `<header class="t-top">
       <div class="t-hi">${wordmark('Menu')}<p class="t-greet">${hello()}</p></div>
-      <div class="t-tools"><button class="t-chip" data-act="veg" aria-pressed="${vegOnly}">${vmark(true)}Veg only</button>
+      <div class="t-tools">${callBtn('t-chip')}<button class="t-chip" data-act="veg" aria-pressed="${vegOnly}">${vmark(true)}Veg only</button>
         <button class="t-chip where" data-act="mode">${icon(cart.type === 'dine-in' ? 'dine' : 'takeaway', 'sm')}<span>${esc(cart.type === 'dine-in' ? (cart.table ? `Table ${cart.table}` : 'Dine-in') : 'Takeaway')}</span>${icon('chevD', 'sm')}</button></div>
     </header>`;
   }
@@ -371,7 +387,7 @@ const Cust = (() => {
   function cartParts() {
     const lines = cartLines(), b = cartBill(), s = set();
     const bad = lines.filter((l) => { const d = X().menuById[l.id]; return !d || !status(d).ok; }).length;
-    const paused = s.takeaway === false && cart.type === 'takeaway';
+    const closed = cart.type === 'takeaway' && s.takeaway !== false && !D.openState(s).open, paused = (s.takeaway === false && cart.type === 'takeaway') || closed;
     const top = `<div class="seg full" role="group" aria-label="Order type"><button data-type="dine-in" aria-pressed="${cart.type === 'dine-in'}">${icon('dine', 'sm')}Dine-in</button><button data-type="takeaway" aria-pressed="${cart.type === 'takeaway'}">${icon('takeaway', 'sm')}Takeaway</button></div>
       ${cart.type === 'dine-in' ? `<button class="where-row" data-act="table">${icon('table')}<span class="grow"><b>${cart.table ? `Table ${esc(cart.table)}` : 'Choose your table'}</b><small>We bring the order to your table</small></span><span class="link">Change</span></button>`
         : `<label class="where-row">${icon('clock')}<span class="grow"><b>Pick up at the counter</b><small>We alert you when it’s ready</small></span><select class="in sm" data-pickup aria-label="Pick-up time">${[0, 15, 30, 45, 60].map((m) => `<option value="${m}" ${+cart.pickup === m ? 'selected' : ''}>${m ? `In ${m} min` : 'When ready'}</option>`).join('')}</select></label>`}`;
@@ -379,7 +395,7 @@ const Cust = (() => {
       <p class="fine">${b.incl ? 'Prices include GST.' : `GST ${b.rate}% is added to menu prices.`} No service charge is added.</p>
       <div class="paym" role="radiogroup" aria-label="Payment">${pm('counter', 'store', 'At counter')}${pm('upi', 'upi', 'UPI')}${pm('card', 'card', 'Card')}</div>
       <p class="fine pay-note">${PAYNOTE[payMethod]}</p>
-      ${paused ? '<p class="cl-bad">Takeaway orders are paused right now.</p>' : ''}
+      ${paused ? `<p class="cl-bad">${closed ? `${esc(D.openLabel(s))}. Takeaway orders open again then.` : 'Takeaway orders are paused right now.'}</p>` : ''}
       <button class="btn lg block place" data-act="place" ${bad || paused ? 'disabled' : ''}>${bad ? 'Remove unavailable dishes' : `<span>Place order</span><b>${D.money(b.total)}</b>`}</button>`;
     return { top, list: lines.map(cline).join(''), loyal, bill, bottom: loyal + bill };
   }
@@ -408,12 +424,14 @@ const Cust = (() => {
   }
   function orow(o) {
     const [k, t] = stText(o);
-    return `<button class="orow" data-order="${esc(o.id)}"><span class="orow-l"><b>${esc(o.id)}${o.token ? ` · Token ${esc(o.token)}` : ''}</b><small>${esc(when(o.createdAt))} · ${esc(whereOf(o))} · ${plural(items(o), 'item')}</small></span><span class="orow-r"><b class="money">${D.money(o.total)}</b><span class="st-pill ${k}">${esc(t)}</span></span></button>`;
+    return `<button class="orow" data-order="${esc(o.id)}"><span class="orow-l"><b>${esc(o.id)}${o.token ? ` · Token ${esc(o.token)}` : ''}</b><small>${esc(when(o.createdAt))} · ${esc(whereOf(o))} · ${plural(items(o), 'item')}</small>${o.rating ? rated(o) : ''}</span><span class="orow-r"><b class="money">${D.money(o.total)}</b><span class="st-pill ${k}">${esc(t)}</span></span></button>`;
   }
   function ordersView() {
-    const list = myOrders(), act = list.filter(isActive), past = list.filter((o) => !isActive(o));
+    const list = myOrders(), act = list.filter(isActive), past = list.filter((o) => !isActive(o)), r = toRate();
     return `${pageHead('Your orders', layout() === 'phone')}<div class="c-wrap">
       ${act.length ? `<h2 class="sec-t">In progress</h2><div class="tracks">${act.map((o) => trackCard(o, false)).join('')}</div>` : ''}
+      ${atTable() ? `<button class="nudge" data-act="call">${icon('service')}<span class="grow"><b>${tableCalls().length ? 'Staff are on the way' : `Need anything at Table ${esc(cart.table)}?`}</b><small>Call a server, ask for the bill or for water</small></span>${icon('chevR', 'sm')}</button>` : ''}
+      ${r ? rateCard(r, `How was token ${r.token || r.id}?`) : ''}
       ${past.length ? `<h2 class="sec-t">Past orders</h2><div class="olist">${past.slice(0, 40).map(orow).join('')}</div>` : ''}
       ${list.length ? '' : emptyBox('receipt', 'No orders yet', 'Your token, live status and bills show up here after you order.', '<a class="btn" href="#home">Browse the menu</a>')}
       ${me ? '' : `<button class="nudge" data-act="signin">${icon('user')}<span class="grow"><b>Sign in to see your orders on any phone</b><small>${D.stampOn(set()) ? 'And collect a stamp on your orders' : 'And earn points on every order'}</small></span>${icon('chevR', 'sm')}</button>`}
@@ -681,6 +699,7 @@ const Cust = (() => {
     if (!lines.length) return false;
     if (cart.type === 'dine-in' && !cart.table) { toast('Choose your table first', 'warn'); modeSheet(); return false; }
     if (cart.type === 'takeaway' && set().takeaway === false) { toast('Takeaway orders are paused right now', 'warn'); return false; }
+    if (cart.type === 'takeaway' && !D.openState(set()).open) { toast(D.openLabel(set()), 'warn'); return false; }
     for (const l of lines) { const st = status(X().menuById[l.id]); if (!st.ok) { toast(`${l.name}: ${st.label}`, 'warn'); refresh(); return false; } }
     const need = D.consumption(cart.lines, X().menuById), sm = X().stockMap;
     for (const ing in need) if (sm[ing] && sm[ing].qty < need[ing] - 1e-9) { toast('Some dishes just ran out. Please check your cart.', 'warn'); refresh(); return false; }
@@ -768,6 +787,7 @@ const Cust = (() => {
       if (!o) { box.innerHTML = '<p class="muted">Saving your order…</p>'; m.foot.innerHTML = ''; return; }
       const p = o.pay || {}, done = p.status === 'paid';
       box.innerHTML = `${trackCard(o, true)}${o.status === 'cancelled' || o.status === 'served' ? '' : notifyOffer()}
+        ${o.rating ? `<div class="rate-done">${rated(o)}<span>${o.rating.text ? `“${esc(o.rating.text)}”` : 'Thanks for rating this order.'}</span></div>` : finished(o) ? rateCard(o, 'How was it?') : ''}
         <h3 class="sheet-sub">${plural(items(o), 'item')}</h3>
         <div class="o-items">${(o.items || []).map((l) => `<div class="oi"><span class="oi-q">${l.qty}×</span><span class="grow"><b>${esc(l.name)}</b>${(l.ex || []).length ? `<small>${esc(l.ex.map((x) => x.name).join(', '))}</small>` : ''}${l.note ? `<small class="note">${esc(l.note)}</small>` : ''}</span><b class="money">${D.money(Math.round(l.price * 100) * l.qty)}</b></div>`).join('')}</div>
         ${done ? `<h3 class="sheet-sub">Your bill</h3>${Invoice.lines(o, set())}` : `<div class="sum">${sumRows(o)}</div><p class="fine">Your GST bill appears here once the order is paid.</p>`}
@@ -780,6 +800,7 @@ const Cust = (() => {
     };
     draw(); m.refresh = draw;
     m.el.addEventListener('click', async (e) => {
+      const rt = e.target.closest('[data-rate]'); if (rt) { const [rid, k] = rt.dataset.rate.split(':'); rateSheet(rid, +k); return; }
       const b = e.target.closest('[data-o]'); if (!b) return;
       const o = find(); if (!o) return;
       const a = b.dataset.o;
@@ -810,10 +831,58 @@ const Cust = (() => {
     });
   }
   function billSheet(o) {
-    modal({
+    const m = modal({
       title: 'Payment received', cls: 'bill-sheet', sheet: sheetish(), back: true,
-      body: `<div class="paid-head"><span class="ra-ic">${icon('done')}</span><div><b>Thank you!</b><small>${esc(payText(o))}${o.phone && o.stamps ? ` · ${plural(o.stamps, 'stamp')} added to your card` : ''}${o.phone && o.earn ? ` · ${o.earn} points earned` : ''}</small></div></div>${Invoice.lines(o, set())}`,
+      body: `<div class="paid-head"><span class="ra-ic">${icon('done')}</span><div><b>Thank you!</b><small>${esc(payText(o))}${o.phone && o.stamps ? ` · ${plural(o.stamps, 'stamp')} added to your card` : ''}${o.phone && o.earn ? ` · ${o.earn} points earned` : ''}</small></div></div>${o.rating ? '' : rateCard(o, 'How was it?')}${Invoice.lines(o, set())}`,
       actions: [{ label: 'Download', icon: 'download', cls: 'ghost', close: false, onClick: () => { UI.download(`${o.id}-bill.html`, Invoice.html(o, set()), 'text/html'); } }, { label: 'Done', cls: '' }],
+    });
+    m.el.addEventListener('click', (e) => { const rt = e.target.closest('[data-rate]'); if (!rt) return; const [rid, k] = rt.dataset.rate.split(':'); m.close(); rateSheet(rid, +k); });
+  }
+  // stars and an optional note on a finished order; staff see it on the bill and the Today page
+  function rateSheet(id, n) {
+    const o = myOrders().find((x) => x.id === id) || S().orders.find((x) => x.id === id);
+    if (!o) return;
+    let stars = Math.max(1, Math.min(5, n || 5));
+    const starBtns = () => [1, 2, 3, 4, 5].map((k) => `<button type="button" role="radio" data-st="${k}" aria-checked="${k === stars}" aria-label="${k} star${k > 1 ? 's' : ''}">${icon('star', k <= stars ? 'fill' : '')}</button>`).join('');
+    const m = modal({
+      title: 'How was it?', cls: 'rate-sheet', sheet: sheetish(),
+      body: `<p class="muted">Token ${esc(o.token || '–')} · ${esc(whereOf(o))} · ${esc(when(o.createdAt))}</p>
+        <div class="stars lg" role="radiogroup" aria-label="Your rating" data-stars>${starBtns()}</div>
+        <label class="field"><span>Anything to tell us? <small class="faint">Optional</small></span><textarea class="in" rows="3" maxlength="280" data-rtext placeholder="What you liked, or what we can do better"></textarea></label>`,
+      actions: [{ label: 'Not now', cls: 'ghost' }, {
+        label: 'Send', cls: '', onClick: async () => {
+          try { await D.api.patchOrder(o.id, { rating: D.cleanRating(stars, $('[data-rtext]', m.el).value) }); toast('Thank you! The team reads every note.', 'ok'); } catch (e) { toast('Could not send it. Try again.', 'bad'); return false; }
+        },
+      }],
+    });
+    m.el.addEventListener('click', (e) => { const b = e.target.closest('[data-st]'); if (!b) return; stars = +b.dataset.st; $('[data-stars]', m.el).innerHTML = starBtns(); const f = $(`[data-st="${stars}"]`, m.el); if (f) f.focus(); });
+  }
+  // call a server, ask for the bill or for water; the counter sees it at once
+  function callSheet() {
+    if (!atTable()) { toast('Scan the QR code on your table to call staff', 'warn'); return; }
+    const t = cart.table;
+    const m = modal({ title: 'How can we help?', cls: 'call-sheet', sheet: sheetish(), back: true, foot: false, body: '<div data-cs></div>', onClose: () => { if (openSheet === m) openSheet = null; } });
+    openSheet = m;
+    const draw = () => {
+      const open = D.openCalls(S().calls).filter((c) => c.table === t), box = $('[data-cs]', m.el);
+      if (!box) return;
+      box.innerHTML = `<p class="muted">Table ${esc(t)}. Tap what you need and someone comes over.</p>
+        ${open.length ? `<div class="call-open">${open.map((c) => `<div class="call-o">${callIc(c.kind)}<span class="grow"><b>${esc((D.CALLS[c.kind] || D.CALLS.staff)[0])}</b><small>Asked ${esc(UI.ago(c.at))} ago. Someone is on the way.</small></span><button class="btn xs ghost" data-ccancel="${esc(c.id)}">Cancel</button></div>`).join('')}</div>` : ''}
+        <div class="call-opts">${Object.keys(D.CALLS).map((k) => `<button class="call-k" data-ckind="${k}" aria-pressed="${open.some((c) => c.kind === k)}">${callIc(k)}<b>${esc(D.CALLS[k][0])}</b></button>`).join('')}</div>`;
+    };
+    draw(); m.refresh = draw;
+    m.el.addEventListener('click', async (e) => {
+      const k = e.target.closest('[data-ckind]'), x = e.target.closest('[data-ccancel]');
+      if (x) { try { await D.api.patchCall(x.dataset.ccancel, { status: 'cancelled', doneAt: Date.now() }); toast('Request cancelled'); } catch (er) { /* handled globally */ } draw(); refresh(); return; }
+      if (!k) return;
+      const kind = k.dataset.ckind;
+      if (D.openCalls(S().calls).some((c) => c.table === t && c.kind === kind)) { toast('Already asked. Someone is on the way.', 'info'); return; }
+      k.disabled = true;
+      try {
+        await D.api.putCall({ id: D.rid('call-'), table: t, kind, at: Date.now(), status: 'open', by: who() });
+        toast(kind === 'bill' ? `We’ll bring the bill to Table ${t}` : kind === 'water' ? `Water is on the way to Table ${t}` : `A server is on the way to Table ${t}`, 'ok');
+        m.close(); refresh();
+      } catch (er) { k.disabled = false; toast('Could not reach the staff. Please wave to them.', 'bad'); }
     });
   }
   function onReady(o) {
@@ -878,6 +947,7 @@ const Cust = (() => {
     if ((el = g('[data-ldec]'))) return bumpLine(el.dataset.ldec, -1);
     if ((el = g('[data-fav]'))) return toggleSaved(el.dataset.fav);
     if ((el = g('[data-open]'))) return dishSheet(el.dataset.open);
+    if ((el = g('[data-rate]'))) { const [rid, k] = el.dataset.rate.split(':'); return rateSheet(rid, +k); }
     if ((el = g('[data-order]'))) return orderSheet(el.dataset.order);
     if ((el = g('[data-note]'))) return noteSheet(el.dataset.note);
     if ((el = g('[data-cat]'))) {
@@ -905,6 +975,7 @@ const Cust = (() => {
     else if (a === 'dinein') { cart.type = 'dine-in'; saveCart(); refresh(); toast(`Ordering to Table ${cart.table}`); }
     else if (a === 'clear-cart') { cart.lines = []; saveCart(); refresh(); }
     else if (a === 'place') place(el);
+    else if (a === 'call') callSheet();
   }
   function onInput(e) {
     if (e.target.matches('[data-in=q]')) { q = e.target.value; const list = $('#c-list', root); if (list) list.innerHTML = listHtml(); $$('[data-cat]', root).forEach((b) => b.setAttribute('aria-pressed', b.dataset.cat === cat && !q.trim())); }
@@ -924,7 +995,7 @@ const Cust = (() => {
   function show(v, opts = {}) {
     document.body.classList.add('c-mode');
     root.onclick = onClick; root.oninput = onInput; root.onchange = onChange; root.onsubmit = onSubmit; root.onkeydown = onKey;
-    if (opts.table) { cart.table = opts.table; cart.type = 'dine-in'; cart.tableAt = Date.now(); saveCart(); }
+    if (opts.table) { cart.table = opts.table; cart.type = 'dine-in'; cart.tableAt = Date.now(); cart.scan = { table: opts.table, at: Date.now() }; saveCart(); }
     if (opts.online) { cart.type = 'takeaway'; saveCart(); }
     if (VR.isOpen()) VR.close();
     view = ['home', 'menu', 'cart', 'orders', 'account', 'saved'].includes(v) ? v : 'home';

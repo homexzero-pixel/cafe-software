@@ -1425,6 +1425,78 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
   .s-filters .s-search{max-width:none}
 }
 
+/* ---------- calls from tables, ratings, opening hours ---------- */
+/* guest: call staff */
+.c-call{position:relative}
+.c-call .nd{top:6px;left:auto;right:9px}
+.call-open{display:flex;flex-direction:column;gap:8px;margin:10px 0 14px}
+.call-o{display:flex;align-items:center;gap:12px;padding:12px 12px 12px 14px;border-radius:20px;background:var(--amber-t);color:var(--ink)}
+.call-o>.ic{color:var(--orange-d)}
+.call-o b{display:block;font-size:14.5px}
+.call-o small{display:block;margin-top:2px;font-size:12.5px;color:var(--ink-2)}
+.call-opts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+.call-k{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:118px;padding:16px 10px;border-radius:26px;background:var(--cream);box-shadow:var(--pill-sh);color:var(--ink);font-size:14px;text-align:center;transition:transform .12s,background .15s}
+.call-k .ic{width:30px;height:30px}
+.call-k:hover{background:var(--cream-2)}
+.call-k:active{transform:scale(.97)}
+.call-k[aria-pressed=true]{background:var(--ink);color:#fff}
+@media (max-width:380px){.call-opts{grid-template-columns:1fr}.call-k{flex-direction:row;justify-content:flex-start;min-height:64px;padding:12px 18px}}
+/* guest: ratings */
+.rate-card{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin:8px 0 14px;padding:14px 12px 14px 16px;border-radius:26px;background:#fff;box-shadow:var(--sh-1)}
+.rate-card b{display:block;font-size:15px}
+.rate-card small{display:block;margin-top:2px;font-size:12.5px;color:var(--ink-2)}
+.bill-sheet .rate-card,.order-sheet .rate-card{background:var(--foam);box-shadow:none}
+.stars{display:inline-flex;align-items:center;gap:0;flex:none}
+.stars button{display:grid;place-items:center;width:40px;height:44px;border-radius:12px;color:var(--ink-3);transition:color .12s,transform .12s}
+.stars button .ic{width:26px;height:26px}
+.stars:hover button,.stars button:focus-visible{color:var(--orange)}
+.stars button:hover~button{color:var(--ink-3)}
+.stars button:active{transform:scale(.86)}
+.stars.lg{display:flex;justify-content:center;gap:4px;margin:8px 0 18px}
+.stars.lg button{width:54px;height:56px}
+.stars.lg button .ic{width:38px;height:38px}
+.stars.lg button:has(.ic.fill){color:var(--orange)}
+.rated{display:inline-flex;gap:1px;color:var(--orange)}
+.rated .ic{width:14px;height:14px}
+.rated .ic:not(.fill){color:var(--line-2)}
+.orow-l .rated{margin-top:5px}
+.rate-done{display:flex;align-items:center;gap:10px;margin:10px 0 4px;padding:12px 14px;border-radius:20px;background:var(--foam);font-size:13.5px;color:var(--ink-2)}
+/* billing: calls from tables */
+.s-callw:empty{display:none}
+.s-calls{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:999px;background:var(--orange-g);color:#fff;font-weight:700;font-size:13.5px;white-space:nowrap;box-shadow:0 6px 16px rgba(255,149,0,.3);animation:callpulse 2s ease-in-out infinite}
+@keyframes callpulse{0%,100%{box-shadow:0 6px 16px rgba(255,149,0,.28)}50%{box-shadow:0 6px 24px rgba(255,149,0,.6)}}
+.calls{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;margin-bottom:16px}
+.call-c{display:flex;align-items:center;gap:10px;padding:12px 12px 12px 14px;border-radius:24px;background:#fff;box-shadow:var(--sh-1),inset 0 0 0 2px var(--orange)}
+.call-c b{display:block;font-size:15px}
+.call-c small{display:block;margin-top:2px;font-size:12.5px;color:var(--ink-2)}
+.call-ic{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:var(--amber-t);color:var(--orange-d);flex:none}
+.call-c.bill .call-ic{background:#E8F0FE;color:var(--blue)}
+.tw-btn i{width:9px;height:9px;border-radius:50%;background:var(--green);flex:none}
+.tw-btn.off{color:var(--amber)}
+.tw-btn.off i{background:var(--orange)}
+/* billing: guest feedback */
+.fb-stars{display:inline-flex;gap:1px;color:var(--orange);flex:none}
+.fb-stars .ic{width:15px;height:15px}
+.fb-stars .ic:not(.fill){color:var(--line-2)}
+.fb-top{display:flex;align-items:center;gap:14px;margin:4px 0 12px}
+.fb-avg{font-family:var(--f-head);font-size:40px;font-weight:800;letter-spacing:-.03em;line-height:1}
+.fb-top small{display:block;margin-top:4px;font-size:12.5px;color:var(--ink-2)}
+.fb-list{display:flex;flex-direction:column;gap:6px}
+.fb-i{display:flex;align-items:flex-start;gap:10px;width:100%;padding:10px 12px;border-radius:18px;background:var(--foam);text-align:left;font-size:13.5px;color:var(--ink)}
+.fb-i:hover{background:var(--cream)}
+.fb-i .fb-stars{margin-top:2px}
+.fb-i small{display:block;margin-top:3px;font-size:12px;color:var(--ink-3)}
+.bd-rate{margin-top:14px;padding:12px 14px;border-radius:20px;background:var(--foam)}
+.bd-rate p{margin:6px 0 4px;font-size:14px}
+.bd-rate small{font-size:12px;color:var(--ink-3)}
+/* setup: the days the café stays closed */
+.days{display:flex;flex-wrap:wrap;gap:6px}
+.day{position:relative;display:inline-flex}
+.day input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.day span{display:grid;place-items:center;min-width:52px;min-height:40px;padding:0 12px;border-radius:999px;background:var(--cream);box-shadow:var(--pill-sh);font-size:13.5px;font-weight:600;color:var(--ink-2)}
+.day input:checked+span{background:var(--ink);color:#fff}
+.day input:focus-visible+span{outline:2px solid var(--blue);outline-offset:2px}
+
 </style>
 </head>
 <body>
@@ -3302,6 +3374,9 @@ const Data = (() => {
     upiId: 'yourcafe@upi', upiName: 'Vista Cafe',
     prefix: 'VC', tables: 12, pin: '1234', portalUrl: '', timeMenus: true,
     takeaway: true, // accept online takeaway orders
+    // opening hours for online takeaway orders: "HH:MM" (both empty = always open; a closing time at or before the
+    // opening time runs past midnight), and the weekdays the café stays closed (0 Sunday to 6 Saturday)
+    opensAt: '', closesAt: '', closedOn: [],
     // stamp card: a stamp for every stampMin (₹) on the bill (0 = every order), at most stampMax per order;
     // stampGoal stamps win a reward of up to stampValue (₹) off; stampDays without a stamp clears a part-filled card (0 = never)
     stamps: true, stampMin: 200, stampMax: 1, stampGoal: 8, stampValue: 150, stampReward: 'A free coffee or dessert, up to ₹150', stampDays: 0,
@@ -3540,6 +3615,50 @@ const Data = (() => {
   const dateShort = (t) => new Date(t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
   const dateLong = (t) => new Date(t).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
   const hm = (hhmm) => { const m = toMin(hhmm), h = Math.floor(m / 60) % 24, mm = m % 60; const ap = h < 12 ? 'am' : 'pm'; const h12 = h % 12 || 12; return mm ? `${h12}:${pad2(mm)} ${ap}` : `${h12} ${ap}`; };
+
+  /* ---------------- opening hours ---------------- */
+  const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const clock = (v) => (/^\d{1,2}:\d{2}$/.test(String(v || '').trim()) ? toMin(v) : null);
+  // is the café open at `now`? { open, always, hours, until (closing time while open), next (next opening while closed) }
+  function openState(st, now = Date.now()) {
+    const o = clock(st && st.opensAt), c = clock(st && st.closesAt), off = new Set(((st && st.closedOn) || []).map(Number));
+    const hours = o != null && c != null;
+    if (!hours && !off.size) return { open: true, always: true, hours, until: 0, next: 0 };
+    // midnight k days from today, plus `min` minutes (minutes past 24 hours run into the next day)
+    const at = (k, min) => { const d = new Date(now); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + k, 0, min).getTime(); };
+    // opening windows from yesterday (a late night can run past midnight) to a week ahead
+    for (let k = -1; k <= 8; k++) {
+      if (off.has(new Date(at(k, 0)).getDay())) continue;
+      const a = hours ? at(k, o) : at(k, 0), b = hours ? at(k, c > o ? c : c + 1440) : at(k + 1, 0);
+      if (now >= a && now < b) return { open: true, always: false, hours, until: b, next: 0 };
+      if (a > now) return { open: false, always: false, hours, until: 0, next: a };
+    }
+    return { open: false, always: false, hours, until: 0, next: 0 };
+  }
+  // one line for guests: "Open until 10:00 pm", "Closed now. Opens at 8:00 am", "Closed now. Opens tomorrow at 8:00 am"
+  function openLabel(st, now = Date.now()) {
+    const s = openState(st, now);
+    if (s.always) return '';
+    if (s.open) return s.hours ? `Open until ${time12(s.until)}` : 'Open today';
+    if (!s.next) return 'Closed for now';
+    const days = Math.round((startOfDay(s.next) - startOfDay(now)) / 864e5), t = s.hours ? ` at ${time12(s.next)}` : '';
+    return `Closed now. Opens ${days <= 0 ? t.trim() : days === 1 ? `tomorrow${t}` : `${WEEKDAYS[new Date(s.next).getDay()]}${t}`}`;
+  }
+
+  /* ---------------- guest feedback ---------------- */
+  // star ratings guests left on their orders between two times: how many, the average and the newest first
+  function feedback(orders, from = 0, to = Infinity) {
+    const list = (orders || []).filter((o) => o.rating && o.rating.stars && o.status !== 'cancelled' && (o.rating.at || 0) >= from && (o.rating.at || 0) < to).sort((a, b) => b.rating.at - a.rating.at);
+    const n = list.length, avg = n ? list.reduce((a, o) => a + Number(o.rating.stars), 0) / n : 0;
+    return { n, avg: Math.round(avg * 10) / 10, list };
+  }
+  const cleanRating = (stars, text, at = Date.now()) => ({ stars: Math.max(1, Math.min(5, Math.round(Number(stars) || 1))), text: String(text || '').replace(/\s+/g, ' ').trim().slice(0, 280), at });
+
+  /* ---------------- calls from tables ---------------- */
+  // a guest at a table can call a server, ask for the bill or for water; staff mark the call done
+  const CALLS = { staff: ['Call a server', 'needs a server'], bill: ['Bring the bill', 'asks for the bill'], water: ['Water for the table', 'asks for water'] };
+  // calls still open, oldest first. One left open for two hours is stale and dropped.
+  const openCalls = (calls, now = Date.now()) => (calls || []).filter((c) => c.status === 'open' && now - (c.at || 0) < 2 * 36e5).sort((a, b) => a.at - b.at);
 
   /* ---------------- billing (integer paise) ---------------- */
   function bill(lines, o = {}) {
@@ -3789,8 +3908,14 @@ const Data = (() => {
     }
     return Object.values(by);
   }
+  const SAMPLE_NOTES = {
+    5: ['Lovely filter coffee', 'Quick service and friendly staff', 'Best croissant in town', 'Perfect masala dosa, crisp and hot', 'Great place to work from'],
+    4: ['Good food, a little slow at lunch', 'Nice coffee, could be hotter', 'Tasty, the portion could be bigger'],
+    3: ['Food was fine, the wait was long', 'Sandwich was a bit dry'],
+    2: ['Coffee was cold when it came'],
+  };
   function sampleOrders(menu, settings, startNo, days = 14) {
-    const r = E3.rng(20260419 + startNo);
+    const r = E3.rng(20260419 + startNo), rr = E3.rng(7 + startNo);
     const out = [];
     const goal = stampGoal(settings), cardAt = {}, fullAt = {};
     // eight regulars (the first come most often), three new guests in the last 12 days, three who stopped coming a month ago
@@ -3851,6 +3976,11 @@ const Data = (() => {
           pay: { method, status: 'paid', at: Math.round(t + 6e5), ref: method === 'upi' ? 'UPI' + Math.floor(r() * 1e9) : method === 'card' ? 'TEST' + Math.floor(r() * 1e6) : '', last4: method === 'card' ? String(1000 + Math.floor(r() * 8999)) : '' },
           log: [{ s: 'new', at: Math.round(t) }, { s: 'ready', at: ready }, { s: 'served', at: ready + 120000 }],
         }, b, extra, { type: takeaway ? 'takeaway' : 'dine-in' }));
+        // about a third of app and QR orders get a rating from the guest, most of them good
+        if (portal && rr() < 0.34) {
+          const x = rr(), stars = x < 0.55 ? 5 : x < 0.85 ? 4 : x < 0.95 ? 3 : 2, at = ready + 120000 + Math.round((5 + rr() * 30) * 60000), notes = SAMPLE_NOTES[stars];
+          if (at < now) out[out.length - 1].rating = cleanRating(stars, rr() < 0.45 ? notes[Math.floor(rr() * notes.length)] : '', at);
+        }
       }
     }
     return out;
@@ -3858,7 +3988,7 @@ const Data = (() => {
 
   /* ---------------- storage ---------------- */
   // Common in-memory state + listeners. Adapters: Cloud (artifact db) or Local (this browser).
-  const state = { ready: false, mode: 'local', settings: Object.assign({}, SETTINGS), menu: [], stock: [], orders: [], ledger: [], customers: [], uid: null, canEdit: true, error: null, synced: false };
+  const state = { ready: false, mode: 'local', settings: Object.assign({}, SETTINGS), menu: [], stock: [], orders: [], ledger: [], customers: [], calls: [], uid: null, canEdit: true, error: null, synced: false };
   const listeners = new Set();
   let notifyQueued = false;
   function notify() { if (notifyQueued) return; notifyQueued = true; queueMicrotask(() => { notifyQueued = false; for (const fn of listeners) { try { fn(state); } catch (e) { console.error(e); } } }); }
@@ -3871,7 +4001,7 @@ const Data = (() => {
     set(k, v) { try { window.localStorage.setItem(k, v); return true; } catch (e) { return false; } },
     del(k) { try { window.localStorage.removeItem(k); } catch (e) { /* ignore */ } },
   };
-  const fresh = () => ({ settings: Object.assign({}, SETTINGS, { menuVer: MENU_VER }), menu: defaultMenu(), stock: defaultStock(), orders: [], ledger: [], customers: {}, counter: 1000 });
+  const fresh = () => ({ settings: Object.assign({}, SETTINGS, { menuVer: MENU_VER }), menu: defaultMenu(), stock: defaultStock(), orders: [], ledger: [], customers: {}, calls: [], counter: 1000 });
 
   /* Local adapter (self-hosted or offline): one browser, syncs across its tabs */
   const Local = {
@@ -3882,6 +4012,7 @@ const Data = (() => {
       let isNew = false;
       if (!d || !Array.isArray(d.menu)) { d = fresh(); isNew = true; }
       if (!d.customers || typeof d.customers !== 'object') d.customers = {};
+      if (!Array.isArray(d.calls)) d.calls = [];
       this.mem = d;
       if (isNew) safeLS.set(this.key, JSON.stringify(d));
       this.apply();
@@ -3891,6 +4022,7 @@ const Data = (() => {
       state.settings = Object.assign({}, SETTINGS, d.settings);
       state.menu = sortMenu(d.menu); state.stock = d.stock.slice(); state.orders = sortOrders(d.orders); state.ledger = d.ledger.slice().sort((a, b) => b.at - a.at);
       state.customers = Object.values(d.customers || {}).sort((a, b) => (b.last || 0) - (a.last || 0));
+      state.calls = (d.calls || []).slice().sort((a, b) => b.at - a.at);
       notify();
     },
     save(broadcast = true) {
@@ -3926,6 +4058,9 @@ const Data = (() => {
     async putOrders(list) { for (const o of list) { const i = this.mem.orders.findIndex((x) => x.id === o.id); if (i >= 0) this.mem.orders[i] = o; else this.mem.orders.push(o); } this.save(); },
     async delOrders(ids) { const s = new Set(ids); this.mem.orders = this.mem.orders.filter((o) => !s.has(o.id)); this.save(); },
     async addLedger(e) { this.mem.ledger.push(e); this.save(); },
+    // calls from tables: keep two days of them
+    async putCall(c) { this.load(); const now = Date.now(); this.mem.calls = this.mem.calls.filter((x) => x.id !== c.id && now - (x.at || 0) < 2 * 864e5).concat([c]).slice(-200); this.save(); },
+    async patchCall(id, patch) { this.load(); const c = this.mem.calls.find((x) => x.id === id); if (c) { Object.assign(c, patch); this.save(); } },
     async getCustomer(phone) { this.load(); return this.mem.customers[phone] ? Object.assign({}, this.mem.customers[phone]) : null; },
     async putCustomer(c) { this.mem.customers[c.phone] = Object.assign({}, c); this.save(); },
     async delCustomers(phones) { for (const p of phones) delete this.mem.customers[p]; this.save(); },
@@ -3960,6 +4095,8 @@ const Data = (() => {
       this.unsubs.push(db.collection('stock').onSnapshot((s) => { state.stock = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); mark(s); }, fail));
       this.unsubs.push(db.collection('orders').orderBy('createdAt', 'desc').limit(800).onSnapshot((s) => { state.orders = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); mark(s); }, fail));
       this.unsubs.push(db.collection('ledger').orderBy('at', 'desc').limit(400).onSnapshot((s) => { state.ledger = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); mark(s); }, fail));
+      // calls from tables: a problem here never stops orders
+      this.unsubs.push(db.collection('calls').orderBy('at', 'desc').limit(60).onSnapshot((s) => { state.calls = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); notify(); }, () => {}));
     },
     clean(o) { return JSON.parse(JSON.stringify(o)); },
     setSettings(patch) { const next = Object.assign({}, state.settings, patch); return this.write('cafe/settings', () => this.db.doc('cafe/settings').set(this.clean(next))); },
@@ -4003,6 +4140,8 @@ const Data = (() => {
     // many dishes or ingredients (starter menu, upgrades); derived stock fields are not stored
     async putMany(coll, list, progress) { let i = 0; for (const x of list) { const { id, qty, used, in: _i, out: _o, state: _s, ...rest } = x; await this.retry(() => this.db.doc(coll + '/' + id).set(this.clean(rest))); if (++i % 20 === 0 && progress) progress(i, list.length); } },
     addLedger(e) { const { id, ...rest } = e; return this.write('ledger/' + id, () => this.db.doc('ledger/' + id).set(this.clean(rest))); },
+    putCall(c) { const { id, ...rest } = c; return this.write('calls/' + id, () => this.db.doc('calls/' + id).set(this.clean(rest))); },
+    patchCall(id, patch) { return this.write('calls/' + id, () => this.db.doc('calls/' + id).update(this.clean(patch))); },
     async getCustomer(phone) { const s = await this.db.doc('customers/' + phone).get(); return s.exists ? Object.assign({ phone }, s.data()) : null; },
     putCustomer(c) { const { phone, ...rest } = c; return this.write('customers/' + phone, () => this.db.doc('customers/' + phone).set(this.clean(Object.assign({ phone }, rest)))); },
     async delCustomers(phones) { for (const p of phones) await this.retry(() => this.db.doc('customers/' + p).delete()); },
@@ -4043,7 +4182,7 @@ const Data = (() => {
     setSettings: (p) => adapter.setSettings(p), putDish: (d) => adapter.putDish(d), patchDish: (id, p) => adapter.patchDish(id, p), delDish: (id) => adapter.delDish(id),
     putStock: (s) => adapter.putStock(s), delStock: (id) => adapter.delStock(id), nextNo: () => adapter.nextNo(),
     delCustomers: (l) => adapter.delCustomers(l), putOrder: (o) => adapter.putOrder(o), patchOrder: (id, p) => adapter.patchOrder(id, p), putOrders: (l, pr) => adapter.putOrders(l, pr), delOrders: (ids, pr) => adapter.delOrders(ids, pr),
-    addLedger: (e) => adapter.addLedger(e), seed: (pr) => adapter.seed(pr), reset: () => (adapter.reset ? adapter.reset() : null), putMany: (c, l, pr) => adapter.putMany(c, l, pr),
+    addLedger: (e) => adapter.addLedger(e), putCall: (c) => adapter.putCall(c), patchCall: (id, p) => adapter.patchCall(id, p), seed: (pr) => adapter.seed(pr), reset: () => (adapter.reset ? adapter.reset() : null), putMany: (c, l, pr) => adapter.putMany(c, l, pr),
     getCustomer: (p) => adapter.getCustomer(p), putCustomer: (c) => adapter.putCustomer(c), watchCustomers: () => adapter.watchCustomers(), watchOrdersFor: (p, cb) => adapter.watchOrdersFor(p, cb),
   };
 
@@ -4095,6 +4234,7 @@ const Data = (() => {
     bill, lineUnit, lineKey, pickExtras, exIds, computeStock, consumption, dishStatus, extraOk, visible, inWindow, foodCost, rid, orderIds, maxTokenToday, sampleOrders, sampleGuests,
     cleanPhone, fmtPhone, sha256, pinHash, signIn, earnFor, points, redeemable, isEgg, MENU_VER, upgrade,
     stampOn, stampGoal, stampsFor, stampGap, stampRule, card, rewardOff, discParts,
+    WEEKDAYS, openState, openLabel, feedback, cleanRating, CALLS, openCalls,
     state, on, notify, init, api, derived, safeLS, onWriteError: (fn) => { writeErrorHandler = fn; },
   };
 })();
@@ -4172,6 +4312,8 @@ const UI = (() => {
     ticket: '<path d="M4 7.5A1.5 1.5 0 0 1 5.5 6h13A1.5 1.5 0 0 1 20 7.5V10a2 2 0 0 0 0 4v2.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 16.5V14a2 2 0 0 0 0-4z"/><path d="M14.5 6.5v11" stroke-dasharray="1.5 2.2"/>',
     cup: '<path d="M5 8h11v5.5A5.5 5.5 0 0 1 10.5 19h0A5.5 5.5 0 0 1 5 13.5z"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16M8 3.5c0 1.2 1 1.2 1 2.4M11.5 3.5c0 1.2 1 1.2 1 2.4"/>',
     done: '<circle cx="12" cy="12" r="8.5"/><path d="m8.4 12.3 2.5 2.5 4.7-5"/>',
+    service: '<path d="M5 16.5a7 7 0 0 1 14 0z"/><path d="M12 9.5V7.5M10 7.5h4M3.5 19.5h17"/>',
+    water: '<path d="M6.5 4h11l-1.4 15.1a2 2 0 0 1-2 1.9H9.9a2 2 0 0 1-2-1.9z"/><path d="M7.2 10.5c1.6-.8 3.2-.8 4.8 0s3.2.8 4.8 0"/>',
     keyboard: '<rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h.01M10 10h.01M13 10h.01M16 10h.01M8 14h8"/>',
     share: '<path d="M12 15V4m0 0L8 8m4-4 4 4"/><path d="M6 11v7.5A1.5 1.5 0 0 0 7.5 20h9a1.5 1.5 0 0 0 1.5-1.5V11"/>',
   };
@@ -4931,7 +5073,7 @@ const Cust = (() => {
   const D = Data;
   const CK = 'km.cart.v3', IDK = 'km.cid', MEK = 'km.me', SVK = 'km.saved', IHK = 'km.install.hide';
   let root = null, view = 'home', cat = 'All', q = '', vegOnly = false, sortBy = 'menu', payMethod = 'counter';
-  let cart = { lines: [], table: null, tableAt: 0, type: 'takeaway', pickup: 0, usePts: true, useReward: false };
+  let cart = { lines: [], table: null, tableAt: 0, scan: null, type: 'takeaway', pickup: 0, usePts: true, useReward: false };
   let meAdj = []; // stamps the staff added or took off by hand, from the guest's account
   let signStay = false; // the sign-in sheet was opened from the cart or the account page
   let me = null, saved = [], phoneOrders = [], unwatch = null, openSheet = null, ticker = 0, installEvt = null, lastView = '', lastLayout = '';
@@ -5129,11 +5271,26 @@ const Cust = (() => {
     }
     return cards.length ? `<div class="promos">${cards.join('')}</div>` : '';
   }
+  // takeaway paused or closed comes first; a guest who was just at a table gets a one-tap switch to dine-in
   function modeNote() {
-    if (cart.type === 'takeaway' && cart.table && Date.now() - (cart.tableAt || 0) < 3 * 36e5) return `<div class="mode-note">${icon('table')}<span class="grow">At Table ${esc(cart.table)}? Order to your table instead.</span><button class="btn xs" data-act="dinein">Dine-in</button></div>`;
-    if (set().takeaway === false && cart.type === 'takeaway') return `<div class="mode-note warn">${icon('info')}<span class="grow">Takeaway orders are paused right now. You can still order at a table.</span></div>`;
+    if (cart.type !== 'takeaway') return '';
+    const s = set(), near = cart.table && Date.now() - (cart.tableAt || 0) < 3 * 36e5, dine = near ? '<button class="btn xs" data-act="dinein">Dine-in</button>' : '';
+    if (s.takeaway === false) return `<div class="mode-note warn">${icon('info')}<span class="grow">Takeaway orders are paused right now. You can still order at a table.</span>${dine}</div>`;
+    if (!D.openState(s).open) return `<div class="mode-note warn">${icon('clock')}<span class="grow">${esc(D.openLabel(s))}. Takeaway orders open again then.</span>${dine}</div>`;
+    if (near) return `<div class="mode-note">${icon('table')}<span class="grow">At Table ${esc(cart.table)}? Order to your table instead.</span>${dine}</div>`;
     return '';
   }
+  // calling staff needs the guest at the table: its QR code scanned in the last four hours, or an order of theirs there in progress
+  const atTable = () => cart.type === 'dine-in' && !!cart.table && ((cart.scan && cart.scan.table === cart.table && Date.now() - cart.scan.at < 4 * 36e5) || myOrders().some((o) => isActive(o) && o.table === cart.table));
+  const tableCalls = () => D.openCalls(S().calls).filter((c) => c.table === cart.table);
+  const callIc = (k) => icon(k === 'bill' ? 'receipt' : k === 'water' ? 'water' : 'service');
+  const callBtn = (cls) => { if (!atTable()) return ''; const n = tableCalls().length; return `<button class="${cls} c-call" data-act="call" aria-label="${n ? 'Staff are on the way. See your requests' : `Call staff to Table ${esc(cart.table)}`}">${icon('service', 'sm')}<span>${n ? 'On the way' : 'Call staff'}</span>${n ? '<i class="nd"></i>' : ''}</button>`; };
+  // ratings: the newest finished order from the last two days that has none yet
+  const finished = (o) => o.status !== 'cancelled' && (o.status === 'served' || (o.pay && o.pay.status === 'paid'));
+  const toRate = () => myOrders().filter((o) => !o.rating && finished(o) && Date.now() - o.createdAt < 2 * 864e5).sort((a, b) => b.createdAt - a.createdAt)[0] || null;
+  const starRow = (o) => `<div class="stars" role="group" aria-label="Rate this order">${[1, 2, 3, 4, 5].map((k) => `<button type="button" data-rate="${esc(o.id)}:${k}" aria-label="${k} star${k > 1 ? 's' : ''}">${icon('star')}</button>`).join('')}</div>`;
+  const rated = (o) => `<span class="rated" role="img" aria-label="Rated ${o.rating.stars} out of 5">${[1, 2, 3, 4, 5].map((k) => icon('star', k <= o.rating.stars ? 'fill' : '')).join('')}</span>`;
+  const rateCard = (o, title) => `<div class="rate-card"><span class="grow"><b>${esc(title)}</b><small>${esc(whereOf(o))} · ${esc(when(o.createdAt))}</small></span>${starRow(o)}</div>`;
   const isStandalone = () => !!((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true);
   const installState = () => (isStandalone() ? 'installed' : installEvt ? 'prompt' : UI.inClaude() ? 'preview'
     : /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'ios' : 'manual');
@@ -5157,6 +5314,7 @@ const Cust = (() => {
     return `<header class="c-hero">
       <div class="c-hero-top">
         <button class="c-round" data-act="mode" aria-label="Order type: ${esc(whereLabel())}. Change">${icon(cart.type === 'dine-in' ? 'dine' : 'takeaway', 'sm')}<span>${esc(where)}</span>${icon('chevD', 'sm')}</button>
+        ${callBtn('c-round')}
         <span class="grow"></span>
         ${me ? meBtn() : `<button class="c-round" data-act="signin" aria-label="Sign in" title="Sign in">${icon('user')}</button>`}
       </div>
@@ -5218,7 +5376,7 @@ const Cust = (() => {
   function topbar() {
     return `<header class="t-top">
       <div class="t-hi">${wordmark('Menu')}<p class="t-greet">${hello()}</p></div>
-      <div class="t-tools"><button class="t-chip" data-act="veg" aria-pressed="${vegOnly}">${vmark(true)}Veg only</button>
+      <div class="t-tools">${callBtn('t-chip')}<button class="t-chip" data-act="veg" aria-pressed="${vegOnly}">${vmark(true)}Veg only</button>
         <button class="t-chip where" data-act="mode">${icon(cart.type === 'dine-in' ? 'dine' : 'takeaway', 'sm')}<span>${esc(cart.type === 'dine-in' ? (cart.table ? `Table ${cart.table}` : 'Dine-in') : 'Takeaway')}</span>${icon('chevD', 'sm')}</button></div>
     </header>`;
   }
@@ -5296,7 +5454,7 @@ const Cust = (() => {
   function cartParts() {
     const lines = cartLines(), b = cartBill(), s = set();
     const bad = lines.filter((l) => { const d = X().menuById[l.id]; return !d || !status(d).ok; }).length;
-    const paused = s.takeaway === false && cart.type === 'takeaway';
+    const closed = cart.type === 'takeaway' && s.takeaway !== false && !D.openState(s).open, paused = (s.takeaway === false && cart.type === 'takeaway') || closed;
     const top = `<div class="seg full" role="group" aria-label="Order type"><button data-type="dine-in" aria-pressed="${cart.type === 'dine-in'}">${icon('dine', 'sm')}Dine-in</button><button data-type="takeaway" aria-pressed="${cart.type === 'takeaway'}">${icon('takeaway', 'sm')}Takeaway</button></div>
       ${cart.type === 'dine-in' ? `<button class="where-row" data-act="table">${icon('table')}<span class="grow"><b>${cart.table ? `Table ${esc(cart.table)}` : 'Choose your table'}</b><small>We bring the order to your table</small></span><span class="link">Change</span></button>`
         : `<label class="where-row">${icon('clock')}<span class="grow"><b>Pick up at the counter</b><small>We alert you when it’s ready</small></span><select class="in sm" data-pickup aria-label="Pick-up time">${[0, 15, 30, 45, 60].map((m) => `<option value="${m}" ${+cart.pickup === m ? 'selected' : ''}>${m ? `In ${m} min` : 'When ready'}</option>`).join('')}</select></label>`}`;
@@ -5304,7 +5462,7 @@ const Cust = (() => {
       <p class="fine">${b.incl ? 'Prices include GST.' : `GST ${b.rate}% is added to menu prices.`} No service charge is added.</p>
       <div class="paym" role="radiogroup" aria-label="Payment">${pm('counter', 'store', 'At counter')}${pm('upi', 'upi', 'UPI')}${pm('card', 'card', 'Card')}</div>
       <p class="fine pay-note">${PAYNOTE[payMethod]}</p>
-      ${paused ? '<p class="cl-bad">Takeaway orders are paused right now.</p>' : ''}
+      ${paused ? `<p class="cl-bad">${closed ? `${esc(D.openLabel(s))}. Takeaway orders open again then.` : 'Takeaway orders are paused right now.'}</p>` : ''}
       <button class="btn lg block place" data-act="place" ${bad || paused ? 'disabled' : ''}>${bad ? 'Remove unavailable dishes' : `<span>Place order</span><b>${D.money(b.total)}</b>`}</button>`;
     return { top, list: lines.map(cline).join(''), loyal, bill, bottom: loyal + bill };
   }
@@ -5333,12 +5491,14 @@ const Cust = (() => {
   }
   function orow(o) {
     const [k, t] = stText(o);
-    return `<button class="orow" data-order="${esc(o.id)}"><span class="orow-l"><b>${esc(o.id)}${o.token ? ` · Token ${esc(o.token)}` : ''}</b><small>${esc(when(o.createdAt))} · ${esc(whereOf(o))} · ${plural(items(o), 'item')}</small></span><span class="orow-r"><b class="money">${D.money(o.total)}</b><span class="st-pill ${k}">${esc(t)}</span></span></button>`;
+    return `<button class="orow" data-order="${esc(o.id)}"><span class="orow-l"><b>${esc(o.id)}${o.token ? ` · Token ${esc(o.token)}` : ''}</b><small>${esc(when(o.createdAt))} · ${esc(whereOf(o))} · ${plural(items(o), 'item')}</small>${o.rating ? rated(o) : ''}</span><span class="orow-r"><b class="money">${D.money(o.total)}</b><span class="st-pill ${k}">${esc(t)}</span></span></button>`;
   }
   function ordersView() {
-    const list = myOrders(), act = list.filter(isActive), past = list.filter((o) => !isActive(o));
+    const list = myOrders(), act = list.filter(isActive), past = list.filter((o) => !isActive(o)), r = toRate();
     return `${pageHead('Your orders', layout() === 'phone')}<div class="c-wrap">
       ${act.length ? `<h2 class="sec-t">In progress</h2><div class="tracks">${act.map((o) => trackCard(o, false)).join('')}</div>` : ''}
+      ${atTable() ? `<button class="nudge" data-act="call">${icon('service')}<span class="grow"><b>${tableCalls().length ? 'Staff are on the way' : `Need anything at Table ${esc(cart.table)}?`}</b><small>Call a server, ask for the bill or for water</small></span>${icon('chevR', 'sm')}</button>` : ''}
+      ${r ? rateCard(r, `How was token ${r.token || r.id}?`) : ''}
       ${past.length ? `<h2 class="sec-t">Past orders</h2><div class="olist">${past.slice(0, 40).map(orow).join('')}</div>` : ''}
       ${list.length ? '' : emptyBox('receipt', 'No orders yet', 'Your token, live status and bills show up here after you order.', '<a class="btn" href="#home">Browse the menu</a>')}
       ${me ? '' : `<button class="nudge" data-act="signin">${icon('user')}<span class="grow"><b>Sign in to see your orders on any phone</b><small>${D.stampOn(set()) ? 'And collect a stamp on your orders' : 'And earn points on every order'}</small></span>${icon('chevR', 'sm')}</button>`}
@@ -5606,6 +5766,7 @@ const Cust = (() => {
     if (!lines.length) return false;
     if (cart.type === 'dine-in' && !cart.table) { toast('Choose your table first', 'warn'); modeSheet(); return false; }
     if (cart.type === 'takeaway' && set().takeaway === false) { toast('Takeaway orders are paused right now', 'warn'); return false; }
+    if (cart.type === 'takeaway' && !D.openState(set()).open) { toast(D.openLabel(set()), 'warn'); return false; }
     for (const l of lines) { const st = status(X().menuById[l.id]); if (!st.ok) { toast(`${l.name}: ${st.label}`, 'warn'); refresh(); return false; } }
     const need = D.consumption(cart.lines, X().menuById), sm = X().stockMap;
     for (const ing in need) if (sm[ing] && sm[ing].qty < need[ing] - 1e-9) { toast('Some dishes just ran out. Please check your cart.', 'warn'); refresh(); return false; }
@@ -5693,6 +5854,7 @@ const Cust = (() => {
       if (!o) { box.innerHTML = '<p class="muted">Saving your order…</p>'; m.foot.innerHTML = ''; return; }
       const p = o.pay || {}, done = p.status === 'paid';
       box.innerHTML = `${trackCard(o, true)}${o.status === 'cancelled' || o.status === 'served' ? '' : notifyOffer()}
+        ${o.rating ? `<div class="rate-done">${rated(o)}<span>${o.rating.text ? `“${esc(o.rating.text)}”` : 'Thanks for rating this order.'}</span></div>` : finished(o) ? rateCard(o, 'How was it?') : ''}
         <h3 class="sheet-sub">${plural(items(o), 'item')}</h3>
         <div class="o-items">${(o.items || []).map((l) => `<div class="oi"><span class="oi-q">${l.qty}×</span><span class="grow"><b>${esc(l.name)}</b>${(l.ex || []).length ? `<small>${esc(l.ex.map((x) => x.name).join(', '))}</small>` : ''}${l.note ? `<small class="note">${esc(l.note)}</small>` : ''}</span><b class="money">${D.money(Math.round(l.price * 100) * l.qty)}</b></div>`).join('')}</div>
         ${done ? `<h3 class="sheet-sub">Your bill</h3>${Invoice.lines(o, set())}` : `<div class="sum">${sumRows(o)}</div><p class="fine">Your GST bill appears here once the order is paid.</p>`}
@@ -5705,6 +5867,7 @@ const Cust = (() => {
     };
     draw(); m.refresh = draw;
     m.el.addEventListener('click', async (e) => {
+      const rt = e.target.closest('[data-rate]'); if (rt) { const [rid, k] = rt.dataset.rate.split(':'); rateSheet(rid, +k); return; }
       const b = e.target.closest('[data-o]'); if (!b) return;
       const o = find(); if (!o) return;
       const a = b.dataset.o;
@@ -5735,10 +5898,58 @@ const Cust = (() => {
     });
   }
   function billSheet(o) {
-    modal({
+    const m = modal({
       title: 'Payment received', cls: 'bill-sheet', sheet: sheetish(), back: true,
-      body: `<div class="paid-head"><span class="ra-ic">${icon('done')}</span><div><b>Thank you!</b><small>${esc(payText(o))}${o.phone && o.stamps ? ` · ${plural(o.stamps, 'stamp')} added to your card` : ''}${o.phone && o.earn ? ` · ${o.earn} points earned` : ''}</small></div></div>${Invoice.lines(o, set())}`,
+      body: `<div class="paid-head"><span class="ra-ic">${icon('done')}</span><div><b>Thank you!</b><small>${esc(payText(o))}${o.phone && o.stamps ? ` · ${plural(o.stamps, 'stamp')} added to your card` : ''}${o.phone && o.earn ? ` · ${o.earn} points earned` : ''}</small></div></div>${o.rating ? '' : rateCard(o, 'How was it?')}${Invoice.lines(o, set())}`,
       actions: [{ label: 'Download', icon: 'download', cls: 'ghost', close: false, onClick: () => { UI.download(`${o.id}-bill.html`, Invoice.html(o, set()), 'text/html'); } }, { label: 'Done', cls: '' }],
+    });
+    m.el.addEventListener('click', (e) => { const rt = e.target.closest('[data-rate]'); if (!rt) return; const [rid, k] = rt.dataset.rate.split(':'); m.close(); rateSheet(rid, +k); });
+  }
+  // stars and an optional note on a finished order; staff see it on the bill and the Today page
+  function rateSheet(id, n) {
+    const o = myOrders().find((x) => x.id === id) || S().orders.find((x) => x.id === id);
+    if (!o) return;
+    let stars = Math.max(1, Math.min(5, n || 5));
+    const starBtns = () => [1, 2, 3, 4, 5].map((k) => `<button type="button" role="radio" data-st="${k}" aria-checked="${k === stars}" aria-label="${k} star${k > 1 ? 's' : ''}">${icon('star', k <= stars ? 'fill' : '')}</button>`).join('');
+    const m = modal({
+      title: 'How was it?', cls: 'rate-sheet', sheet: sheetish(),
+      body: `<p class="muted">Token ${esc(o.token || '–')} · ${esc(whereOf(o))} · ${esc(when(o.createdAt))}</p>
+        <div class="stars lg" role="radiogroup" aria-label="Your rating" data-stars>${starBtns()}</div>
+        <label class="field"><span>Anything to tell us? <small class="faint">Optional</small></span><textarea class="in" rows="3" maxlength="280" data-rtext placeholder="What you liked, or what we can do better"></textarea></label>`,
+      actions: [{ label: 'Not now', cls: 'ghost' }, {
+        label: 'Send', cls: '', onClick: async () => {
+          try { await D.api.patchOrder(o.id, { rating: D.cleanRating(stars, $('[data-rtext]', m.el).value) }); toast('Thank you! The team reads every note.', 'ok'); } catch (e) { toast('Could not send it. Try again.', 'bad'); return false; }
+        },
+      }],
+    });
+    m.el.addEventListener('click', (e) => { const b = e.target.closest('[data-st]'); if (!b) return; stars = +b.dataset.st; $('[data-stars]', m.el).innerHTML = starBtns(); const f = $(`[data-st="${stars}"]`, m.el); if (f) f.focus(); });
+  }
+  // call a server, ask for the bill or for water; the counter sees it at once
+  function callSheet() {
+    if (!atTable()) { toast('Scan the QR code on your table to call staff', 'warn'); return; }
+    const t = cart.table;
+    const m = modal({ title: 'How can we help?', cls: 'call-sheet', sheet: sheetish(), back: true, foot: false, body: '<div data-cs></div>', onClose: () => { if (openSheet === m) openSheet = null; } });
+    openSheet = m;
+    const draw = () => {
+      const open = D.openCalls(S().calls).filter((c) => c.table === t), box = $('[data-cs]', m.el);
+      if (!box) return;
+      box.innerHTML = `<p class="muted">Table ${esc(t)}. Tap what you need and someone comes over.</p>
+        ${open.length ? `<div class="call-open">${open.map((c) => `<div class="call-o">${callIc(c.kind)}<span class="grow"><b>${esc((D.CALLS[c.kind] || D.CALLS.staff)[0])}</b><small>Asked ${esc(UI.ago(c.at))} ago. Someone is on the way.</small></span><button class="btn xs ghost" data-ccancel="${esc(c.id)}">Cancel</button></div>`).join('')}</div>` : ''}
+        <div class="call-opts">${Object.keys(D.CALLS).map((k) => `<button class="call-k" data-ckind="${k}" aria-pressed="${open.some((c) => c.kind === k)}">${callIc(k)}<b>${esc(D.CALLS[k][0])}</b></button>`).join('')}</div>`;
+    };
+    draw(); m.refresh = draw;
+    m.el.addEventListener('click', async (e) => {
+      const k = e.target.closest('[data-ckind]'), x = e.target.closest('[data-ccancel]');
+      if (x) { try { await D.api.patchCall(x.dataset.ccancel, { status: 'cancelled', doneAt: Date.now() }); toast('Request cancelled'); } catch (er) { /* handled globally */ } draw(); refresh(); return; }
+      if (!k) return;
+      const kind = k.dataset.ckind;
+      if (D.openCalls(S().calls).some((c) => c.table === t && c.kind === kind)) { toast('Already asked. Someone is on the way.', 'info'); return; }
+      k.disabled = true;
+      try {
+        await D.api.putCall({ id: D.rid('call-'), table: t, kind, at: Date.now(), status: 'open', by: who() });
+        toast(kind === 'bill' ? `We’ll bring the bill to Table ${t}` : kind === 'water' ? `Water is on the way to Table ${t}` : `A server is on the way to Table ${t}`, 'ok');
+        m.close(); refresh();
+      } catch (er) { k.disabled = false; toast('Could not reach the staff. Please wave to them.', 'bad'); }
     });
   }
   function onReady(o) {
@@ -5803,6 +6014,7 @@ const Cust = (() => {
     if ((el = g('[data-ldec]'))) return bumpLine(el.dataset.ldec, -1);
     if ((el = g('[data-fav]'))) return toggleSaved(el.dataset.fav);
     if ((el = g('[data-open]'))) return dishSheet(el.dataset.open);
+    if ((el = g('[data-rate]'))) { const [rid, k] = el.dataset.rate.split(':'); return rateSheet(rid, +k); }
     if ((el = g('[data-order]'))) return orderSheet(el.dataset.order);
     if ((el = g('[data-note]'))) return noteSheet(el.dataset.note);
     if ((el = g('[data-cat]'))) {
@@ -5830,6 +6042,7 @@ const Cust = (() => {
     else if (a === 'dinein') { cart.type = 'dine-in'; saveCart(); refresh(); toast(`Ordering to Table ${cart.table}`); }
     else if (a === 'clear-cart') { cart.lines = []; saveCart(); refresh(); }
     else if (a === 'place') place(el);
+    else if (a === 'call') callSheet();
   }
   function onInput(e) {
     if (e.target.matches('[data-in=q]')) { q = e.target.value; const list = $('#c-list', root); if (list) list.innerHTML = listHtml(); $$('[data-cat]', root).forEach((b) => b.setAttribute('aria-pressed', b.dataset.cat === cat && !q.trim())); }
@@ -5849,7 +6062,7 @@ const Cust = (() => {
   function show(v, opts = {}) {
     document.body.classList.add('c-mode');
     root.onclick = onClick; root.oninput = onInput; root.onchange = onChange; root.onsubmit = onSubmit; root.onkeydown = onKey;
-    if (opts.table) { cart.table = opts.table; cart.type = 'dine-in'; cart.tableAt = Date.now(); saveCart(); }
+    if (opts.table) { cart.table = opts.table; cart.type = 'dine-in'; cart.tableAt = Date.now(); cart.scan = { table: opts.table, at: Date.now() }; saveCart(); }
     if (opts.online) { cart.type = 'takeaway'; saveCart(); }
     if (VR.isOpen()) VR.close();
     view = ['home', 'menu', 'cart', 'orders', 'account', 'saved'].includes(v) ? v : 'home';
@@ -5940,7 +6153,7 @@ const Staff = (() => {
   const href = (p) => '#staff' + (p === 'orders' ? '' : '-' + p);
   let root = null, page = 'orders', unlocked = false, navOpen = false, ticker = 0, pinBuf = '', audioOk = false;
   let custUnwatch = null, custAdapter = null, drawer = null, cdlg = null, soundOn = true, primed = false, lastPage = '', jumpIO = null;
-  const seen = new Set(), payWas = new Map();
+  const seen = new Set(), payWas = new Map(), seenCalls = new Set();
   const pos = { lines: [], type: 'dine-in', table: '', disc: '', discMode: 'pct', cat: 'All', q: '', phone: '', usePts: false, useRew: false };
   const qf = { src: 'all' }, bf = { range: 'today', status: 'all', src: 'all', q: '' }, mf = { q: '', cat: 'All' }, sf = { tab: 'items', q: '' }, rf = { range: '7d' }, cf = { q: '', seg: 'all', sort: 'last' };
   try { unlocked = sessionStorage.getItem('km.staff') === '1'; } catch (e) { unlocked = false; }
@@ -6018,6 +6231,21 @@ const Staff = (() => {
       <a href="#staff-pos" class="${page === 'pos' ? 'on' : ''}" ${page === 'pos' ? 'aria-current="page"' : ''}>${icon('register', 'sm')}<span class="l">Counter billing</span><span class="s">Billing</span></a>`;
   }
   const stockTool = (c) => `${icon('box', 'sm')}<span>Stock in/out</span>${c.out ? `<b>${c.out} out</b>` : ''}`;
+  // calls from tables (a server, the bill, water) and guest ratings
+  const callTxt = (c) => `Table ${c.table} ${(D.CALLS[c.kind] || D.CALLS.staff)[1]}`;
+  const callIc = (k) => icon(k === 'bill' ? 'receipt' : k === 'water' ? 'water' : 'service');
+  const callsPill = () => { const l = D.openCalls(S().calls); return l.length ? `<a class="s-calls" href="#staff" title="Calls from tables">${icon('service', 'sm')}<span>${esc(l.length === 1 ? callTxt(l[0]) : `${l.length} tables need you`)}</span></a>` : ''; };
+  const starsOf = (n) => `<span class="fb-stars" role="img" aria-label="${Math.round(n * 10) / 10} out of 5 stars">${[1, 2, 3, 4, 5].map((k) => icon('star', k <= Math.round(n) ? 'fill' : '')).join('')}</span>`;
+  function callStrip() {
+    const l = D.openCalls(S().calls);
+    if (!l.length) return '';
+    return `<div class="calls" role="region" aria-label="Calls from tables">${l.map((c) => {
+      const o = c.kind === 'bill' ? S().orders.find((x) => x.table === c.table && x.createdAt >= D.startOfDay() && owing(x)) : null;
+      return `<div class="call-c ${esc(c.kind)}"><span class="call-ic">${callIc(c.kind)}</span><span class="grow"><b>${esc(callTxt(c))}</b><small>Waiting <span class="tm" data-since="${c.at}">${UI.mmss(c.at)}</span></small></span>
+        ${o ? `<button class="btn sm ghost" data-bill="${esc(o.id)}">${icon('receipt', 'sm')}Bill ${D.money(o.total)}</button>` : ''}<button class="btn sm ok" data-calldone="${esc(c.id)}">${icon('check', 'sm')}Done</button></div>`;
+    }).join('')}</div>`;
+  }
+  async function callDone(id) { try { await D.api.patchCall(id, { status: 'done', doneAt: Date.now() }); toast('Done', 'ok', 1400); } catch (e) { /* handled globally */ } }
   function shell(body) {
     const st = S(), c = counts();
     const sync = st.mode === 'cloud' ? (st.error ? ['err', 'Sync problem, retrying'] : st.synced ? ['ok', 'Synced across devices'] : ['', 'Connecting…']) : st.mode === 'connecting' ? ['', 'Connecting…'] : ['', 'Saved on this device'];
@@ -6035,6 +6263,7 @@ const Staff = (() => {
           <button class="s-menu" data-a="nav" aria-label="Open the menu">${icon('menu')}</button>
           <nav class="s-modes" aria-label="Billing mode">${modeTabs(c)}</nav>
           <span class="grow"></span>
+          <span class="s-callw">${callsPill()}</span>
           <button class="s-tool" data-a="stock">${stockTool(c)}</button>
           <button class="s-tool icon" data-a="sound" aria-pressed="${soundOn}" aria-label="${soundOn ? 'Order sounds are on. Turn off' : 'Order sounds are off. Turn on'}" title="${soundOn ? 'Order sounds on' : 'Order sounds off'}">${icon(soundOn ? 'sound' : 'mute', 'sm')}</button>
           <span class="s-clock"><b data-clock>${esc(D.time12(Date.now()))}</b><small>${esc(D.dateShort(Date.now()))}</small></span>
@@ -6049,6 +6278,7 @@ const Staff = (() => {
     const l = $('.s-links', root); if (l) l.innerHTML = railLinks(c);
     const m = $('.s-modes', root); if (m) m.innerHTML = modeTabs(c);
     const t = $('.s-tool[data-a=stock]', root); if (t) t.innerHTML = stockTool(c);
+    const w = $('.s-callw', root); if (w) w.innerHTML = callsPill();
   }
   const head = (title, sub, acts = '') => `<div class="s-head"><div class="grow"><h1>${title}</h1>${sub ? `<p>${sub}</p>` : ''}</div>${acts ? `<div class="s-acts">${acts}</div>` : ''}</div>`;
   function modeBanner() {
@@ -6156,9 +6386,11 @@ const Staff = (() => {
     const lane = (k, t, f) => { const l = list.filter(f); return `<section class="lane lane-${k}" aria-label="${t}"><h2><span>${t}</span><b>${l.length}</b></h2><div class="lane-b">${l.length ? l.map(ticket).join('') : `<p class="lane-none">${LANE_NOTE[k]}</p>`}</div></section>`; };
     const done = S().orders.filter((o) => o.createdAt >= sod && o.status === 'served' && paid(o)).slice(0, 12);
     const alertsBtn = UI.canNotify() && Notification.permission === 'default' ? `<button class="btn ghost sm" data-a="alerts">${icon('bell', 'sm')}Desktop alerts</button>` : '';
+    const tw = set().takeaway !== false, twOpen = D.openState(set()).open;
+    const twBtn = `<button class="btn ghost sm tw-btn${tw && twOpen ? '' : ' off'}" data-a="takeaway" aria-pressed="${tw}" title="${tw ? 'Pause online takeaway orders' : 'Take online takeaway orders again'}"><i></i>${tw ? (twOpen ? 'Takeaway on' : 'Takeaway closed now') : 'Takeaway paused'}</button>`;
     return head('Online &amp; QR orders', `Oldest first. Timers turn amber, then red after ${esc(set().waitAlert || 15)} minutes. Ready alerts the guest’s phone; Paid sends the bill to their app.`,
-        `<div class="seg" role="group" aria-label="Show orders from">${[['all', 'All'], ['table', 'Table QR'], ['online', 'Online'], ['counter', 'Counter']].map(([k, l]) => `<button data-qf="${k}" aria-pressed="${qf.src === k}">${l}<small>${cnt(k)}</small></button>`).join('')}</div>${alertsBtn}`) +
-      `<div class="q-stats">
+        `<div class="seg" role="group" aria-label="Show orders from">${[['all', 'All'], ['table', 'Table QR'], ['online', 'Online'], ['counter', 'Counter']].map(([k, l]) => `<button data-qf="${k}" aria-pressed="${qf.src === k}">${l}<small>${cnt(k)}</small></button>`).join('')}</div>${twBtn}${alertsBtn}`) +
+      `${callStrip()}<div class="q-stats">
         <div><small>In the queue</small><b>${list.length}</b></div>
         <div><small>Longest wait</small><b>${oldest ? `<span class="tm" data-since="${oldest}">${UI.mmss(oldest)}</span>` : '–'}</b></div>
         <div><small>Average time to ready today</small><b>${avg != null ? mins(avg) : '–'}</b></div>
@@ -6588,6 +6820,7 @@ const Staff = (() => {
           <div class="row wrap" style="gap:6px">${stChip(o)}${payCell(o)}${o.demo ? chip('', 'Sample') : ''}</div>
           <ol class="bd-log">${(o.log || []).map((l) => `<li><b>${esc(LOG[l.s] || l.s)}</b><span>${esc(D.time12(l.at))}${l.s !== 'new' ? ` · ${esc(UI.mmss(o.createdAt, l.at))} after ordering` : ''}</span></li>`).join('')}${p.status === 'paid' && p.at ? `<li class="paid"><b>Paid by ${esc(PAY[p.method] || '')}</b><span>${esc(D.time12(p.at))}${p.change ? ` · change ${esc(D.money(p.change))}` : ''}</span></li>` : ''}</ol>
           ${o.pickupAt ? `<p class="fine">${icon('clock', 'sm')} Pick up around ${esc(D.time12(o.pickupAt))}</p>` : ''}
+          ${o.rating ? `<div class="bd-rate">${starsOf(o.rating.stars)}${o.rating.text ? `<p>“${esc(o.rating.text)}”</p>` : ''}<small>Guest’s rating, ${esc(D.dateShort(o.rating.at))}, ${esc(D.time12(o.rating.at))}</small></div>` : ''}
         </div><div class="bd-bill">${Invoice.lines(o, set())}</div></div>`,
       actions: acts,
     });
@@ -6627,6 +6860,8 @@ const Staff = (() => {
     for (const o of up.slice(0, 5)) attn.push(`<button data-bill="${esc(o.id)}"><span class="at-ic ${o.pay.status === 'pending' ? 'warn' : 'info'}">${icon(o.pay.status === 'pending' ? 'upi' : 'receipt')}</span><span class="grow"><b>Token ${esc(o.token || '–')} ${o.pay.status === 'pending' ? 'says paid by UPI' : 'not paid'}</b><small>${esc(whereOf(o))} · ${D.money(o.total)} · ${UI.ago(o.createdAt)} ago</small></span></button>`);
     for (const s of stockIssues().slice(0, 6)) attn.push(`<a href="#staff-stock"><span class="at-ic ${s.state === 'out' ? 'bad' : 'warn'}">${icon('box')}</span><span class="grow"><b>${esc(s.name)} ${s.state === 'out' ? 'is out' : 'is running low'}</b><small>${fmtQty(Math.max(0, s.qty), s.unit)} left, reorder at ${fmtQty(s.reorder, s.unit)}</small></span></a>`);
     const soldOut = S().menu.filter((d) => d.active !== false && (d.soldOut || status(d).reason === 'stock'));
+    const fb = D.feedback(all, sod - 6 * 864e5), fbToday = D.feedback(all, sod);
+    for (const o of fbToday.list.filter((x) => x.rating.stars <= 2).slice(0, 3)) attn.push(`<button data-bill="${esc(o.id)}"><span class="at-ic bad">${icon('star')}</span><span class="grow"><b>${plural(o.rating.stars, 'star')} from ${esc(whereOf(o))}</b><small>${o.rating.text ? `“${esc(o.rating.text)}”` : 'No note'} · token ${esc(o.token || '–')}</small></span></button>`);
     if (soldOut.length) attn.push(`<button data-a="stock"><span class="at-ic bad">${icon('utensils')}</span><span class="grow"><b>${plural(soldOut.length, 'dish', 'dishes')} out of stock</b><small>${esc(soldOut.map((d) => d.name).join(', '))}</small></span></button>`);
     return head('Today', esc(D.dateLong(now)), `<a class="btn ghost" href="#staff">${icon('bell')}Orders</a><a class="btn" href="#staff-pos">${icon('plus')}New bill</a>`) + kpis +
       `<div class="dash"><div class="col">
@@ -6634,6 +6869,9 @@ const Staff = (() => {
         <div class="s-box"><h2>Last 14 days <small>Daily sales</small></h2>${columns(days, { label: 'Daily sales, last 14 days', fmtAxis: (v) => D.compact(v), maxLabels: 7, min: 10000 })}</div>
       </div><div class="col">
         <div class="s-box"><h2>Needs attention</h2>${attn.length ? `<div class="attn">${attn.join('')}</div>` : '<p class="muted">Nothing needs you right now.</p>'}</div>
+        <div class="s-box"><h2>Guest feedback <small>Last 7 days</small></h2>${fb.n ? `<div class="fb-top"><b class="fb-avg">${fb.avg.toFixed(1)}</b><span class="grow">${starsOf(fb.avg)}<small>${plural(fb.n, 'rating')}${fbToday.n ? ` · ${fbToday.n} today` : ''}</small></span></div>
+          ${fb.list.some((o) => o.rating.text) ? `<div class="fb-list">${fb.list.filter((o) => o.rating.text).slice(0, 4).map((o) => `<button class="fb-i" data-bill="${esc(o.id)}">${starsOf(o.rating.stars)}<span class="grow">“${esc(o.rating.text)}”<small>${esc(whereOf(o))} · ${esc(D.dateShort(o.rating.at))}</small></span></button>`).join('')}</div>` : ''}`
+          : '<p class="muted">No ratings yet. Guests rate an order in the app once it is served or paid.</p>'}</div>
         <div class="s-box"><h2>Top dishes today</h2>${topRows.length ? hbars(topRows, (r) => `${r.v} sold`) : '<p class="muted">No dishes sold yet today.</p>'}</div>
         <div class="s-box"><h2>Payments today <small>Paid bills</small></h2>${sumBy(payParts, (p) => p.v) ? split(payParts) : '<p class="muted">No paid bills yet today.</p>'}</div>
       </div></div>`;
@@ -7192,6 +7430,9 @@ const Staff = (() => {
           <small class="faint">Guests pay to this UPI ID from the QR on their bill. Card payments in the customer app run in test mode until a payment gateway such as Razorpay is connected on your own website.</small></div>
         <div class="s-box"><h2>Orders and the queue</h2><div class="grid2">${f('prefix', 'Order ID prefix', 'maxlength="4" style="text-transform:uppercase"')}${f('tables', 'Tables', 'inputmode="numeric"')}</div>
           ${sw('takeaway', 'Accept online takeaway orders', s.takeaway !== false)}
+          <div class="grid2"><label class="field"><span>Opens at</span><input class="in" type="time" name="opensAt" value="${esc(s.opensAt || '')}"></label><label class="field"><span>Closes at</span><input class="in" type="time" name="closesAt" value="${esc(s.closesAt || '')}"></label></div>
+          <div class="field"><span>Closed on</span><div class="days" role="group" aria-label="Closed on">${D.WEEKDAYS.map((w, i) => `<label class="day"><input type="checkbox" name="closedOn" value="${i}" ${(s.closedOn || []).map(Number).includes(i) ? 'checked' : ''}><span>${w.slice(0, 3)}</span></label>`).join('')}</div></div>
+          <small class="faint">Online takeaway orders come in only while you are open. Leave both times empty to take them all day; a closing time after midnight works too. Table orders and counter billing always work.</small>
           ${sw('timeMenus', 'Serve dishes only in their set hours', s.timeMenus !== false)}
           ${f('waitAlert', 'Turn a waiting ticket red after (minutes)', 'inputmode="numeric" maxlength="3"')}
           ${f('pin', 'Staff PIN', 'inputmode="numeric" maxlength="4"')}</div>
@@ -7221,7 +7462,10 @@ const Staff = (() => {
       takeaway: v('takeaway'), waitAlert: int('waitAlert', 1, 120, 15), loyalty: v('loyalty'), earnPer: int('earnPer', 1, 10000, 20), minRedeem: int('minRedeem', 0, 100000, 50),
       stamps: v('stamps'), stampMin: num('stampMin', 0, 100000, 200), stampMax: num('stampMax', 1, 20, 1), stampGoal: num('stampGoal', 2, 50, 8),
       stampValue: num('stampValue', 1, 100000, 150), stampReward: v('stampReward').replace(/\s+/g, ' ').slice(0, 60), stampDays: num('stampDays', 0, 3650, 0),
+      opensAt: v('opensAt'), closesAt: v('closesAt'), closedOn: Array.from(fm.querySelectorAll('[name=closedOn]:checked')).map((x) => +x.value),
     };
+    if (!patch.opensAt !== !patch.closesAt) return toast('Set both the opening and the closing time, or leave both empty', 'warn');
+    if (patch.closedOn.length === 7) return toast('Leave at least one day open', 'warn');
     if (!patch.name) return toast('Enter the café name', 'warn');
     if (!/^\d{4}$/.test(patch.pin)) return toast('The staff PIN needs 4 digits', 'warn');
     if (patch.upiId && !/^[\w.-]{2,}@[a-zA-Z]{2,}$/.test(patch.upiId)) return toast('That UPI ID doesn’t look right, for example yourcafe@okaxis', 'warn');
@@ -7235,6 +7479,7 @@ const Staff = (() => {
     if (a === 'lock') { unlocked = false; navOpen = false; try { sessionStorage.removeItem('km.staff'); } catch (e) { /* ignore */ } if (custUnwatch) { custUnwatch(); custUnwatch = null; custAdapter = null; } UI.closeAll(); render(); }
     if (a === 'nav') { navOpen = !navOpen; const el = $('.sapp', root); if (el) el.classList.toggle('nav-open', navOpen); }
     if (a === 'sound') { soundOn = !soundOn; try { localStorage.setItem('km.staff.sound', soundOn ? '1' : '0'); } catch (e) { /* ignore */ } if (soundOn) { UI.unlockAudio(); UI.chime('new'); } const b = $('[data-a=sound]', root); if (b) { b.setAttribute('aria-pressed', soundOn); b.innerHTML = icon(soundOn ? 'sound' : 'mute', 'sm'); b.title = soundOn ? 'Order sounds on' : 'Order sounds off'; } toast(soundOn ? 'Order sounds on' : 'Order sounds off', 'info', 1600); }
+    if (a === 'takeaway') { const on = set().takeaway === false; try { await D.api.setSettings({ takeaway: on }); toast(on ? 'Online takeaway orders are on' : 'Online takeaway orders are paused. Table orders still come in.', on ? 'ok' : 'warn'); } catch (e) { /* handled globally */ } }
     if (a === 'alerts') { const r = await UI.askNotify(); toast(r === 'granted' ? 'Desktop alerts are on for new orders' : 'Alerts are blocked. Allow notifications for this site in the browser settings.', r === 'granted' ? 'ok' : 'warn', 3600); render(); }
     if (a === 'stock') stockDrawer();
     if (a === 'jump') { const t = $('[data-ticket]', root); if (t) t.scrollIntoView({ behavior: UI.reduceMotion() ? 'auto' : 'smooth', block: 'start' }); }
@@ -7291,6 +7536,7 @@ const Staff = (() => {
     if ((el = g('[data-collect]'))) return collect(el.dataset.collect);
     if ((el = g('[data-cancel]'))) return cancelOrder(el.dataset.cancel);
     if ((el = g('[data-kot]'))) { const o = S().orders.find((x) => x.id === el.dataset.kot); if (o) kot(o); return; }
+    if ((el = g('[data-calldone]'))) return callDone(el.dataset.calldone);
     if ((el = g('[data-bill]'))) return billDialog(el.dataset.bill);
     if ((el = g('[data-qf]'))) { qf.src = el.dataset.qf; return render(); }
     if ((el = g('[data-padd]'))) {
@@ -7376,9 +7622,16 @@ const Staff = (() => {
     UI.sysNotify(t, (o.items || []).map((l) => `${l.qty}× ${l.name}`).join(', '), 'order-' + o.id);
     UI.flashTitle(t);
   }
+  function callAlert(c) {
+    const t = callTxt(c);
+    toast(t, 'warn', 9000, page === 'orders' ? null : { label: 'View', onClick: () => { location.hash = 'staff'; } });
+    if (soundOn) UI.chime('new');
+    UI.sysNotify(t, 'Press Done on the Orders screen once someone is on the way.', 'call-' + c.id);
+    UI.flashTitle(t);
+  }
   function watch() {
     const list = S().orders;
-    if (!primed) { if (S().ready && (S().mode !== 'cloud' || S().synced)) { for (const o of list) { seen.add(o.id); payWas.set(o.id, o.pay && o.pay.status); } primed = true; } return; }
+    if (!primed) { if (S().ready && (S().mode !== 'cloud' || S().synced)) { for (const o of list) { seen.add(o.id); payWas.set(o.id, o.pay && o.pay.status); } for (const c of S().calls) seenCalls.add(c.id); primed = true; } return; }
     const here = unlocked && document.body.classList.contains('s-mode');
     for (const o of list) {
       const ps = o.pay && o.pay.status;
@@ -7391,6 +7644,11 @@ const Staff = (() => {
         payWas.set(o.id, ps);
         if (here && ps === 'pending' && o.pay.claimed) { toast(`Token ${o.token || o.id} says they paid ${D.money(o.total)} by UPI. Confirm it.`, 'info', 7000, { label: 'Confirm', onClick: () => collect(o.id) }); if (soundOn) UI.chime('new'); }
       }
+    }
+    for (const c of D.openCalls(S().calls)) {
+      if (seenCalls.has(c.id)) continue;
+      seenCalls.add(c.id);
+      if (here && Date.now() - c.at < 5 * 60000) callAlert(c);
     }
   }
 
