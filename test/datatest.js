@@ -1,6 +1,6 @@
 const fs = require('fs'), vm = require('vm');
 const mem = {}; const localStorage = { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: (k) => { delete mem[k]; } };
-const ctx = { console, Math, Date, Intl, JSON, Object, Array, Number, String, Map, Set, Promise, setTimeout, clearTimeout, queueMicrotask, Infinity, window: { localStorage, addEventListener: () => {} }, document: {}, Float32Array, Float64Array, Int32Array, Uint8Array, Uint16Array, Uint32Array, parseInt };
+const ctx = { console, Math, Date, Intl, JSON, Object, Array, Number, String, Map, Set, Promise, setTimeout, clearTimeout, queueMicrotask, Infinity, window: { localStorage, addEventListener: () => {} }, document: {}, Float32Array, Float64Array, Int32Array, Uint8Array, Uint16Array, Uint32Array, parseInt, encodeURIComponent };
 vm.createContext(ctx);
 const path = require('path'); const rd = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
 vm.runInContext(rd('engine.js') + rd('data.js') + '\nthis.Data = Data;', ctx);
@@ -126,6 +126,38 @@ assert(D.cleanRating(9).stars === 5 && D.cleanRating(0).stars === 1 && D.cleanRa
 const now0 = T(9, 12), calls = [{ id: 'a', table: 2, kind: 'bill', at: now0 - 60000, status: 'open' }, { id: 'b', table: 3, kind: 'staff', at: now0 - 120000, status: 'open' }, { id: 'c', table: 4, kind: 'water', at: now0 - 30000, status: 'done' }, { id: 'd', table: 5, kind: 'staff', at: now0 - 3 * 36e5, status: 'open' }];
 assert(D.openCalls(calls, now0).map((c) => c.id).join() === 'b,a', 'open calls, oldest first; done and stale calls are left out');
 
+// back office: the day report and the cash drawer, expenses, supplier orders (9 Dec 2026)
+const dk = '2026-12-09', zb = (no, h, total, pay, extra) => Object.assign({ id: 'VC-' + no, no, inv: 'VC/26-27/' + no, createdAt: T(9, h), status: 'served', source: 'pos', type: 'dine-in', sub: total, disc: 0, taxable: total, cgst: 0, sgst: 0, round: 0, total, items: [{ name: 'Tea', price: total / 100, qty: 1 }], pay }, extra);
+const day0 = [
+  zb(1001, 9, 20000, { method: 'cash', status: 'paid', at: T(9, 9, 5) }),
+  zb(1002, 10, 30000, { method: 'upi', status: 'paid', at: T(9, 10, 5) }),
+  zb(1003, 11, 15000, { method: 'cash', status: 'refunded', at: T(9, 11, 5), refundAt: T(9, 11, 30) }, { status: 'cancelled' }),
+  zb(1004, 23, 40000, { method: 'cash', status: 'paid', at: T(10, 0, 10) }), // paid after midnight: the cash counts the next day
+  zb(1000, 21, 10000, { method: 'cash', status: 'refunded', at: T(8, 21, 5), refundAt: T(9, 8) }, { createdAt: T(8, 21), status: 'cancelled' }), // yesterday's cash, refunded this morning
+  zb(1005, 12, 12000, { method: 'counter', status: 'unpaid' }, { source: 'portal', type: 'takeaway' }),
+];
+const ex0 = [{ at: T(9, 8), amount: 5000, cat: 'dairy', method: 'cash' }, { at: T(9, 14), amount: 20000, cat: 'rent', method: 'bank' }, { at: T(10, 9), amount: 999, cat: 'gas', method: 'cash' }];
+const rp = D.dayReport(day0, ex0, dk, 100000);
+assert(rp.bills === 4 && rp.cancelled === 1 && rp.first === 'VC/26-27/1001' && rp.last === 'VC/26-27/1005' && rp.gross === 102000, 'day report: the bills issued that day, cancelled ones apart, and the invoice range');
+assert(rp.pay.cash === 35000 && rp.pay.upi === 30000 && rp.refunds === 25000 && rp.cashBack === 25000 && rp.unpaid === 12000 && rp.owing === 1, 'payments and refunds count on the day the money moved: ' + JSON.stringify([rp.pay, rp.refunds]));
+assert(rp.exp.total === 25000 && rp.cashExp === 5000 && rp.expected === 105000, 'expected cash = opening cash + cash sales - cash refunds - cash expenses: ' + rp.expected);
+assert(rp.src.counter === 90000 && rp.src.online === 12000 && rp.items[0].name === 'Tea' && rp.items[0].qty === 4, 'sales by where they came from, and the top dishes');
+const rp2 = D.dayReport(day0, ex0, '2026-12-10', 0);
+assert(rp2.bills === 0 && rp2.pay.cash === 40000 && rp2.cashExp === 999 && rp2.expected === 39001, 'a bill paid after midnight counts in the next day’s drawer');
+const cl0 = [{ day: '2026-12-07', keep: 150000 }, { day: '2026-12-08', keep: 200000 }, { day: dk, keep: 1 }];
+assert(D.floatFor(cl0, dk) === 200000 && D.floatFor(cl0, '2026-12-08') === 150000 && D.floatFor([], dk) === 0, 'the opening cash is what the last close kept in the drawer');
+assert(D.cashCount({ 500: 3, 100: '2', 10: -1, 7: 5 }, '12.5') === 171250 && D.cashCount({}, '') === 0, 'notes and coins add up; odd entries are ignored');
+const sp0 = D.spend(ex0, T(9, 0), T(10, 0));
+assert(sp0.n === 2 && sp0.total === 25000 && sp0.running === 20000 && sp0.stock === 5000 && sp0.cash === 5000 && sp0.byCat[0][0] === 'rent', 'spending splits ingredients from running costs');
+const ce = D.cleanExpense({ amount: 12345.6, cat: 'nope', method: 'constructor', note: '  a   b ', ing: 'milk' });
+assert(ce.amount === 12346 && ce.cat === 'other' && ce.method === 'cash' && ce.note === 'a b' && ce.ing === 'milk' && /^ex_/.test(ce.id), 'expenses are cleaned before they are saved');
+const wa = D.waOrder('Vista Cafe', ['Milk: 16 L', 'Curd: 2 kg'], '+91 98765 43210');
+assert(wa.url.startsWith('https://wa.me/919876543210?text=Hello%2C%20this%20is%20Vista%20Cafe.') && decodeURIComponent(wa.url.split('text=')[1]) === wa.text && wa.text.includes('\n- Curd: 2 kg\n'), 'a WhatsApp order goes to the supplier’s number');
+assert(D.waOrder('X', ['a'], '').url.startsWith('https://wa.me/?text='), 'without a number WhatsApp asks who to send the order to');
+assert(D.supplierPhone({ suppliers: [{ name: 'Local Dairy ', phone: '9876543210' }] }, 'local dairy') === '9876543210' && D.supplierPhone({ suppliers: 'x' }, 'a') === '' && D.supplierPhone({}, '') === '', 'a supplier’s number is found by name');
+const sx = D.sampleExpenses(40, T(9, 12));
+assert(sx.length > 40 && sx.every((x) => x.demo && x.at < T(9, 0) && x.amount > 0) && sx.filter((x) => x.cat === 'rent' && /Rent/.test(x.note)).length === 2, 'sample spending: before today, marked as samples, rent on the 1st');
+
 (async () => {
   const r1 = await D.signIn({ name: 'Asha', phone: '98765 43210', pin: '1234' });
   assert(r1.ok && r1.created && r1.customer.pin !== '1234' && r1.customer.pin.length === 64, 'new phone creates an account with a hashed PIN');
@@ -157,4 +189,12 @@ assert(D.openCalls(calls, now0).map((c) => c.id).join() === 'b,a', 'open calls, 
   assert(m2.pancakes.name === 'Blueberry Pancakes' && m2.pancakes.from === '' && m2.pancakes.photo === 'blueberry-pancakes' && m2.fries.name === 'Masala Fries' && m2.fries.photo === 'french-fries', 'starter dishes get photos; names change only where the café never edited them');
   assert(m2['club-sandwich'].category === 'Sandwiches & wraps' && m2.samosa.category === 'Street food' && m2.pancakes.sort === byId.pancakes.sort, 'categories and order follow the new menu');
   assert(S.stock.length === 96 && Number(S.settings.menuVer) === D.MENU_VER && !(await D.upgrade()), 'ingredients added once');
+
+  // the expense book and the day closes on this device; data saved by an older version starts with empty books
+  assert(Array.isArray(S.expenses) && !S.expenses.length && Array.isArray(S.closes) && S.books, 'older saved data opens with an empty expense book');
+  await D.api.putExpenses([D.cleanExpense({ id: 'ex_t', amount: 100, cat: 'gas', method: 'cash', at: 5 })]);
+  await D.api.putClose({ day: dk, counted: 1, keep: 0 }); await D.api.putClose({ day: dk, counted: 2, keep: 0 }); await D.api.putClose({ day: '2026-12-08', counted: 3, keep: 0 });
+  assert(S.expenses.some((x) => x.id === 'ex_t') && S.closes.filter((c) => c.day === dk).length === 1 && S.closes[0].day === dk && S.closes[0].counted === 2, 'one close per day, newest first; counting again replaces it');
+  await D.api.delExpenses(['ex_t']);
+  assert(!D.state.expenses.some((x) => x.id === 'ex_t'), 'an expense can be deleted');
 })();

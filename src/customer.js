@@ -1057,13 +1057,15 @@ const Invoice = (() => {
       <div class="hr"></div>
       <div class="c small">SAC ${esc(s.sac || '996331')} Restaurant service<br>No service charge levied. Thank you!</div></div>`;
   }
-  function html(o, s) {
-    return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(o.id)} bill</title><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=Archivo:wdth,wght@112,800&family=Instrument+Serif:ital@1&display=swap" rel="stylesheet"><style>
+  // a printable page in the bill's style: a bill, or the day-end report
+  function doc(title, inner) {
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=Archivo:wdth,wght@112,800&family=Instrument+Serif:ital@1&display=swap" rel="stylesheet"><style>
       body{margin:0;padding:24px;background:#EDEDEF;font-family:Inter,system-ui,-apple-system,'Segoe UI',sans-serif}
       .receipt{font-size:12.5px;line-height:1.5;background:#fff;color:#0B0B0C;max-width:320px;margin:0 auto;padding:18px 16px;border-radius:6px;font-variant-numeric:tabular-nums}
       .c{text-align:center}h3{font-family:Archivo,'Arial Black',sans-serif;font-weight:800;font-stretch:112%;font-size:21px;line-height:1.05;letter-spacing:-.02em;text-transform:uppercase;margin:0}.tg{font-family:'Instrument Serif',Georgia,serif;font-style:italic;font-size:18px;line-height:1.1;margin:0 0 4px}.hr{border-top:1.5px dotted #A1A1A6;margin:9px 0}
       table{width:100%;border-collapse:collapse}td{padding:1px 0;vertical-align:top}td.r{text-align:right;white-space:nowrap}.tot td{font-weight:700;font-size:14px}.small{font-size:11px;color:#6C6C70}
-      @media print{body{background:#fff;padding:0}.receipt{max-width:none}}</style></head><body>${lines(o, s)}</body></html>`;
+      @media print{body{background:#fff;padding:0}.receipt{max-width:none}}</style></head><body>${inner}</body></html>`;
   }
-  return { lines, html, payLabel };
+  const html = (o, s) => doc(`${o.id} bill`, lines(o, s));
+  return { lines, html, doc, payLabel };
 })();

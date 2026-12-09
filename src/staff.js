@@ -1,6 +1,7 @@
 'use strict';
 /* Billing software for the counter: online and QR orders with tokens and live timers, counter billing (POS), bills,
-   today's dashboard, menu with stock in/out switches, recipe-based stock, customers and points, reports, table QR codes, setup. */
+   today's dashboard, the day close (cash count, expenses, day-end report), menu with stock in/out switches, recipe-based stock
+   with supplier orders, customers and points, reports, table QR codes, setup. */
 const Staff = (() => {
   const { $, $$, esc, icon, vmark, toast, modal, confirmBox } = UI;
   const D = Data;
@@ -8,11 +9,11 @@ const Staff = (() => {
   const C = { upi: '#1570EF', card: '#0B0B0C', cash: '#22884F', bar: '#1C1C1E', barSoft: '#D9D9DC', grid: '#EFEFF1', axis: '#A1A1A6', base: '#E3E3E6' };
   const PAY = { cash: 'Cash', upi: 'UPI', card: 'Card', counter: 'At the counter' };
   const PAGES = [
-    ['orders', 'bell', 'Orders'], ['pos', 'register', 'Billing'], ['bills', 'receipt', 'Bills'], ['today', 'home', 'Today'],
+    ['orders', 'bell', 'Orders'], ['pos', 'register', 'Billing'], ['bills', 'receipt', 'Bills'], ['today', 'home', 'Today'], ['close', 'wallet', 'Day close'],
     ['menu', 'utensils', 'Menu'], ['stock', 'box', 'Stock'], ['customers', 'users', 'Customers'], ['reports', 'chart', 'Reports'],
     ['tables', 'qr', 'Tables & QR'], ['setup', 'sliders', 'Setup'],
   ];
-  const ALIAS = { billing: 'pos', overview: 'today', kitchen: 'orders' };
+  const ALIAS = { billing: 'pos', overview: 'today', kitchen: 'orders', expenses: 'close', dayclose: 'close' };
   const href = (p) => '#staff' + (p === 'orders' ? '' : '-' + p);
   let root = null, page = 'orders', unlocked = false, navOpen = false, ticker = 0, pinBuf = '', audioOk = false;
   let custUnwatch = null, custAdapter = null, drawer = null, cdlg = null, soundOn = true, primed = false, lastPage = '', jumpIO = null;
@@ -56,7 +57,7 @@ const Staff = (() => {
     return [0, now + 1];
   }
   const inRange = (o, [a, b]) => o.createdAt >= a && o.createdAt < b;
-  const csv = (rows) => rows.map((r) => r.map((v) => { const s = String(v == null ? '' : v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(',')).join('\n');
+  const csv = (rows) => rows.map((r) => r.map((v) => { let s = String(v == null ? '' : v); if (/^[=+@\t\r]/.test(s) || (/^-/.test(s) && isNaN(+s))) s = "'" + s; return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(',')).join('\n');
   const slug = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/[\s_]+/g, '-').replace(/-+/g, '-').slice(0, 40) || 'item';
 
   /* ---------------- lock ---------------- */
@@ -154,9 +155,9 @@ const Staff = (() => {
   function render() {
     if (!root) return;
     if (!unlocked) return lockScreen();
-    if (S().ready && custAdapter !== D.api.adapter) { if (custUnwatch) custUnwatch(); custUnwatch = D.api.watchCustomers(); custAdapter = D.api.adapter; }
+    if (S().ready && custAdapter !== D.api.adapter) { if (custUnwatch) custUnwatch(); const u1 = D.api.watchCustomers(), u2 = D.api.watchBooks(); custUnwatch = () => { u1(); u2(); }; custAdapter = D.api.adapter; }
     const y = lastPage === page ? window.scrollY : 0; lastPage = page;
-    const pages = { orders, pos: billing, bills, today, menu: menuPage, stock: stockPage, customers, reports, tables, setup };
+    const pages = { orders, pos: billing, bills, today, close: closePage, menu: menuPage, stock: stockPage, customers, reports, tables, setup };
     const body = S().ready ? (pages[page] || orders)() : `<div class="empty"><span class="empty-ic spin">${icon('cup')}</span><h2>Loading café data</h2></div>`;
     root.innerHTML = shell(modeBanner() + body);
     bindCharts(); watchJump();
@@ -202,7 +203,7 @@ const Staff = (() => {
       const x = pl + i * slot + (slot - bw) / 2, h = (d.v / top) * ih, y = pt + ih - h, r = Math.min(4, h / 2, bw / 2);
       const path = h > 0.5 ? `M${x},${pt + ih} V${y + r} Q${x},${y} ${x + r},${y} H${x + bw - r} Q${x + bw},${y} ${x + bw},${y + r} V${pt + ih} Z` : '';
       g += `<g data-tip="${esc(d.tip || '')}"><rect x="${pl + i * slot}" y="${pt}" width="${slot}" height="${ih}" fill="transparent"/>${path ? `<path d="${path}" fill="${d.hl === false ? C.barSoft : C.bar}"/>` : ''}</g>`;
-      if (i % every === 0 || i === n - 1) g += `<text x="${pl + i * slot + slot / 2}" y="${H - 8}" text-anchor="middle" font-size="11" fill="${C.axis}">${esc(d.l)}</text>`;
+      if (i === n - 1 || (i % every === 0 && (n - 1 - i) * slot >= 40)) g += `<text x="${pl + i * slot + slot / 2}" y="${H - 8}" text-anchor="middle" font-size="11" fill="${C.axis}">${esc(d.l)}</text>`;
     });
     g += `<line x1="${pl}" x2="${W - pr}" y1="${pt + ih}" y2="${pt + ih}" stroke="${C.base}" stroke-width="1"/>`;
     return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label || 'Chart')}">${g}</svg></div>`;
@@ -726,7 +727,9 @@ const Staff = (() => {
     const fb = D.feedback(all, sod - 6 * 864e5), fbToday = D.feedback(all, sod);
     for (const o of fbToday.list.filter((x) => x.rating.stars <= 2).slice(0, 3)) attn.push(`<button data-bill="${esc(o.id)}"><span class="at-ic bad">${icon('star')}</span><span class="grow"><b>${plural(o.rating.stars, 'star')} from ${esc(whereOf(o))}</b><small>${o.rating.text ? `“${esc(o.rating.text)}”` : 'No note'} · token ${esc(o.token || '–')}</small></span></button>`);
     if (soldOut.length) attn.push(`<button data-a="stock"><span class="at-ic bad">${icon('utensils')}</span><span class="grow"><b>${plural(soldOut.length, 'dish', 'dishes')} out of stock</b><small>${esc(soldOut.map((d) => d.name).join(', '))}</small></span></button>`);
-    return head('Today', esc(D.dateLong(now)), `<a class="btn ghost" href="#staff">${icon('bell')}Orders</a><a class="btn" href="#staff-pos">${icon('plus')}New bill</a>`) + kpis +
+    const yk = D.dayKey(sod - 1), yb = D.dayBounds(yk);
+    if (S().books && all.some((o) => o.createdAt >= yb[0] && o.createdAt < yb[1] && sales(o)) && !closeOf(yk)) attn.unshift(`<a href="#staff-close" data-kday="${yk}"><span class="at-ic warn">${icon('wallet')}</span><span class="grow"><b>Yesterday is not closed</b><small>Count the cash and print the day report</small></span></a>`);
+    return head('Today', esc(D.dateLong(now)), `<a class="btn ghost" href="#staff-close">${icon('wallet')}Day close</a><a class="btn ghost" href="#staff">${icon('bell')}Orders</a><a class="btn" href="#staff-pos">${icon('plus')}New bill</a>`) + kpis +
       `<div class="dash"><div class="col">
         <div class="s-box"><h2>Sales by hour <small>Today, GST included</small></h2>${columns(byHour, { label: 'Sales by hour today', fmtAxis: (v) => D.compact(v), min: 10000, none: 'No sales yet today' })}</div>
         <div class="s-box"><h2>Last 14 days <small>Daily sales</small></h2>${columns(days, { label: 'Daily sales, last 14 days', fmtAxis: (v) => D.compact(v), maxLabels: 7, min: 10000 })}</div>
@@ -738,6 +741,167 @@ const Staff = (() => {
         <div class="s-box"><h2>Top dishes today</h2>${topRows.length ? hbars(topRows, (r) => `${r.v} sold`) : '<p class="muted">No dishes sold yet today.</p>'}</div>
         <div class="s-box"><h2>Payments today <small>Paid bills</small></h2>${sumBy(payParts, (p) => p.v) ? split(payParts) : '<p class="muted">No paid bills yet today.</p>'}</div>
       </div></div>`;
+  }
+
+  /* ---------------- day close: the cash drawer, expenses and the day-end (Z) report ---------------- */
+  const kf = { day: '', edit: false, notes: {}, coins: '', keep: '', float: '', note: '' };
+  let kJump = false;
+  const todayKey = () => D.dayKey(Date.now());
+  const kDay = () => (/^\d{4}-\d{2}-\d{2}$/.test(kf.day) && kf.day <= todayKey() ? kf.day : todayKey());
+  const kReset = () => Object.assign(kf, { edit: false, notes: {}, coins: '', keep: '', float: '', note: '' });
+  function setKDay(day) { if (day !== kf.day) { kf.day = day; kReset(); } }
+  const closeOf = (day) => (S().closes || []).find((c) => c.day === day) || null;
+  const toPaise = (v) => Math.max(0, Math.round((parseFloat(String(v == null ? '' : v).replace(/[,\s₹]/g, '')) || 0) * 100));
+  const rs = (p) => String(Math.round(Number(p) || 0) / 100);
+  const noteCount = (n) => Math.max(0, Math.floor(Number(kf.notes[n]) || 0));
+  const counting = () => D.NOTES.some((n) => String(kf.notes[n] ?? '') !== '') || String(kf.coins) !== '';
+  const expPay = (k) => (Object.prototype.hasOwnProperty.call(D.EXP_PAY, k) ? D.EXP_PAY[k] : String(k || ''));
+  const expIc = (k) => (k === 'cash' ? 'cash' : k === 'upi' ? 'upi' : k === 'card' ? 'card' : 'wallet');
+  const diffTxt = (d) => (d == null ? ['', 'Not counted yet'] : d === 0 ? ['ok', 'Cash matches'] : d < 0 ? ['bad', `Short by ${D.money(-d, true)}`] : ['warn', `Over by ${D.money(d, true)}`]);
+  // the drawer for the chosen day: a saved close as it was counted, or the count being entered now
+  function till() {
+    const day = kDay(), c = closeOf(day), live = !c || kf.edit;
+    const float = live ? (kf.float !== '' ? toPaise(kf.float) : c ? c.float : D.floatFor(S().closes, day)) : c.float;
+    const rep = D.dayReport(S().orders, S().expenses, day, float);
+    if (!live) return { day, c, live, rep, float: c.float, cashIn: c.cashIn, cashBack: c.cashBack || 0, cashExp: c.cashExp, expected: c.expected, counted: c.counted, diff: c.diff, keep: c.keep, dep: c.counted - c.keep, changed: c.expected !== rep.expected };
+    const counted = counting() ? D.cashCount(kf.notes, kf.coins) : null;
+    const keep = kf.keep !== '' ? toPaise(kf.keep) : counted == null ? float : Math.min(counted, float);
+    return { day, c, live, rep, float, cashIn: rep.cashIn, cashBack: rep.cashBack, cashExp: rep.cashExp, expected: rep.expected, counted, diff: counted == null ? null : counted - rep.expected, keep, dep: counted == null ? null : counted - keep };
+  }
+  function closePage() {
+    if (!kf.day) kf.day = todayKey();
+    const k = till(), rep = k.rep, t0 = D.dayBounds(k.day)[0], m = (p) => D.money(p, true), [dc, dt] = diffTxt(k.diff), pr = UI.canPrint();
+    const acts = `<input class="in k-date" type="date" data-kdate value="${esc(k.day)}" max="${todayKey()}" aria-label="Day to close">
+      <button class="btn ghost" data-a="zprint">${icon(pr ? 'print' : 'download', 'sm')}Day report</button><button class="btn" data-a="exnew">${icon('plus')}Add expense</button>`;
+    const banner = k.c && !kf.edit
+      ? (k.changed ? `<div class="banner warn k-ban">${icon('alert')}<span class="grow">Bills, payments or expenses changed after this day was closed. Count the cash again to update the close.</span><button class="btn sm" data-a="kedit">Count again</button></div>`
+        : `<div class="banner ok k-ban">${icon('check')}<span class="grow">Closed at ${esc(D.time12(k.c.at))}${k.c.at >= rep.to ? ` on ${esc(D.dateShort(k.c.at))}` : ''}. ${esc(dt)}.</span></div>`)
+      : rep.owing ? `<div class="banner info k-ban">${icon('receipt')}<span class="grow">${plural(rep.owing, 'bill')} from this day ${rep.owing === 1 ? 'is' : 'are'} not paid yet (${D.money(rep.unpaid)}). Collect ${rep.owing === 1 ? 'it' : 'them'} before you count, or close with ${rep.owing === 1 ? 'it' : 'them'} unpaid.</span></div>` : '';
+    const kpis = `<div class="kpis k4">
+      <div class="kpi"><small>Sales</small><b class="money">${D.money(rep.gross)}</b><span>${plural(rep.bills, 'bill')}${rep.cancelled ? ` · ${rep.cancelled} cancelled` : ''}</span></div>
+      <div class="kpi"><small>Cash taken</small><b class="money">${D.money(rep.pay.cash)}</b><span>UPI ${D.money(rep.pay.upi)} · card ${D.money(rep.pay.card)}</span></div>
+      <div class="kpi"><small>Spent</small><b class="money">${D.money(rep.exp.total)}</b><span>${D.money(rep.exp.cash)} from the drawer</span></div>
+      <div class="kpi"><small>Expected in the drawer</small><b class="money" data-kexpk>${D.money(k.expected)}</b><span data-kkpi>${esc(dt)}</span></div></div>`;
+    const sum = `<div class="kv k-sum">
+        <div><span>Opening cash</span>${k.live ? `<label class="k-float"><span class="sr">Opening cash in rupees</span>₹<input class="in" inputmode="decimal" data-kfloat value="${esc(kf.float !== '' ? kf.float : rs(k.float))}"></label>` : `<b class="money">${m(k.float)}</b>`}</div>
+        <div><span>Cash sales</span><b class="money">+ ${m(k.cashIn)}</b></div>
+        ${k.cashBack ? `<div><span>Cash refunds</span><b class="money">− ${m(k.cashBack)}</b></div>` : ''}
+        <div><span>Cash expenses</span><b class="money">− ${m(k.cashExp)}</b></div>
+        <div class="k-tot"><span>Expected in the drawer</span><b class="money" data-kexp>${m(k.expected)}</b></div></div>`;
+    const count = k.live ? `<h3 class="k-h">Count the drawer</h3>
+      <div class="k-notes">${D.NOTES.map((n) => `<label class="k-note"><span class="k-den">₹${n}</span><span class="k-x" aria-hidden="true">×</span><input class="in" type="number" min="0" step="1" inputmode="numeric" data-knote="${n}" value="${esc(kf.notes[n] ?? '')}" placeholder="0" aria-label="Number of ₹${n} notes"><b class="money" data-knv="${n}">${m(noteCount(n) * n * 100)}</b></label>`).join('')}
+        <label class="k-note"><span class="k-den">Coins</span><span class="k-x" aria-hidden="true">₹</span><input class="in" inputmode="decimal" data-kcoins value="${esc(kf.coins)}" placeholder="0" aria-label="Coins in rupees"><b class="money" data-knv="coins">${m(toPaise(kf.coins))}</b></label></div>
+      <div class="kv k-sum">
+        <div class="k-tot"><span>Counted</span><b class="money" data-kcount>${k.counted == null ? '–' : m(k.counted)}</b></div>
+        <div><span>Difference</span><b class="k-diff ${dc}" data-kdiff>${esc(dt)}</b></div></div>
+      <div class="grid2 k-keep"><label class="field"><span>Keep in the drawer for tomorrow (₹)</span><input class="in" inputmode="decimal" data-kkeep value="${esc(kf.keep !== '' ? kf.keep : rs(k.keep))}"></label>
+        <div class="field"><span>To deposit or hand over</span><b class="money k-dep" data-kdep>${k.dep == null ? '–' : m(k.dep)}</b></div></div>
+      <label class="field"><span>Note <small>optional</small></span><input class="in" data-kmemo maxlength="200" value="${esc(kf.note)}" placeholder="Anything the owner should know about the count"></label>
+      <div class="row k-go">${kf.edit ? '<button class="btn ghost" data-a="kcancel">Cancel</button>' : ''}<button class="btn ok" data-a="kclose">${icon('check')}${kf.edit ? 'Save the new count' : 'Close the day'}</button></div>`
+      : `<div class="kv k-sum">
+          <div class="k-tot"><span>Counted</span><b class="money">${m(k.counted)}</b></div>
+          <div><span>Difference</span><b class="k-diff ${dc}">${esc(dt)}</b></div>
+          <div><span>Kept for tomorrow</span><b class="money">${m(k.keep)}</b></div>
+          <div><span>Deposited or handed over</span><b class="money">${m(k.dep)}</b></div></div>
+        ${k.c.note ? `<p class="k-memo">${esc(k.c.note)}</p>` : ''}
+        <div class="row k-go"><button class="btn ghost" data-a="kedit">${icon('edit', 'sm')}Count again</button><button class="btn" data-a="zprint">${icon(pr ? 'print' : 'download', 'sm')}${pr ? 'Print day report' : 'Download day report'}</button></div>`;
+    const exl = rep.exp.list.slice().reverse();
+    const expBox = `<div class="s-box"><div class="bx-h"><h2>Expenses <small>${exl.length ? `${plural(exl.length, 'entry', 'entries')} · ${D.money(rep.exp.total)}` : 'Nothing recorded'}</small></h2><button class="btn sm ghost" data-a="exnew">${icon('plus', 'sm')}Add</button></div>
+      ${exl.length ? `<div class="exl">${exl.map((x) => `<div class="ex-i"><span class="at-ic ${x.method === 'cash' ? 'warn' : 'info'}">${icon(expIc(x.method))}</span><span class="grow"><b>${esc(D.expCat(x.cat))}</b><small>${x.note ? esc(x.note) + ' · ' : ''}${esc(expPay(x.method))} · ${esc(D.time12(x.at))}</small></span><b class="money">${m(x.amount)}</b><button class="icon-b" data-exdel="${esc(x.id)}" aria-label="Delete this expense">${icon('trash', 'sm')}</button></div>`).join('')}</div>`
+        : '<p class="muted">Add milk, vegetables, gas and anything else you paid for. Cash paid from the drawer comes off the cash you should have.</p>'}</div>`;
+    const salesBox = `<div class="s-box"><h2>Sales <small>${rep.first ? `${esc(rep.first)} to ${esc(rep.last)}` : 'No bills on this day'}</small></h2><div class="kv">
+      <div><span>Bills</span><b class="num">${rep.bills}${rep.cancelled ? ` <span class="faint">and ${rep.cancelled} cancelled</span>` : ''}</b></div>
+      <div><span>Item total</span><b class="money">${m(rep.sub)}</b></div>
+      ${rep.disc ? `<div><span>Discounts and rewards</span><b class="money">− ${m(rep.disc)}</b></div>` : ''}
+      <div><span>Taxable value</span><b class="money">${m(rep.taxable)}</b></div>
+      <div><span>CGST</span><b class="money">${m(rep.cgst)}</b></div><div><span>SGST</span><b class="money">${m(rep.sgst)}</b></div>
+      ${rep.round ? `<div><span>Round off</span><b class="money">${m(rep.round)}</b></div>` : ''}
+      <div class="k-tot"><span>Gross sales</span><b class="money">${m(rep.gross)}</b></div></div></div>`;
+    const parts = ['upi', 'card', 'cash'].map((x) => ({ l: PAY[x], c: C[x], v: rep.pay[x] }));
+    const payBox = `<div class="s-box"><h2>Payments <small>Money taken on this day</small></h2>${sumBy(parts, (x) => x.v) ? split(parts) : '<p class="muted">No payments on this day.</p>'}
+      ${rep.pay.other || rep.refunds || rep.unpaid ? `<div class="kv" style="margin-top:12px">${rep.pay.other ? `<div><span>Other</span><b class="money">${m(rep.pay.other)}</b></div>` : ''}${rep.refunds ? `<div><span>Refunds</span><b class="money">− ${m(rep.refunds)}</b></div>` : ''}${rep.unpaid ? `<div><span>Not yet paid</span><b class="money">${m(rep.unpaid)}</b></div>` : ''}</div>` : ''}</div>`;
+    const topBox = rep.items.length ? `<div class="s-box"><h2>Top dishes</h2>${hbars(rep.items.slice(0, 5).map((it) => ({ l: it.name, v: it.qty })), (r) => `${r.v} sold`)}</div>` : '';
+    const past = (S().closes || []).slice(0, 10);
+    const pastBox = `<div class="s-box"><h2>Past closes</h2>${past.length ? `<div class="s-table flat"><table class="tbl"><thead><tr><th>Day</th><th class="r">Sales</th><th class="r">Counted</th><th class="r">Difference</th></tr></thead><tbody>
+      ${past.map((c) => { const [cc] = diffTxt(c.diff); return `<tr class="click${c.day === k.day ? ' on' : ''}" data-kday="${esc(c.day)}" tabindex="0"><td>${esc(D.dateShort(D.dayBounds(c.day)[0]))}</td><td class="r money">${D.money(c.gross || 0)}</td><td class="r money">${D.money(c.counted || 0)}</td><td class="r">${chip(cc, esc(c.diff === 0 ? 'Matches' : (c.diff < 0 ? '−' : '+') + D.money(Math.abs(c.diff || 0))))}</td></tr>`; }).join('')}</tbody></table></div>`
+      : '<p class="muted">Days you close appear here with their cash count.</p>'}</div>`;
+    return head('Day close', `${esc(D.dateLong(t0))}. Count the cash drawer, record what you spent and print the day-end report.`, acts) + banner + kpis +
+      `<div class="dash k-page"><div class="col"><div class="s-box k-box"><h2>Cash drawer <small>${k.live ? (kf.edit ? 'Counting again' : 'Count before you close') : `Closed at ${esc(D.time12(k.c.at))}`}</small></h2>${sum}${count}</div>${expBox}</div>
+      <div class="col">${salesBox}${payBox}${topBox}${pastBox}</div></div>`;
+  }
+  // the count changes as it is typed: update the totals without redrawing the page
+  function refreshClose() {
+    const k = till(); if (!k.live) return;
+    const m = (p) => D.money(p, true), [dc, dt] = diffTxt(k.diff), put = (sel, t) => { for (const el of $$(sel, root)) el.textContent = t; };
+    put('[data-kexp]', m(k.expected)); put('[data-kexpk]', D.money(k.expected)); put('[data-kkpi]', dt);
+    for (const n of D.NOTES) put(`[data-knv="${n}"]`, m(noteCount(n) * n * 100));
+    put('[data-knv="coins"]', m(toPaise(kf.coins))); put('[data-kcount]', k.counted == null ? '–' : m(k.counted)); put('[data-kdep]', k.dep == null ? '–' : m(k.dep));
+    const d = $('[data-kdiff]', root); if (d) { d.textContent = dt; d.className = 'k-diff ' + dc; }
+    const ki = $('[data-kkeep]', root); if (ki && kf.keep === '' && document.activeElement !== ki) ki.value = rs(k.keep);
+  }
+  async function closeDay() {
+    const k = till(); if (!k.live) return;
+    if (k.counted == null) { toast('Count the cash in the drawer first', 'warn'); const f = $('[data-knote]', root); if (f) f.focus(); return; }
+    if (k.keep > k.counted) { toast('You can’t keep more than you counted', 'warn'); return; }
+    const rep = k.rep, t0 = D.dayBounds(k.day)[0], [, dt] = diffTxt(k.diff);
+    const say = [`Counted ${D.money(k.counted, true)} against ${D.money(k.expected, true)} expected: ${lcFirst(dt)}.`, `${D.money(k.keep, true)} stays in the drawer and ${D.money(k.dep, true)} is deposited or handed over.`];
+    if (rep.owing) say.push(`${plural(rep.owing, 'bill')} (${D.money(rep.unpaid)}) ${rep.owing === 1 ? 'is' : 'are'} still not paid.`);
+    if (!(await confirmBox(say.join(' '), { title: `Close ${D.dateLong(t0)}?`, ok: kf.edit ? 'Save the count' : 'Close the day', cancel: 'Not yet' }))) return;
+    const notes = {}; for (const n of D.NOTES) if (noteCount(n)) notes[n] = noteCount(n);
+    const c = { day: k.day, at: Date.now(), float: k.float, cashIn: k.cashIn, cashBack: k.cashBack, cashExp: k.cashExp, expected: k.expected, counted: k.counted, diff: k.diff, keep: k.keep, notes, coins: toPaise(kf.coins), note: String(kf.note || '').trim().slice(0, 200), gross: rep.gross, bills: rep.bills, upi: rep.pay.upi, card: rep.pay.card, spent: rep.exp.total };
+    try { await D.api.putClose(c); } catch (e) { return; }
+    kReset();
+    toast(`${D.dateShort(t0)} is closed`, 'ok', 6000, { label: UI.canPrint() ? 'Print report' : 'Day report', onClick: () => zPrint(c.day) });
+    render();
+  }
+  function zLines(day) {
+    const st = set(), c = closeOf(day), rep = D.dayReport(S().orders, S().expenses, day, c ? c.float : D.floatFor(S().closes, day)), m = (p) => D.money(p, true), t0 = D.dayBounds(day)[0];
+    const row = (l, v, cls) => `<tr${cls ? ` class="${cls}"` : ''}><td>${l}</td><td class="r">${v}</td></tr>`, tb = (rows) => `<table><tbody>${rows}</tbody></table>`, sec = (t) => `<div class="hr"></div><div class="c"><b>${t}</b></div>`;
+    const when = (t) => new Date(t).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const dr = c || rep;
+    return `<div class="receipt">
+      <div class="c"><h3>${esc(st.name)}</h3>${st.tagline ? `<div class="tg">${esc(st.tagline)}</div>` : ''}<div class="small">${esc(st.address)}<br>GSTIN ${esc(st.gstin)}<br>FSSAI Lic. No. ${esc(st.fssai)}</div></div>
+      <div class="hr"></div><div class="c"><b>Day-end report (Z report)</b><br>${esc(new Date(t0).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</div>
+      ${tb(row('Printed', esc(when(Date.now()))) + row('Closed', c ? esc(when(c.at)) : 'Not closed yet') + (rep.first ? row('Invoices', `${esc(rep.first)}<br>to ${esc(rep.last)}`) : '') + row('Bills', rep.bills) + (rep.cancelled ? row('Cancelled', rep.cancelled) : ''))}
+      ${sec('Sales')}${tb(row('Item total', m(rep.sub)) + (rep.disc ? row('Discounts and rewards', '-' + m(rep.disc)) : '') + row('Taxable value', m(rep.taxable)) + row('CGST', m(rep.cgst)) + row('SGST', m(rep.sgst)) + (rep.round ? row('Round off', m(rep.round)) : '') + row('Gross sales', m(rep.gross), 'tot'))}
+      ${sec('Payments')}${tb(row('Cash', m(rep.pay.cash)) + row('UPI', m(rep.pay.upi)) + row('Card', m(rep.pay.card)) + (rep.pay.other ? row('Other', m(rep.pay.other)) : '') + (rep.refunds ? row('Refunds', '-' + m(rep.refunds)) : '') + row('Not yet paid', m(rep.unpaid)))}
+      ${sec('Cash drawer')}${tb(row('Opening cash', m(dr.float)) + row('Cash sales', '+' + m(dr.cashIn)) + (dr.cashBack ? row('Cash refunds', '-' + m(dr.cashBack)) : '') + row('Cash expenses', '-' + m(dr.cashExp)) + row('Expected', m(dr.expected), 'tot') +
+        (c ? row('Counted', m(c.counted)) + row(c.diff < 0 ? 'Short' : c.diff > 0 ? 'Over' : 'Difference', m(Math.abs(c.diff))) + row('Kept for tomorrow', m(c.keep)) + row('Deposited', m(c.counted - c.keep)) : ''))}
+      ${rep.exp.n ? sec('Expenses') + tb(rep.exp.byCat.map(([x, v]) => row(esc(D.expCat(x)), m(v))).join('') + row('Total', m(rep.exp.total), 'tot') + row('From the drawer', m(rep.exp.cash))) : ''}
+      ${rep.items.length ? sec('Top dishes') + tb(rep.items.slice(0, 8).map((it) => row(`${it.qty} x ${esc(it.name)}`, m(it.value))).join('')) : ''}
+      ${c && c.note ? `<div class="hr"></div><div class="small">Note: ${esc(c.note)}</div>` : ''}
+      <div class="hr"></div><div class="c small">SAC ${esc(st.sac || '996331')} · GST ${esc(st.gstRate)}%<br>End of report</div></div>`;
+  }
+  const zPrint = (day) => (UI.canPrint() ? printHtml(zLines(day)) : UI.download(`day-report-${day}.html`, Invoice.doc(`Day report ${day}`, zLines(day)), 'text/html'));
+  function expenseDialog(day) {
+    const now = todayKey() === day;
+    modal({
+      title: 'Add expense',
+      body: `<div class="grid2"><label class="field"><span>Amount (₹)</span><input class="in" inputmode="decimal" data-xa autofocus></label>
+        <label class="field"><span>Paid by</span><select class="in" data-xm>${Object.entries(D.EXP_PAY).map(([x, l]) => `<option value="${x}">${esc(l)}</option>`).join('')}</select></label></div>
+        <label class="field"><span>What for</span><select class="in" data-xc>${D.EXP_CATS.map(([x, l]) => `<option value="${x}">${esc(l)}</option>`).join('')}</select></label>
+        <label class="field"><span>Note <small>optional</small></span><input class="in" data-xn maxlength="140" placeholder="For example: LPG cylinder, bill 2231"></label>
+        ${now ? '' : `<p class="muted" style="margin:0">This goes on ${esc(D.dateLong(D.dayBounds(day)[0]))}.</p>`}`,
+      actions: [{ label: 'Cancel', cls: 'ghost' }, {
+        label: 'Add expense', cls: '', onClick: async (mm) => {
+          const amount = toPaise($('[data-xa]', mm.el).value);
+          if (!(amount > 0)) { toast('Enter the amount', 'warn'); return false; }
+          const x = D.cleanExpense({ at: now ? Date.now() : D.dayBounds(day)[0] + 12 * 36e5, amount, cat: $('[data-xc]', mm.el).value, method: $('[data-xm]', mm.el).value, note: $('[data-xn]', mm.el).value });
+          try { await D.api.putExpenses([x]); } catch (e) { return false; }
+          toast(`${D.money(amount, true)} added to expenses`);
+        },
+      }],
+    });
+  }
+  async function delExpense(id) {
+    const x = (S().expenses || []).find((e) => e.id === id); if (!x) return;
+    if (!(await confirmBox(`Delete ${D.money(x.amount, true)} for ${D.expCat(x.cat).toLowerCase()}${x.note ? ` (${x.note})` : ''}?`, { title: 'Delete this expense?', ok: 'Delete', danger: true }))) return;
+    try { await D.api.delExpenses([id]); toast('Expense deleted'); } catch (e) { /* handled globally */ }
+  }
+  function exportExpenses() {
+    const r = rangeOf(rf.range), sp = D.spend(S().expenses, r[0], r[1]), rows = [['Date', 'Time', 'Kind', 'Note', 'Paid by', 'Amount']];
+    for (const x of sp.list) rows.push([D.dayKey(x.at), D.time12(x.at), D.expCat(x.cat), x.note || '', expPay(x.method), (x.amount / 100).toFixed(2)]);
+    UI.download(`expenses-${rf.range}-${D.dayKey(Date.now())}.csv`, csv(rows), 'text/csv');
   }
 
   /* ---------------- menu ---------------- */
@@ -915,9 +1079,12 @@ const Staff = (() => {
       }).join('')}</tbody></table></div>`;
     } else if (sf.tab === 'buy') {
       const list = buyList(items);
-      body = list.length ? `<div class="s-table"><table class="tbl"><thead><tr><th>Ingredient</th><th>Supplier</th><th>In stock</th><th class="r">Suggested order</th><th class="r">Estimated cost</th><th></th></tr></thead><tbody>
-        ${list.map((s) => `<tr><td><b>${esc(s.name)}</b></td><td>${esc(s.supplier || '')}</td><td>${fmtQty(Math.max(0, s.qty), s.unit)}</td><td class="r num">${fmtQty(s.sug, s.unit)}</td><td class="r money">${D.money(s.est)}</td><td class="r"><button class="btn xs" data-sbuy="${esc(s.id)}" data-sugg="${s.sug}">Received</button></td></tr>`).join('')}
-        <tr class="tot"><td colspan="4"><b>Total</b></td><td class="r money"><b>${D.money(sumBy(list, (s) => s.est))}</b></td><td></td></tr></tbody></table></div>
+      body = list.length ? `<p class="muted buy-note">Grouped by supplier. WhatsApp order opens a chat with the order typed out; save a supplier’s number once to send it straight to them.</p>
+        <div class="s-table"><table class="tbl buy"><thead><tr><th>Ingredient</th><th>In stock</th><th class="r">Suggested order</th><th class="r">Estimated cost</th><th></th></tr></thead><tbody>
+        ${supplierGroups(list).map((g) => `<tr class="sup-h"><td colspan="5"><div class="sup-row"><span class="grow"><b>${esc(g.name || 'No supplier set')}</b><small>${g.house ? 'Made in-house' : g.phone ? `WhatsApp ${esc(D.fmtPhone(g.phone))}` : g.name ? 'No WhatsApp number saved' : 'Set a supplier on these ingredients to group them'} · ${D.money(g.est)}</small></span>
+          ${g.house ? '' : `<a class="btn xs ok wa" href="${esc(g.wa.url)}" target="_blank" rel="noopener" data-wa="${esc(g.key)}">${icon('chat', 'sm')}WhatsApp order</a><button class="btn xs ghost" data-supcopy="${esc(g.key)}">${icon('copy', 'sm')}Copy</button>${g.name ? `<button class="btn xs ghost" data-supnum="${esc(g.name)}">${g.phone ? 'Change number' : 'Add number'}</button>` : ''}`}</div></td></tr>
+          ${g.items.map((s) => `<tr><td><b>${esc(s.name)}</b></td><td>${fmtQty(Math.max(0, s.qty), s.unit)}</td><td class="r num">${fmtQty(s.sug, s.unit)}</td><td class="r money">${D.money(s.est)}</td><td class="r"><button class="btn xs" data-sbuy="${esc(s.id)}" data-sugg="${s.sug}">Received</button></td></tr>`).join('')}`).join('')}
+        <tr class="tot"><td colspan="3"><b>Total</b></td><td class="r money"><b>${D.money(sumBy(list, (s) => s.est))}</b></td><td></td></tr></tbody></table></div>
         <div class="row" style="margin-top:12px"><button class="btn ghost sm" data-a="buycopy">${icon('copy', 'sm')}Copy list</button><button class="btn ghost sm" data-a="buycsv">${icon('download', 'sm')}Download CSV</button></div>`
         : `<div class="s-box">${emptyBox('check', 'Nothing to reorder', 'Every ingredient is above its reorder level.')}</div>`;
     } else {
@@ -936,6 +1103,33 @@ const Staff = (() => {
   function buyList(items) {
     return items.filter((s) => s.state !== 'ok').map((s) => { const sug = Math.max(s.reorder * 2 - Math.max(0, s.qty), s.reorder); const r = s.unit === 'g' || s.unit === 'ml' ? Math.ceil(sug / 500) * 500 : Math.ceil(sug); return Object.assign({}, s, { sug: r, est: Math.round(r * (Number(s.cost) || 0) * 100) }); });
   }
+  // the purchase list by supplier, each with its WhatsApp order
+  function supplierGroups(list) {
+    const by = new Map();
+    for (const s of list) { const name = String(s.supplier || '').trim(), key = name.toLowerCase(); if (!by.has(key)) by.set(key, { key, name, items: [] }); by.get(key).items.push(s); }
+    return [...by.values()].sort((a, b) => (a.name ? 0 : 1) - (b.name ? 0 : 1) || a.name.localeCompare(b.name)).map((g) => {
+      const phone = D.supplierPhone(set(), g.name);
+      return Object.assign(g, { phone, house: /^in[\s-]?house$/i.test(g.name), est: sumBy(g.items, (s) => s.est), wa: D.waOrder(set().name, g.items.map((s) => `${s.name}: ${fmtQty(s.sug, s.unit)}`), phone) });
+    });
+  }
+  const groupOf = (key) => supplierGroups(buyList(Object.values(X().stockMap))).find((g) => g.key === key);
+  function supplierNumber(name) {
+    const cur = D.supplierPhone(set(), name);
+    modal({
+      title: `WhatsApp number for ${name}`,
+      body: `<label class="field"><span>Mobile number</span><input class="in" type="tel" inputmode="tel" autocomplete="off" data-wn value="${esc(cur ? D.fmtPhone(cur) : '')}" placeholder="98765 43210" autofocus></label><p class="muted" style="margin:0">Purchase orders for ${esc(name)} open this WhatsApp chat. Clear the number to remove it.</p>`,
+      actions: [{ label: 'Cancel', cls: 'ghost' }, {
+        label: 'Save', cls: '', onClick: async (mm) => {
+          const raw = $('[data-wn]', mm.el).value.trim(), ph = raw ? D.cleanPhone(raw) : '';
+          if (raw && !ph) { toast('Enter a 10-digit mobile number', 'warn'); return false; }
+          const k = name.trim().toLowerCase(), list = (Array.isArray(set().suppliers) ? set().suppliers : []).filter((x) => String(x.name || '').trim().toLowerCase() !== k);
+          if (ph) list.push({ name: name.trim(), phone: ph });
+          try { await D.api.setSettings({ suppliers: list }); } catch (e) { return false; }
+          toast(ph ? `Saved the number for ${name}` : `Removed the number for ${name}`);
+        },
+      }],
+    });
+  }
   const pickStock = (s) => ({ id: s.id, name: s.name, unit: s.unit, base: s.base, baseAt: s.baseAt, reorder: s.reorder, cost: s.cost, supplier: s.supplier });
   function stockDialog(kind, id, sugg) {
     const s = X().stockMap[id]; if (!s) return;
@@ -943,7 +1137,8 @@ const Staff = (() => {
     const titles = { buy: `Purchase of ${s.name}`, waste: `Wastage of ${s.name}`, count: `Count ${s.name}` };
     const body = kind === 'buy' ? `<div class="grid2"><label class="field"><span>Quantity received (${unitBig})</span><input class="in" inputmode="decimal" data-q autofocus value="${sugg ? +(sugg / mult).toFixed(3) : ''}"></label>
         <label class="field"><span>Cost per ${unitBig} (₹)</span><input class="in" inputmode="decimal" data-c value="${+((s.cost || 0) * mult).toFixed(2)}"></label></div>
-        <div class="grid2"><label class="field"><span>Supplier</span><input class="in" data-sup value="${esc(s.supplier || '')}"></label><label class="field"><span>Bill number</span><input class="in" data-ref></label></div>`
+        <div class="grid2"><label class="field"><span>Supplier</span><input class="in" data-sup value="${esc(s.supplier || '')}"></label><label class="field"><span>Bill number</span><input class="in" data-ref></label></div>
+        <label class="field"><span>Paid</span><select class="in" data-paid><option value="">Not yet, on credit</option>${Object.entries(D.EXP_PAY).map(([x, l]) => `<option value="${x}">${esc(l)}</option>`).join('')}</select></label>`
       : kind === 'waste' ? `<label class="field"><span>Quantity wasted (${unitBig})</span><input class="in" inputmode="decimal" data-q autofocus></label>
         <label class="field"><span>Reason</span><select class="in" data-reason><option>Spoiled</option><option>Spilled or dropped</option><option>Expired</option><option>Staff meal</option><option>Other</option></select></label>`
         : `<p class="muted" style="margin-top:0">The system expects <b>${fmtQty(Math.max(0, s.qty), s.unit)}</b>. Weigh or count what is on the shelf and enter it below. The difference is recorded.</p><label class="field"><span>Counted quantity (${unitBig})</span><input class="in" inputmode="decimal" data-q autofocus></label>`;
@@ -957,7 +1152,9 @@ const Staff = (() => {
             const c = parseFloat($('[data-c]', mm.el).value), sup = $('[data-sup]', mm.el).value.trim();
             await D.api.addLedger({ id: D.rid('mv_'), at: now, ing: s.id, type: 'purchase', qty, cost: c >= 0 ? c / mult : s.cost, note: [sup, $('[data-ref]', mm.el).value.trim()].filter(Boolean).join(', ') });
             if ((c >= 0 && Math.abs(c / mult - (s.cost || 0)) > 1e-9) || sup !== (s.supplier || '')) await D.api.putStock(Object.assign(pickStock(s), { cost: c >= 0 ? c / mult : s.cost, supplier: sup }));
-            toast(`Added ${fmtQty(qty, s.unit)} of ${s.name}`);
+            const paidBy = $('[data-paid]', mm.el).value, amt = Math.round(qty * (c >= 0 ? c / mult : Number(s.cost) || 0) * 100), ref = $('[data-ref]', mm.el).value.trim();
+            if (paidBy && amt > 0) await D.api.putExpenses([D.cleanExpense({ at: now, amount: amt, cat: 'ingredients', method: paidBy, note: `${s.name}, ${fmtQty(qty, s.unit)}${sup ? ` from ${sup}` : ''}${ref ? `, bill ${ref}` : ''}`, ing: s.id })]);
+            toast(`Added ${fmtQty(qty, s.unit)} of ${s.name}${paidBy && amt > 0 ? ` and ${D.money(amt, true)} to expenses` : ''}`);
           } else if (kind === 'waste') {
             await D.api.addLedger({ id: D.rid('mv_'), at: now, ing: s.id, type: 'waste', qty: -qty, note: $('[data-reason]', mm.el).value });
             toast(`Recorded ${fmtQty(qty, s.unit)} wastage`);
@@ -1221,12 +1418,18 @@ const Staff = (() => {
     const payParts = ['upi', 'card', 'cash'].map((k) => ({ l: PAY[k], c: C[k], v: sumBy(paidL.filter((o) => o.pay.method === k), (o) => o.total) }));
     const unpaid = sumBy(good.filter((o) => !paid(o)), (o) => o.total);
     const bySrc = ['counter', 'table', 'online'].map((k) => ({ l: { counter: 'Counter', table: 'Table QR', online: 'Online app' }[k], v: sumBy(good.filter((o) => srcKey(o) === k), (o) => o.total) }));
-    return head('Reports', 'Sales, GST and food cost for the period. Cancelled and refunded bills are left out of sales.', `<button class="btn ghost sm" data-a="gstcsv">${icon('download', 'sm')}GST summary CSV</button><button class="btn ghost sm" data-a="itemcsv">${icon('download', 'sm')}Item sales CSV</button>`) +
+    const sp = D.spend(S().expenses, r[0], r[1]), profit = taxable - Math.round(cogs) - sp.running;
+    const spBox = `<div class="s-box"><h2>Expenses <small>${sp.n ? plural(sp.n, 'entry', 'entries') : 'From the day close'}</small></h2>${sp.n ? `${hbars(sp.byCat.map(([k, v]) => ({ l: D.expCat(k), v })), (r2) => D.money(r2.v))}
+      <div class="kv" style="margin-top:12px"><div><span>Running costs</span><b class="money">${D.money(sp.running)}</b></div><div><span>Ingredients bought</span><b class="money">${D.money(sp.stock)}</b></div><div><span>Total spent</span><b class="money">${D.money(sp.total)}</b></div></div>
+      <button class="btn ghost sm" data-a="excsv" style="margin-top:12px">${icon('download', 'sm')}Expenses CSV</button>` : '<p class="muted">Record what you spend in Day close to see running costs and an estimated profit here.</p>'}</div>`;
+    return head('Reports', 'Sales, GST, food cost and expenses for the period. Cancelled and refunded bills are left out of sales.', `<button class="btn ghost sm" data-a="gstcsv">${icon('download', 'sm')}GST summary CSV</button><button class="btn ghost sm" data-a="itemcsv">${icon('download', 'sm')}Item sales CSV</button>`) +
       `<div class="s-filters"><div class="pills">${[['today', 'Today'], ['yesterday', 'Yesterday'], ['7d', 'Last 7 days'], ['30d', 'Last 30 days'], ['month', 'This month']].map(([k, l]) => `<button class="pill" data-rr="${k}" aria-pressed="${rf.range === k}">${l}</button>`).join('')}</div></div>
-      <div class="kpis"><div class="kpi"><small>Gross sales</small><b class="money">${D.money(gross)}</b><span>${plural(good.length, 'bill')}</span></div>
+      <div class="kpis k6"><div class="kpi"><small>Gross sales</small><b class="money">${D.money(gross)}</b><span>${plural(good.length, 'bill')}</span></div>
         <div class="kpi"><small>Net sales, before GST</small><b class="money">${D.money(taxable)}</b><span>${disc ? `${D.money(disc)} in discounts and points` : 'No discounts'}</span></div>
         <div class="kpi"><small>GST collected</small><b class="money">${D.money(gst)}</b><span>CGST ${D.money(sumBy(good, (o) => o.cgst))}, SGST ${D.money(sumBy(good, (o) => o.sgst))}</span></div>
-        <div class="kpi"><small>Food cost estimate</small><b class="money">${D.money(Math.round(cogs / 100) * 100)}</b><span>${taxable ? Math.round((cogs / taxable) * 100) + '% of net sales, from recipes' : 'From recipes'}</span></div></div>
+        <div class="kpi"><small>Food cost estimate</small><b class="money">${D.money(Math.round(cogs / 100) * 100)}</b><span>${taxable ? Math.round((cogs / taxable) * 100) + '% of net sales, from recipes' : 'From recipes'}</span></div>
+        <div class="kpi"><small>Running costs</small><b class="money">${D.money(sp.running)}</b><span>${sp.n ? 'Rent, wages, gas and the rest' : 'Add expenses in Day close'}</span></div>
+        <div class="kpi"><small>Estimated profit</small><b class="money${profit < 0 ? ' bad' : ''}">${D.money(Math.round(profit / 100) * 100)}</b><span>Net sales, less food cost and running costs</span></div></div>
       ${good.length ? `<div class="dash"><div class="col">
         <div class="s-box"><h2>Daily sales <small>GST included</small></h2>${columns(byDay.map((d) => ({ l: D.dateShort(d.t), v: d.v, tip: `<b>${D.money(d.v)}</b> on ${D.dateShort(d.t)}, ${d.l.length} bills` })), { label: 'Daily sales', fmtAxis: (v) => D.compact(v), maxLabels: 8, min: 10000 })}</div>
         <div class="s-box"><h2>Item sales</h2><div class="s-table flat scroll"><table class="tbl"><thead><tr><th>Dish</th><th class="r">Qty</th><th class="r">Sales</th><th class="r">Share</th></tr></thead><tbody>
@@ -1238,8 +1441,9 @@ const Staff = (() => {
         <div class="s-box"><h2>By category</h2>${hbars(Object.entries(catSum).sort((a, b) => b[1] - a[1]).map(([l, v]) => ({ l, v })), (r2) => D.money(r2.v))}</div>
         <div class="s-box"><h2>Where orders came from</h2>${hbars(bySrc, (r2) => D.money(r2.v))}</div>
         <div class="s-box"><h2>By payment <small>Paid bills</small></h2>${sumBy(payParts, (p) => p.v) ? split(payParts) : '<p class="muted">No paid bills in this period.</p>'}${unpaid ? `<p class="muted" style="margin-top:10px">${D.money(unpaid)} not yet paid.</p>` : ''}</div>
+        ${spBox}
         <div class="s-box"><h2>Adjustments</h2><div class="kv"><div><span>Cancelled orders</span><b class="num">${cancelled.length}</b></div><div><span>Refunds</span><b class="money">${D.money(sumBy(refunds, (o) => o.total))}</b></div><div><span>Discounts and points</span><b class="money">${D.money(disc)}</b></div></div></div>
-      </div></div>` : `<div class="s-box">${emptyBox('chart', 'No sales in this period', 'Pick a longer period, or add sample sales in Setup.')}</div>`}`;
+      </div></div>` : `<div class="s-box">${emptyBox('chart', 'No sales in this period', 'Pick a longer period, or add sample sales in Setup.')}</div>${sp.n ? `<div class="dash" style="margin-top:16px"><div class="col"></div><div class="col">${spBox}</div></div>` : ''}`}`;
   }
   function exportGST() {
     const r = rangeOf(rf.range), good = S().orders.filter((o) => inRange(o, r) && sales(o));
@@ -1339,7 +1543,7 @@ const Staff = (() => {
 
   /* ---------------- actions ---------------- */
   async function act(a) {
-    if (a === 'lock') { unlocked = false; navOpen = false; try { sessionStorage.removeItem('km.staff'); } catch (e) { /* ignore */ } if (custUnwatch) { custUnwatch(); custUnwatch = null; custAdapter = null; } UI.closeAll(); render(); }
+    if (a === 'lock') { unlocked = false; navOpen = false; kReset(); try { sessionStorage.removeItem('km.staff'); } catch (e) { /* ignore */ } if (custUnwatch) { custUnwatch(); custUnwatch = null; custAdapter = null; } UI.closeAll(); render(); }
     if (a === 'nav') { navOpen = !navOpen; const el = $('.sapp', root); if (el) el.classList.toggle('nav-open', navOpen); }
     if (a === 'sound') { soundOn = !soundOn; try { localStorage.setItem('km.staff.sound', soundOn ? '1' : '0'); } catch (e) { /* ignore */ } if (soundOn) { UI.unlockAudio(); UI.chime('new'); } const b = $('[data-a=sound]', root); if (b) { b.setAttribute('aria-pressed', soundOn); b.innerHTML = icon(soundOn ? 'sound' : 'mute', 'sm'); b.title = soundOn ? 'Order sounds on' : 'Order sounds off'; } toast(soundOn ? 'Order sounds on' : 'Order sounds off', 'info', 1600); }
     if (a === 'takeaway') { const on = set().takeaway === false; try { await D.api.setSettings({ takeaway: on }); toast(on ? 'Online takeaway orders are on' : 'Online takeaway orders are paused. Table orders still come in.', on ? 'ok' : 'warn'); } catch (e) { /* handled globally */ } }
@@ -1352,6 +1556,12 @@ const Staff = (() => {
     if (a === 'bcsv') exportBills();
     if (a === 'gstcsv') exportGST();
     if (a === 'itemcsv') exportItems();
+    if (a === 'excsv') exportExpenses();
+    if (a === 'exnew') expenseDialog(page === 'close' ? kDay() : todayKey());
+    if (a === 'zprint') zPrint(kDay());
+    if (a === 'kclose') closeDay();
+    if (a === 'kedit') { const c = closeOf(kDay()); if (c) Object.assign(kf, { edit: true, notes: Object.assign({}, c.notes || {}), coins: c.coins ? rs(c.coins) : '', keep: rs(c.keep), float: rs(c.float), note: c.note || '' }); render(); }
+    if (a === 'kcancel') { kReset(); render(); }
     if (a === 'dnew') dishEditor(null);
     if (a === 'snew') ingredientEditor(null);
     if (a === 'qrsheet') qrSheet();
@@ -1372,13 +1582,14 @@ const Staff = (() => {
         await D.api.putOrders(list, (i, n) => toast(`Added ${i} of ${n}…`, 'ok', 1200)); if (S().mode === 'cloud') await D.api.adapter.db.doc('meta/counter').set({ no: start + list.length, at: Date.now() });
         const have = new Set((S().customers || []).map((c) => c.phone));
         for (const g of D.sampleGuests(list)) if (!have.has(g.phone)) await D.api.putCustomer(g);
+        await D.api.putExpenses(D.sampleExpenses(40));
         toast(`${list.length} sample sales added`);
       } catch (e) { toast('Could not add all sample sales', 'bad'); }
     }
     if (a === 'unsample') {
-      const ids = S().orders.filter((o) => o.demo).map((o) => o.id), ph = (S().customers || []).filter((c) => c.demo).map((c) => c.phone);
-      if (await confirmBox(`Remove ${ids.length} sample sales${ph.length ? ` and ${ph.length} sample guests` : ''}? Real orders and guests stay.`, { title: 'Remove sample sales?', ok: 'Remove', danger: true })) {
-        toast('Removing…', 'ok', 1500); await D.api.delOrders(ids, (i, n) => toast(`Removed ${i} of ${n}…`, 'ok', 1200)); if (ph.length) await D.api.delCustomers(ph); toast('Sample sales removed');
+      const ids = S().orders.filter((o) => o.demo).map((o) => o.id), ph = (S().customers || []).filter((c) => c.demo).map((c) => c.phone), ex = (S().expenses || []).filter((x) => x.demo).map((x) => x.id);
+      if (await confirmBox(`Remove ${ids.length} sample sales${ph.length ? `, ${ph.length} sample guests` : ''}${ex.length ? ` and ${ex.length} sample expenses` : ''}? Real orders, guests and expenses stay.`, { title: 'Remove sample sales?', ok: 'Remove', danger: true })) {
+        toast('Removing…', 'ok', 1500); await D.api.delOrders(ids, (i, n) => toast(`Removed ${i} of ${n}…`, 'ok', 1200)); if (ph.length) await D.api.delCustomers(ph); if (ex.length) await D.api.delExpenses(ex); toast('Sample sales removed');
       }
     }
     if (a === 'seed') {
@@ -1386,7 +1597,7 @@ const Staff = (() => {
       toast('Loading the starter menu…', 'ok', 1500);
       try { await D.api.seed(); toast('Starter menu and stock loaded'); } catch (e) { toast('Could not load the starter menu', 'bad'); }
     }
-    if (a === 'export') UI.download(`cafe-data-${D.dayKey(Date.now())}.json`, JSON.stringify({ settings: S().settings, menu: S().menu, stock: S().stock, ledger: S().ledger, orders: S().orders, customers: (S().customers || []).map((c) => Object.assign({}, c, { pin: c.pin ? 'set' : '' })) }, null, 1), 'application/json');
+    if (a === 'export') UI.download(`cafe-data-${D.dayKey(Date.now())}.json`, JSON.stringify({ settings: S().settings, menu: S().menu, stock: S().stock, ledger: S().ledger, orders: S().orders, expenses: S().expenses, closes: S().closes, customers: (S().customers || []).map((c) => Object.assign({}, c, { pin: c.pin ? 'set' : '' })) }, null, 1), 'application/json');
   }
   function onClick(e) {
     const t = e.target;
@@ -1400,6 +1611,10 @@ const Staff = (() => {
     if ((el = g('[data-cancel]'))) return cancelOrder(el.dataset.cancel);
     if ((el = g('[data-kot]'))) { const o = S().orders.find((x) => x.id === el.dataset.kot); if (o) kot(o); return; }
     if ((el = g('[data-calldone]'))) return callDone(el.dataset.calldone);
+    if ((el = g('[data-kday]'))) { setKDay(el.dataset.kday); kJump = true; if (page === 'close') { kJump = false; render(); window.scrollTo(0, 0); } return; }
+    if ((el = g('[data-exdel]'))) return delExpense(el.dataset.exdel);
+    if ((el = g('[data-supcopy]'))) { const gr = groupOf(el.dataset.supcopy); if (gr) UI.copy(gr.wa.text); return; }
+    if ((el = g('[data-supnum]'))) return supplierNumber(el.dataset.supnum);
     if ((el = g('[data-bill]'))) return billDialog(el.dataset.bill);
     if ((el = g('[data-qf]'))) { qf.src = el.dataset.qf; return render(); }
     if ((el = g('[data-padd]'))) {
@@ -1444,6 +1659,11 @@ const Staff = (() => {
     if (t.matches('[data-mq]')) { mf.q = t.value; return redrawKeepingSearch('data-mq'); }
     if (t.matches('[data-sq]')) { sf.q = t.value; return redrawKeepingSearch('data-sq'); }
     if (t.matches('[data-cq]')) { cf.q = t.value; return redrawKeepingSearch('data-cq'); }
+    if (t.matches('[data-knote]')) { kf.notes[t.dataset.knote] = t.value; return refreshClose(); }
+    if (t.matches('[data-kcoins]')) { kf.coins = t.value; return refreshClose(); }
+    if (t.matches('[data-kkeep]')) { kf.keep = t.value; return refreshClose(); }
+    if (t.matches('[data-kfloat]')) { kf.float = t.value.trim() === '' ? '0' : t.value; return refreshClose(); }
+    if (t.matches('[data-kmemo]')) { kf.note = t.value; }
   }
   function onChange(e) {
     const t = e.target;
@@ -1451,6 +1671,7 @@ const Staff = (() => {
     if (t.matches('[data-ppts]')) { pos.usePts = t.checked; savePos(); refreshPos(); }
     if (t.matches('[data-prew]')) { pos.useRew = t.checked; savePos(); refreshPos(); }
     if (t.matches('[data-csort]')) { cf.sort = t.value; render(); }
+    if (t.matches('[data-kdate]')) { if (/^\d{4}-\d{2}-\d{2}$/.test(t.value)) { setKDay(t.value > todayKey() ? todayKey() : t.value); t.blur(); render(); } }
     if (t.closest('[data-sform]') && t.name === 'stamps') setupStampLive();
     if (t.matches('[data-dact]')) { const d = X().menuById[t.dataset.dact]; if (d) D.api.patchDish(d.id, { active: t.checked }).then(() => toast(`${d.name} ${t.checked ? 'is on the menu' : 'is hidden from the menu'}`)); }
     if (t.matches('[data-dsold]')) setSoldOut(t.dataset.dsold, !t.checked);
@@ -1468,6 +1689,7 @@ const Staff = (() => {
     if (e.key === '/' && !typing) { const s = $('[data-pq],[data-bq],[data-mq],[data-sq],[data-cq]', root); if (s) { e.preventDefault(); s.focus(); s.select(); } return; }
     if (e.key === 'Enter' && t && t.matches && t.matches('tr[data-bill]')) { billDialog(t.dataset.bill); return; }
     if (e.key === 'Enter' && t && t.matches && t.matches('tr[data-cust]')) { custDialog(t.dataset.cust); return; }
+    if (e.key === 'Enter' && t && t.matches && t.matches('tr[data-kday]')) { setKDay(t.dataset.kday); render(); return; }
     if (page !== 'pos') return;
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); posCharge('cash'); return; }
     if (t && t.matches && t.matches('[data-pq]')) {
@@ -1519,7 +1741,10 @@ const Staff = (() => {
   function mount(el) { root = el; }
   function show(p) {
     p = ALIAS[p] || p;
+    const was = page;
     page = PAGES.some(([k]) => k === p) ? p : 'orders';
+    if (page === 'close' && was !== 'close' && !kJump) setKDay(todayKey());
+    kJump = false;
     navOpen = false;
     document.body.classList.add('s-mode');
     root.onclick = onClick; root.oninput = onInput; root.onchange = onChange; root.onkeydown = null; root.onsubmit = (e) => e.preventDefault();

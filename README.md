@@ -10,6 +10,8 @@ One web page, two apps for an Indian café, in a white, black and liquid glass t
 
 **Stock in/out** switches a dish off in one tap. It disappears from the customer app and the billing tiles until it is switched back on. Also included: bills, a dashboard for today with guest ratings and notes, a menu editor (upload a photo or pick one from the photo library, with an optional 3D model), recipe-based stock, customers (profiles with visits, spend, birthdays, notes and the stamp card), GST reports, table QR codes and setup.
 
+**Day close** at the end of the day: record what you spent (milk, vegetables, gas, rent and so on) and count the cash drawer note by note. The page shows what the drawer should hold (opening cash, plus cash sales, less cash refunds and cash paid out of the drawer) and whether it is short or over, keeps the count, the cash left for tomorrow and what goes to the bank, and prints the day-end (Z) report. The purchase list groups what to reorder by supplier, with a WhatsApp order ready to send. Reports add running costs and an estimated profit.
+
 <p>
 <img src="docs/screenshots/phone-home.jpg" width="200" alt="Phone home: wordmark and greeting, offers, search, chips and dishes">
 <img src="docs/screenshots/phone-dish.jpg" width="200" alt="Dish page with the 3D model and every detail">
@@ -46,6 +48,7 @@ Open http://localhost:3000 and choose a door, or go straight to a page:
 | `#order` | The online ordering app, takeaway by default |
 | `#staff` | Billing software: online and QR orders |
 | `#staff-pos` | Counter billing |
+| `#staff-close` | Day close: expenses, the cash count and the day-end report |
 
 Print the table QR codes and the online app's QR code from Billing → Tables & QR. If the app is hosted somewhere else, set its address there first so the codes point to it.
 
@@ -77,7 +80,7 @@ npm run test:e2e
 npm run screenshots
 ```
 
-`npm test` checks GST billing, stock, tokens, sign-in, the stamp card and points, opening hours, ratings and calls, and the 3D geometry. `npm run test:e2e` runs the whole order flow in Chromium: QR sign-in, order, counter alert, Ready, Paid, stock switches, counter billing, the stamp card, calls from tables, ratings, opening hours, tablet and desktop layouts, VR, the installable app and the shared database. `npm run screenshots` regenerates `docs/screenshots/`.
+`npm test` checks GST billing, stock, tokens, sign-in, the stamp card and points, opening hours, ratings and calls, the day report and cash drawer, expenses, WhatsApp orders and the 3D geometry. `npm run test:e2e` runs the whole order flow in Chromium: QR sign-in, order, counter alert, Ready, Paid, stock switches, counter billing, the stamp card, calls from tables, ratings, opening hours, an expense and the day close, a WhatsApp supplier order, tablet and desktop layouts, VR, the installable app and the shared database. `npm run screenshots` regenerates `docs/screenshots/`.
 
 ## Work on it with Claude Code
 
@@ -94,4 +97,5 @@ Claude Code reads `CLAUDE.md` for the architecture, data model, billing rules an
 | ![Counter billing](docs/screenshots/staff-billing.jpg) | ![Cash payment with change](docs/screenshots/staff-cash.jpg) |
 | ![Stock in/out switches](docs/screenshots/staff-stock-switch.jpg) | ![Today](docs/screenshots/staff-today.jpg) |
 | ![GST invoice](docs/screenshots/staff-invoice.jpg) | ![Reports](docs/screenshots/staff-reports.jpg) |
+| ![Day close with the cash count](docs/screenshots/staff-close.jpg) | ![Purchase list by supplier with WhatsApp orders](docs/screenshots/staff-buy.jpg) |
 | ![Tablet ordering with the order panel](docs/screenshots/tablet-order.jpg) | ![VR view](docs/screenshots/phone-vr.jpg) |

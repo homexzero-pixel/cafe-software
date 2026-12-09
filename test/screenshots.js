@@ -44,7 +44,7 @@ async function liveOrders(page) {
   for (const k of '1234') await s.click(`[data-pin="${k}"]`);
   await s.waitForSelector('.sapp');
   await s.waitForFunction(() => Data.state.ready && Data.state.menu.length > 0);
-  await s.evaluate(async () => { const list = Data.sampleOrders(Data.state.menu, Data.state.settings, 1000, 40).filter((o) => o.createdAt < Data.startOfDay()); await Data.api.putOrders(list); for (const g of Data.sampleGuests(list)) await Data.api.putCustomer(g); });
+  await s.evaluate(async () => { const list = Data.sampleOrders(Data.state.menu, Data.state.settings, 1000, 40).filter((o) => o.createdAt < Data.startOfDay()); await Data.api.putOrders(list); await Data.api.putExpenses(Data.sampleExpenses(40)); for (const g of Data.sampleGuests(list)) await Data.api.putCustomer(g); });
   await liveOrders(s);
   await wait(s, 800);
   await s.evaluate(() => document.querySelectorAll('#toasts > *').forEach((t) => t.remove())); // new-order alerts would cover the title
@@ -74,6 +74,21 @@ async function liveOrders(page) {
   await s.goto(URL + '#staff-reports');
   await wait(s, 600);
   await jpg(s, 'staff-reports');
+  // the day close: ₹2,000 opening cash, milk paid from the drawer, the drawer counted to the rupee
+  await s.goto(URL + '#staff-close');
+  await s.waitForSelector('.k-box [data-kfloat]');
+  await s.evaluate(() => Data.api.putExpenses([Data.cleanExpense({ amount: 42000, cat: 'dairy', method: 'cash', note: 'Milk and curd, morning delivery' })]));
+  await wait(s, 300);
+  await s.fill('[data-kfloat]', '2000');
+  for (const [n, v] of [['500', '2'], ['200', '2'], ['100', '1'], ['50', '1'], ['20', '1'], ['10', '1']]) await s.fill(`[data-knote="${n}"]`, v);
+  await s.evaluate(() => { document.activeElement.blur(); window.scrollTo(0, 0); });
+  await jpg(s, 'staff-close');
+  // the purchase list by supplier, with a WhatsApp order each
+  await s.evaluate(() => Data.api.setSettings({ suppliers: [{ name: 'Local dairy', phone: '9876543210' }] }));
+  await s.goto(URL + '#staff-stock');
+  await s.click('[data-st=buy]');
+  await wait(s, 400);
+  await jpg(s, 'staff-buy');
   await s.click('.s-top [data-a=stock]');
   await s.click('.stock-drawer [data-sold="truffle-cake"]');
   await s.keyboard.press('Escape');

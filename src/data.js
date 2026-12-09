@@ -18,6 +18,7 @@ const Data = (() => {
     stamps: true, stampMin: 200, stampMax: 1, stampGoal: 8, stampValue: 150, stampReward: 'A free coffee or dessert, up to ₹150', stampDays: 0,
     loyalty: false, earnPer: 20, minRedeem: 50, // points (off by default): 1 point for every ₹20 paid, 1 point = ₹1 off
     waitAlert: 15, // minutes before a waiting ticket turns red
+    suppliers: [], // [{ name, phone }]: the WhatsApp number a supplier's purchase orders go to
   };
   const CATEGORIES = ['Coffee', 'Tea & coolers', 'Breakfast', 'Healthy bowls', 'South Indian', 'Indian classics', 'Sandwiches & wraps', 'Mains', 'Soups & salads', 'Street food', 'Snacks', 'Bakery', 'Desserts'];
   const ALLERGENS = ['Milk', 'Gluten', 'Egg', 'Nuts', 'Peanuts', 'Soy', 'Sesame', 'Fish'];
@@ -295,6 +296,74 @@ const Data = (() => {
   const CALLS = { staff: ['Call a server', 'needs a server'], bill: ['Bring the bill', 'asks for the bill'], water: ['Water for the table', 'asks for water'] };
   // calls still open, oldest first. One left open for two hours is stale and dropped.
   const openCalls = (calls, now = Date.now()) => (calls || []).filter((c) => c.status === 'open' && now - (c.at || 0) < 2 * 36e5).sort((a, b) => a.at - b.at);
+
+  /* ---------------- back office: expenses, the day close, supplier orders ---------------- */
+  // kinds of spending: [key, label, buys ingredients]. Ingredients reach the profit estimate as food cost, not as running costs.
+  const EXP_CATS = [
+    ['ingredients', 'Ingredients', true], ['dairy', 'Milk and dairy', true], ['gas', 'Gas and fuel'], ['packing', 'Packing and cleaning'],
+    ['staff', 'Staff wages'], ['rent', 'Rent and bills'], ['repairs', 'Repairs and upkeep'], ['marketing', 'Marketing'], ['other', 'Other'],
+  ];
+  const EXP_PAY = { cash: 'Cash from the drawer', upi: 'UPI', card: 'Card', bank: 'Bank transfer' };
+  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const expCat = (k) => { const c = EXP_CATS.find((x) => x[0] === k); return c ? c[1] : String(k || 'Other'); };
+  const expStock = (k) => { const c = EXP_CATS.find((x) => x[0] === k); return !!(c && c[2]); };
+  const cleanExpense = (x) => Object.assign({
+    id: x.id || rid('ex_'), at: Number(x.at) || Date.now(), amount: Math.max(0, Math.round(Number(x.amount) || 0)),
+    cat: EXP_CATS.some((c) => c[0] === x.cat) ? x.cat : 'other', method: own(EXP_PAY, x.method) ? x.method : 'cash',
+    note: String(x.note || '').replace(/\s+/g, ' ').trim().slice(0, 140),
+  }, x.ing ? { ing: String(x.ing) } : {}, x.demo ? { demo: true } : {});
+  // spending between two times: the total, running costs (everything but ingredients) and per kind, largest first
+  function spend(expenses, from = 0, to = Infinity) {
+    const list = (expenses || []).filter((x) => x.at >= from && x.at < to).sort((a, b) => a.at - b.at), by = new Map();
+    let total = 0, running = 0, cash = 0;
+    for (const x of list) { const v = Number(x.amount) || 0; total += v; if (!expStock(x.cat)) running += v; if (x.method === 'cash') cash += v; by.set(x.cat, (by.get(x.cat) || 0) + v); }
+    return { n: list.length, total, running, stock: total - running, cash, byCat: [...by.entries()].sort((a, b) => b[1] - a[1]), list };
+  }
+  // rupee notes counted at the day close; coins are entered as one amount
+  const NOTES = [500, 200, 100, 50, 20, 10];
+  const cashCount = (notes, coins) => NOTES.reduce((s, n) => s + Math.max(0, Math.floor(Number((notes || {})[n]) || 0)) * n * 100, 0) + Math.max(0, Math.round((Number(coins) || 0) * 100));
+  // "YYYY-MM-DD" to [local midnight, the next midnight]
+  const dayBounds = (day) => { const [y, m, d] = String(day).split('-').map(Number); return [new Date(y, (m || 1) - 1, d || 1).getTime(), new Date(y, (m || 1) - 1, (d || 1) + 1).getTime()]; };
+  // One business day for the day close and the day-end (Z) report, in paise. Sales are the bills issued that day;
+  // payments, refunds and expenses count on the day the money moved, so the cash drawer adds up.
+  function dayReport(orders, expenses, day, float = 0) {
+    const [a, b] = dayBounds(day), on = (t) => t >= a && t < b, sum = (l, f) => l.reduce((s, x) => s + (Number(f(x)) || 0), 0);
+    const list = orders || [], all = list.filter((o) => on(o.createdAt)).sort((x, y) => (x.no || 0) - (y.no || 0) || x.createdAt - y.createdAt);
+    const live = all.filter((o) => o.status !== 'cancelled' && !(o.pay && o.pay.status === 'refunded'));
+    const taken = list.filter((o) => o.pay && (o.pay.status === 'paid' || o.pay.status === 'refunded') && on(o.pay.at || o.createdAt));
+    const back = list.filter((o) => o.pay && o.pay.status === 'refunded' && on(o.pay.refundAt || 0));
+    const pay = { cash: 0, upi: 0, card: 0, other: 0 };
+    for (const o of taken) pay[['cash', 'upi', 'card'].includes(o.pay.method) ? o.pay.method : 'other'] += Number(o.total) || 0;
+    const src = { counter: 0, table: 0, online: 0 }, items = new Map();
+    for (const o of live) {
+      src[o.source === 'pos' ? 'counter' : o.type === 'takeaway' ? 'online' : 'table'] += Number(o.total) || 0;
+      for (const l of o.items || []) { const it = items.get(l.name) || { name: l.name, qty: 0, value: 0 }; it.qty += l.qty; it.value += Math.round(l.price * 100) * l.qty; items.set(l.name, it); }
+    }
+    const exp = spend(expenses, a, b), fl = Math.max(0, Math.round(Number(float) || 0));
+    const cashBack = sum(back.filter((o) => o.pay.method === 'cash'), (o) => o.total);
+    const first = all[0], last = all[all.length - 1];
+    return {
+      day, from: a, to: b, bills: live.length, cancelled: all.length - live.length,
+      first: first ? first.inv || first.id : '', last: last ? last.inv || last.id : '',
+      sub: sum(live, (o) => o.sub), disc: sum(live, (o) => o.disc), taxable: sum(live, (o) => o.taxable), cgst: sum(live, (o) => o.cgst), sgst: sum(live, (o) => o.sgst), round: sum(live, (o) => o.round), gross: sum(live, (o) => o.total),
+      pay, refunds: sum(back, (o) => o.total), unpaid: sum(live.filter((o) => o.pay && (o.pay.status === 'unpaid' || o.pay.status === 'pending')), (o) => o.total),
+      owing: live.filter((o) => o.pay && (o.pay.status === 'unpaid' || o.pay.status === 'pending')).length,
+      src, items: [...items.values()].sort((x, y) => y.value - x.value || y.qty - x.qty), exp,
+      float: fl, cashIn: pay.cash, cashBack, cashExp: exp.cash, expected: fl + pay.cash - cashBack - exp.cash,
+    };
+  }
+  // the cash kept in the drawer at the last close before `day` opens that day
+  function floatFor(closes, day) {
+    let best = null;
+    for (const c of closes || []) if (c && c.day < day && (!best || c.day > best.day)) best = c;
+    return best ? Math.max(0, Math.round(Number(best.keep) || 0)) : 0;
+  }
+  // a supplier's saved WhatsApp number, and a purchase order as a wa.me link (no number: WhatsApp asks who to send it to)
+  const supplierPhone = (st, name) => { const k = String(name || '').trim().toLowerCase(), l = st && Array.isArray(st.suppliers) ? st.suppliers : []; const x = k && l.find((y) => String(y.name || '').trim().toLowerCase() === k); return (x && cleanPhone(x.phone)) || ''; };
+  function waOrder(cafe, lines, phone) {
+    const text = `Hello, this is ${cafe}. Please send:\n${lines.map((l) => `- ${l}`).join('\n')}\nThank you.`, p = cleanPhone(phone);
+    return { text, url: `https://wa.me/${p ? '91' + p : ''}?text=${encodeURIComponent(text)}` };
+  }
 
   /* ---------------- billing (integer paise) ---------------- */
   function bill(lines, o = {}) {
@@ -621,10 +690,26 @@ const Data = (() => {
     }
     return out;
   }
+  // a few weeks of spending to go with the sample sales (marked as samples): milk every morning from the drawer,
+  // vegetables, gas and packing now and then, rent and wages on the 1st and the power bill on the 15th
+  function sampleExpenses(days = 40, now = Date.now()) {
+    const r = E3.rng(4021), out = [], sod = startOfDay(now);
+    const add = (t, k, cat, method, note, rupees) => out.push({ id: `ex_demo_${dayKey(t)}_${k}`, at: Math.round(t), amount: Math.round(rupees) * 100, cat, method, note, demo: true });
+    for (let k = days; k >= 1; k--) {
+      const t = startOfDay(sod - k * 864e5 + 36e5), d = new Date(t).getDate();
+      add(t + 7.5 * 36e5, 'milk', 'dairy', 'cash', 'Milk and curd, morning delivery', 340 + r() * 160);
+      if (k % 2 === 0) add(t + 9 * 36e5, 'veg', 'ingredients', r() < 0.5 ? 'cash' : 'upi', 'Vegetables and fruit', 250 + r() * 300);
+      if (k % 10 === 0) add(t + 11 * 36e5, 'gas', 'gas', 'cash', 'LPG cylinder', 1890);
+      if (k % 9 === 0) add(t + 15 * 36e5, 'pack', 'packing', 'upi', 'Takeaway boxes, cups and napkins', 500 + r() * 300);
+      if (d === 1) { add(t + 10 * 36e5, 'rent', 'rent', 'bank', 'Rent for the month', 18000); add(t + 10.5 * 36e5, 'wages', 'staff', 'bank', 'Wages for last month', 24000); }
+      if (d === 15) add(t + 12 * 36e5, 'power', 'rent', 'upi', 'Electricity bill', 3200 + r() * 1000);
+    }
+    return out;
+  }
 
   /* ---------------- storage ---------------- */
   // Common in-memory state + listeners. Adapters: Cloud (artifact db) or Local (this browser).
-  const state = { ready: false, mode: 'local', settings: Object.assign({}, SETTINGS), menu: [], stock: [], orders: [], ledger: [], customers: [], calls: [], uid: null, canEdit: true, error: null, synced: false };
+  const state = { ready: false, mode: 'local', settings: Object.assign({}, SETTINGS), menu: [], stock: [], orders: [], ledger: [], customers: [], calls: [], expenses: [], closes: [], books: false, uid: null, canEdit: true, error: null, synced: false };
   const listeners = new Set();
   let notifyQueued = false;
   function notify() { if (notifyQueued) return; notifyQueued = true; queueMicrotask(() => { notifyQueued = false; for (const fn of listeners) { try { fn(state); } catch (e) { console.error(e); } } }); }
@@ -637,7 +722,7 @@ const Data = (() => {
     set(k, v) { try { window.localStorage.setItem(k, v); return true; } catch (e) { return false; } },
     del(k) { try { window.localStorage.removeItem(k); } catch (e) { /* ignore */ } },
   };
-  const fresh = () => ({ settings: Object.assign({}, SETTINGS, { menuVer: MENU_VER }), menu: defaultMenu(), stock: defaultStock(), orders: [], ledger: [], customers: {}, calls: [], counter: 1000 });
+  const fresh = () => ({ settings: Object.assign({}, SETTINGS, { menuVer: MENU_VER }), menu: defaultMenu(), stock: defaultStock(), orders: [], ledger: [], customers: {}, calls: [], expenses: [], closes: [], counter: 1000 });
 
   /* Local adapter (self-hosted or offline): one browser, syncs across its tabs */
   const Local = {
@@ -649,6 +734,8 @@ const Data = (() => {
       if (!d || !Array.isArray(d.menu)) { d = fresh(); isNew = true; }
       if (!d.customers || typeof d.customers !== 'object') d.customers = {};
       if (!Array.isArray(d.calls)) d.calls = [];
+      if (!Array.isArray(d.expenses)) d.expenses = [];
+      if (!Array.isArray(d.closes)) d.closes = [];
       this.mem = d;
       if (isNew) safeLS.set(this.key, JSON.stringify(d));
       this.apply();
@@ -659,6 +746,8 @@ const Data = (() => {
       state.menu = sortMenu(d.menu); state.stock = d.stock.slice(); state.orders = sortOrders(d.orders); state.ledger = d.ledger.slice().sort((a, b) => b.at - a.at);
       state.customers = Object.values(d.customers || {}).sort((a, b) => (b.last || 0) - (a.last || 0));
       state.calls = (d.calls || []).slice().sort((a, b) => b.at - a.at);
+      state.expenses = d.expenses.slice().sort((a, b) => b.at - a.at);
+      state.closes = d.closes.slice().sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0)); state.books = true;
       notify();
     },
     save(broadcast = true) {
@@ -697,6 +786,11 @@ const Data = (() => {
     // calls from tables: keep two days of them
     async putCall(c) { this.load(); const now = Date.now(); this.mem.calls = this.mem.calls.filter((x) => x.id !== c.id && now - (x.at || 0) < 2 * 864e5).concat([c]).slice(-200); this.save(); },
     async patchCall(id, patch) { this.load(); const c = this.mem.calls.find((x) => x.id === id); if (c) { Object.assign(c, patch); this.save(); } },
+    // the expense book and the day closes (one per day)
+    async putExpenses(list) { this.load(); const ids = new Set(list.map((x) => x.id)); this.mem.expenses = this.mem.expenses.filter((x) => !ids.has(x.id)).concat(list); this.save(); },
+    async delExpenses(ids) { this.load(); const s = new Set(ids); this.mem.expenses = this.mem.expenses.filter((x) => !s.has(x.id)); this.save(); },
+    async putClose(c) { this.load(); this.mem.closes = this.mem.closes.filter((x) => x.day !== c.day).concat([c]); this.save(); },
+    watchBooks() { return () => {}; },
     async getCustomer(phone) { this.load(); return this.mem.customers[phone] ? Object.assign({}, this.mem.customers[phone]) : null; },
     async putCustomer(c) { this.mem.customers[c.phone] = Object.assign({}, c); this.save(); },
     async delCustomers(phones) { for (const p of phones) delete this.mem.customers[p]; this.save(); },
@@ -709,7 +803,7 @@ const Data = (() => {
 
   /* Cloud adapter: the artifact's shared database (all signed-in viewers, live) */
   const Cloud = {
-    db: null, unsubs: [], writing: new Map(), holder: rid('tab'), custUnsub: null,
+    db: null, unsubs: [], writing: new Map(), holder: rid('tab'), custUnsub: null, bookUnsub: null,
     // one write at a time per document
     write(path, fn) {
       const prev = this.writing.get(path) || Promise.resolve();
@@ -778,6 +872,17 @@ const Data = (() => {
     addLedger(e) { const { id, ...rest } = e; return this.write('ledger/' + id, () => this.db.doc('ledger/' + id).set(this.clean(rest))); },
     putCall(c) { const { id, ...rest } = c; return this.write('calls/' + id, () => this.db.doc('calls/' + id).set(this.clean(rest))); },
     patchCall(id, patch) { return this.write('calls/' + id, () => this.db.doc('calls/' + id).update(this.clean(patch))); },
+    async putExpenses(list) { try { for (const x of list) { const { id, ...rest } = x; await this.retry(() => this.db.doc('expenses/' + id).set(this.clean(rest))); } } catch (e) { handleWriteError(e); throw e; } },
+    async delExpenses(ids) { try { for (const id of ids) await this.retry(() => this.db.doc('expenses/' + id).delete()); } catch (e) { handleWriteError(e); throw e; } },
+    putClose(c) { return this.write('closes/' + c.day, () => this.db.doc('closes/' + c.day).set(this.clean(c))); },
+    // staff only, like the customer list: the expense book and the day closes
+    watchBooks() {
+      if (this.bookUnsub) return this.bookUnsub;
+      const a = this.db.collection('expenses').orderBy('at', 'desc').limit(600).onSnapshot((s) => { state.expenses = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); notify(); }, () => {});
+      const b = this.db.collection('closes').orderBy('day', 'desc').limit(120).onSnapshot((s) => { state.closes = s.docs.map((d) => Object.assign({}, d.data(), { day: d.id })); state.books = true; notify(); }, () => {});
+      this.bookUnsub = () => { a(); b(); this.bookUnsub = null; };
+      return this.bookUnsub;
+    },
     async getCustomer(phone) { const s = await this.db.doc('customers/' + phone).get(); return s.exists ? Object.assign({ phone }, s.data()) : null; },
     putCustomer(c) { const { phone, ...rest } = c; return this.write('customers/' + phone, () => this.db.doc('customers/' + phone).set(this.clean(Object.assign({ phone }, rest)))); },
     async delCustomers(phones) { for (const p of phones) await this.retry(() => this.db.doc('customers/' + p).delete()); },
@@ -820,6 +925,7 @@ const Data = (() => {
     delCustomers: (l) => adapter.delCustomers(l), putOrder: (o) => adapter.putOrder(o), patchOrder: (id, p) => adapter.patchOrder(id, p), putOrders: (l, pr) => adapter.putOrders(l, pr), delOrders: (ids, pr) => adapter.delOrders(ids, pr),
     addLedger: (e) => adapter.addLedger(e), putCall: (c) => adapter.putCall(c), patchCall: (id, p) => adapter.patchCall(id, p), seed: (pr) => adapter.seed(pr), reset: () => (adapter.reset ? adapter.reset() : null), putMany: (c, l, pr) => adapter.putMany(c, l, pr),
     getCustomer: (p) => adapter.getCustomer(p), putCustomer: (c) => adapter.putCustomer(c), watchCustomers: () => adapter.watchCustomers(), watchOrdersFor: (p, cb) => adapter.watchOrdersFor(p, cb),
+    putExpenses: (l) => adapter.putExpenses(l), delExpenses: (ids) => adapter.delExpenses(ids), putClose: (c) => adapter.putClose(c), watchBooks: () => adapter.watchBooks(),
   };
 
   /* A menu saved by an older version gets the new dishes, photos and ingredients once (settings.menuVer). */
@@ -871,6 +977,7 @@ const Data = (() => {
     cleanPhone, fmtPhone, sha256, pinHash, signIn, earnFor, points, redeemable, isEgg, MENU_VER, upgrade,
     stampOn, stampGoal, stampsFor, stampGap, stampRule, card, rewardOff, discParts,
     WEEKDAYS, openState, openLabel, feedback, cleanRating, CALLS, openCalls,
+    EXP_CATS, EXP_PAY, expCat, expStock, cleanExpense, spend, NOTES, cashCount, dayBounds, dayReport, floatFor, supplierPhone, waOrder, sampleExpenses,
     state, on, notify, init, api, derived, safeLS, onWriteError: (fn) => { writeErrorHandler = fn; },
   };
 })();

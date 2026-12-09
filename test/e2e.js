@@ -5,9 +5,11 @@
    2. Stock in/out: a dish switched off disappears from the guest app and from billing, and comes back.
    3. Counter billing: keyboard search, a walk-in bill paid by UPI with the next token.
    4. Customer layouts (phone, tablet, desktop), the dish page and the VR view.
+   3b. Calls from tables, ratings, opening hours. 3c. Back office: an expense, the day close with the cash count and the
+      day-end report, a WhatsApp order to a supplier, running costs and profit in reports.
    5. Installable app: manifest and service worker.
    6. The shared-database adapter (test/mock_runtime.js stands in for the artifact runtime): starter menu, sign-in,
-      tokens and the order counter, customers list and PIN reset.
+      tokens and the order counter, customers list and PIN reset, calls, expenses and the day close.
    Needs Playwright with Chromium: npm i && npx playwright install chromium (or set CHROME_PATH to an installed Chrome).
    Run: npm run test:e2e. Screenshots land in shots/. */
 const fs = require('fs'), path = require('path'), assert = require('assert');
@@ -202,7 +204,7 @@ async function signIn(page, name) {
     await counter.waitForSelector(`.lane-new .tkt[data-tkt="${o.id}"]`);
   });
   await step('the other billing pages open without errors', async () => {
-    for (const p of ['bills', 'today', 'menu', 'stock', 'customers', 'reports', 'tables', 'setup']) {
+    for (const p of ['bills', 'today', 'close', 'menu', 'stock', 'customers', 'reports', 'tables', 'setup']) {
       await counter.goto(URL + '#staff-' + p);
       await counter.waitForSelector(`.sapp[data-page="${p}"] .s-head h1`);
     }
@@ -327,6 +329,52 @@ async function signIn(page, name) {
     await counter.waitForFunction(() => Data.state.settings.takeaway === true);
   });
 
+  /* ---------- 3c. back office: expenses, the day close, supplier orders, reports ---------- */
+  await step('day close: an expense from the drawer, the cash count and the day-end report', async () => {
+    await counter.goto(URL + '#staff-close');
+    await counter.waitForSelector('.k-box [data-kfloat]');
+    await counter.click('.s-acts [data-a=exnew]');
+    await counter.fill('[data-xa]', '120');
+    await counter.selectOption('[data-xc]', 'gas');
+    await counter.fill('[data-xn]', 'Gas refill');
+    await counter.click('.dialog-f .btn:last-child');
+    await counter.waitForFunction(() => Data.state.expenses.some((x) => x.note === 'Gas refill' && x.amount === 12000 && x.method === 'cash' && x.cat === 'gas'));
+    await counter.waitForSelector('.ex-i:has-text("Gas refill")');
+    await counter.fill('[data-kfloat]', '500');
+    const want = await counter.evaluate(() => Data.dayReport(Data.state.orders, Data.state.expenses, Data.dayKey(Date.now()), 50000).expected);
+    assert.ok(want >= 50000 - 12000, 'expected cash = opening cash + cash sales - cash expenses: ' + want);
+    await counter.fill('[data-kcoins]', String(want / 100));
+    await counter.waitForSelector('[data-kdiff]:has-text("Cash matches")');
+    await counter.fill('[data-kkeep]', '500');
+    await shot(counter, 'e2e-day-close');
+    await counter.click('[data-a=kclose]');
+    await counter.click('.dialog-f .btn:last-child');
+    await counter.waitForFunction((w) => Data.state.closes.some((c) => c.day === Data.dayKey(Date.now()) && c.counted === w && c.diff === 0 && c.keep === 50000 && c.expected === w && c.cashExp === 12000), want);
+    await counter.waitForSelector('.k-ban.ok:has-text("Cash matches")');
+    await counter.click('.k-go [data-a=zprint]');
+    const z = await counter.locator('#print-area .receipt').textContent({ timeout: 3000 });
+    for (const t of ['Day-end report', 'Cash drawer', 'Gas and fuel', 'FSSAI']) assert.ok(z.includes(t), 'the day report shows ' + t);
+  });
+  await step('stock: the purchase list sends a supplier the order on WhatsApp', async () => {
+    await counter.goto(URL + '#staff-stock');
+    await counter.click('[data-st=buy]');
+    await counter.waitForSelector('.sup-h:has-text("Local dairy")');
+    await counter.click('[data-supnum="Local dairy"]');
+    await counter.fill('[data-wn]', '98765 43210');
+    await counter.click('.dialog-f .btn:last-child');
+    await counter.waitForFunction(() => Data.supplierPhone(Data.state.settings, 'local dairy') === '9876543210');
+    await counter.waitForSelector('.sup-h:has-text("+91 98765 43210")');
+    const href = await counter.getAttribute('.sup-h:has-text("Local dairy") a.wa', 'href');
+    assert.ok(href.startsWith('https://wa.me/919876543210?text='), 'the order opens the supplier’s chat: ' + href.slice(0, 44));
+    assert.ok(/Please send:\n- Whipping cream: /.test(decodeURIComponent(href.split('text=')[1])), 'the message lists what to send');
+  });
+  await step('reports: running costs and an estimated profit', async () => {
+    await counter.goto(URL + '#staff-reports');
+    await counter.click('[data-rr=today]');
+    await counter.waitForSelector('.kpi:has-text("Running costs") b:has-text("₹120")');
+    await counter.waitForSelector('.kpi:has-text("Estimated profit")');
+  });
+
   /* ---------- 4. customer layouts, dish page and VR ---------- */
   await step('the tablet layout has a side rail; desktop adds the order panel', async () => {
     await phone.evaluate(() => { location.hash = 'order'; });
@@ -441,6 +489,19 @@ async function signIn(page, name) {
     await pg.waitForSelector('.call-c:has-text("Table 5 asks for water")');
     await pg.click('.call-c [data-calldone]');
     await pg.waitForFunction(() => window.__store.get('calls/call-e2e').status === 'done');
+  });
+  await step('shared database: the counter keeps the expense book and closes the day', async () => {
+    await go('staff-close');
+    await pg.waitForSelector('.k-box [data-kcoins]');
+    await pg.evaluate(() => Data.api.putExpenses([Data.cleanExpense({ id: 'ex_e2e', amount: 5000, cat: 'packing', method: 'cash', note: 'Paper cups' })]));
+    await pg.waitForFunction(() => window.__store.get('expenses/ex_e2e') && Data.state.expenses.some((x) => x.id === 'ex_e2e'));
+    await pg.waitForSelector('.ex-i:has-text("Paper cups")');
+    await pg.fill('[data-kcoins]', '100');
+    await pg.click('[data-a=kclose]');
+    await pg.click('.dialog-f .btn:last-child');
+    const day = await pg.evaluate(() => Data.dayKey(Date.now()));
+    await pg.waitForFunction((d) => { const c = window.__store.get('closes/' + d); return c && c.day === d && c.counted === 10000 && c.cashExp === 5000; }, day);
+    await pg.waitForFunction((d) => Data.state.closes.some((c) => c.day === d), day);
   });
   await c3.close();
   await browser.close();
