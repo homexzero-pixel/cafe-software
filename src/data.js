@@ -10,7 +10,10 @@ const Data = (() => {
     upiId: 'yourcafe@upi', upiName: 'Vista Cafe',
     prefix: 'VC', tables: 12, pin: '1234', portalUrl: '', timeMenus: true,
     takeaway: true, // accept online takeaway orders
-    loyalty: true, earnPer: 20, minRedeem: 50, // 1 point for every ₹20 paid, 1 point = ₹1 off
+    // stamp card: a stamp for every stampMin (₹) on the bill (0 = every order), at most stampMax per order;
+    // stampGoal stamps win a reward of up to stampValue (₹) off; stampDays without a stamp clears a part-filled card (0 = never)
+    stamps: true, stampMin: 200, stampMax: 1, stampGoal: 8, stampValue: 150, stampReward: 'A free coffee or dessert, up to ₹150', stampDays: 0,
+    loyalty: false, earnPer: 20, minRedeem: 50, // points (off by default): 1 point for every ₹20 paid, 1 point = ₹1 off
     waitAlert: 15, // minutes before a waiting ticket turns red
   };
   const CATEGORIES = ['Coffee', 'Tea & coolers', 'Breakfast', 'Healthy bowls', 'South Indian', 'Indian classics', 'Sandwiches & wraps', 'Mains', 'Soups & salads', 'Street food', 'Snacks', 'Bakery', 'Desserts'];
@@ -413,6 +416,66 @@ const Data = (() => {
     return Math.max(0, Math.min(balance, Math.floor(subPaise / 200)));
   }
 
+  /* ---------------- stamp card (derived from paid orders, like points) ---------------- */
+  const stampOn = (st) => !!st && st.stamps !== false;
+  const stampGoal = (st) => Math.max(2, Math.floor(Number(st && st.stampGoal) || 8));
+  // stamps a bill earns: one per full stampMin, at most stampMax; with no minimum every order earns one
+  function stampsFor(totalPaise, st) {
+    if (!stampOn(st) || !(totalPaise > 0)) return 0;
+    const min = Math.round((Number(st.stampMin) || 0) * 100), max = Math.max(1, Math.floor(Number(st.stampMax) || 1));
+    return min > 0 ? Math.min(max, Math.floor(totalPaise / min)) : 1;
+  }
+  // how much more a bill needs for its next stamp (paise); 0 when it already earns all it can
+  function stampGap(totalPaise, st) {
+    if (!stampOn(st)) return 0;
+    const min = Math.round((Number(st.stampMin) || 0) * 100), max = Math.max(1, Math.floor(Number(st.stampMax) || 1));
+    if (min <= 0) return 0;
+    const n = Math.floor(Math.max(0, totalPaise || 0) / min);
+    return n >= max ? 0 : (n + 1) * min - Math.max(0, totalPaise || 0);
+  }
+  // a guest's card: stamps on the current card, rewards ready, totals. Paid orders add stamps, a reward used on any
+  // live order is taken off, staff adjustments ([{at, n}]) count like orders. A long gap clears a part-filled card.
+  function card(phone, orders, st, adj, now = Date.now()) {
+    const goal = stampGoal(st), days = Math.max(0, Number(st && st.stampDays) || 0), DAY = 864e5;
+    const r = { goal, stamps: 0, ready: 0, earned: 0, used: 0, pending: 0, visits: 0, last: 0, expires: 0, value: Math.max(0, Number(st && st.stampValue) || 0) };
+    if (!phone) return r;
+    const ev = [];
+    for (const o of orders || []) {
+      if (o.phone !== phone || o.status === 'cancelled' || (o.pay && o.pay.status === 'refunded')) continue;
+      const paid = !!o.pay && o.pay.status === 'paid';
+      ev.push({ at: o.createdAt || 0, add: paid ? o.stamps || 0 : 0, pend: paid ? 0 : o.stamps || 0, use: o.stampUse || 0 });
+    }
+    for (const a of adj || []) ev.push({ at: a.at || 0, add: Number(a.n) || 0, pend: 0, use: 0 });
+    ev.sort((a, b) => a.at - b.at);
+    let cur = 0, seen = false;
+    for (const e of ev) {
+      if (days && seen && e.at - r.last > days * DAY) cur = 0;
+      r.ready -= e.use; r.used += e.use; r.pending += e.pend;
+      if (e.add) {
+        cur += e.add; r.earned += e.add; if (e.add > 0) { r.last = e.at; seen = true; r.visits++; }
+        if (cur < 0) cur = 0;
+        while (cur >= goal) { cur -= goal; r.ready++; }
+      }
+    }
+    if (days && seen && now - r.last > days * DAY) cur = 0;
+    r.stamps = cur; r.ready = Math.max(0, r.ready);
+    r.expires = days && seen && cur ? r.last + days * DAY : 0;
+    return r;
+  }
+  // how stamps are earned, in one sentence for guests and bills
+  function stampRule(st) {
+    const min = Number(st && st.stampMin) || 0, max = Math.max(1, Math.floor(Number(st && st.stampMax) || 1));
+    if (!(min > 0)) return 'A stamp on every order.';
+    return max > 1 ? `A stamp for every ${rupees(min)} you spend, up to ${max} an order.` : `A stamp on every order of ${rupees(min)} or more.`;
+  }
+  // the reward on a bill: up to stampValue off the item total
+  const rewardOff = (subPaise, st) => Math.max(0, Math.min(subPaise || 0, Math.round((Number(st && st.stampValue) || 0) * 100)));
+  // the parts of an order's discount, for bills: the stamp reward, points and any other discount
+  function discParts(o) {
+    const disc = o.disc || 0, pts = Math.min(disc, (o.redeem || 0) * 100), rew = Math.min(o.stampOff || 0, disc - pts), other = disc - pts - rew;
+    return [rew ? ['Stamp card reward', rew] : null, pts ? [`Points used (${o.redeem})`, pts] : null, other > 0 ? ['Discount', other] : null].filter(Boolean);
+  }
+
   /* ---------------- sample sales ---------------- */
   function sampleOrders(menu, settings, startNo, days = 14) {
     const r = E3.rng(20260419 + startNo);
@@ -694,6 +757,7 @@ const Data = (() => {
     SETTINGS, CATEGORIES, ALLERGENS, defaultMenu, defaultStock, money, rupees, compact, NUM, toMin, pad2, fy, dayKey, startOfDay, time12, dateShort, dateLong, hm,
     bill, lineUnit, lineKey, pickExtras, exIds, computeStock, consumption, dishStatus, extraOk, visible, inWindow, foodCost, rid, orderIds, maxTokenToday, sampleOrders,
     cleanPhone, fmtPhone, sha256, pinHash, signIn, earnFor, points, redeemable, isEgg, MENU_VER, upgrade,
+    stampOn, stampGoal, stampsFor, stampGap, stampRule, card, rewardOff, discParts,
     state, on, notify, init, api, derived, safeLS, onWriteError: (fn) => { writeErrorHandler = fn; },
   };
 })();

@@ -70,7 +70,7 @@ assert(D.cleanPhone('+91 98765 43210') === '9876543210' && D.cleanPhone('0987654
 assert(D.fmtPhone('9876543210') === '+91 98765 43210', 'phone format');
 
 // loyalty points are derived from paid orders
-const pset = Object.assign({}, D.SETTINGS);
+const pset = Object.assign({}, D.SETTINGS, { loyalty: true });
 const po = [
   { phone: '9876543210', total: 44100, status: 'served', pay: { status: 'paid' } },
   { phone: '9876543210', total: 20000, status: 'new', pay: { status: 'unpaid' }, redeem: 10 },
@@ -82,6 +82,29 @@ assert(pts.earned === 22 && pts.used === 10 && pts.balance === 12 && pts.pending
 assert(D.redeemable(120, 30000, pset) === 120 && D.redeemable(120, 10000, pset) === 50 && D.redeemable(40, 30000, pset) === 0, 'redeem limits');
 assert(D.redeemable(500, 30000, Object.assign({}, pset, { loyalty: false })) === 0, 'loyalty off');
 const bp = D.bill([{ price: 300, qty: 1 }], { rate: 5, disc: 5000 }); assert(bp.disc === 5000 && bp.taxable === 25000 && bp.cgst === 625 && bp.total === 26300 && bp.round === 50, 'points discount comes off before GST: ' + JSON.stringify(bp));
+
+// stamp card: a stamp for each qualifying bill, a reward when the card fills
+const ss = Object.assign({}, D.SETTINGS, { stampMin: 200, stampMax: 1, stampGoal: 3, stampValue: 150 });
+assert(D.stampsFor(19900, ss) === 0 && D.stampsFor(20000, ss) === 1 && D.stampsFor(90000, ss) === 1, 'one stamp from ₹200');
+assert(D.stampsFor(65000, Object.assign({}, ss, { stampMax: 3 })) === 3 && D.stampsFor(5000, Object.assign({}, ss, { stampMin: 0 })) === 1 && D.stampsFor(50000, Object.assign({}, ss, { stamps: false })) === 0, 'a stamp per ₹200 up to a limit, every order, or off');
+assert(D.stampGap(15000, ss) === 5000 && D.stampGap(25000, ss) === 0, 'spend ₹50 more for a stamp');
+const sOrd = (at, stamps, pay, extra) => Object.assign({ phone: '9811111111', createdAt: at, stamps, status: 'served', pay: { status: pay } }, extra);
+const c1 = D.card('9811111111', [sOrd(1, 1, 'paid'), sOrd(2, 1, 'paid'), sOrd(3, 1, 'unpaid'), sOrd(4, 1, 'paid', { status: 'cancelled' })], ss);
+assert(c1.stamps === 2 && c1.ready === 0 && c1.pending === 1, 'card: paid orders add stamps, unpaid ones wait, cancelled ones never count');
+const c2 = D.card('9811111111', [sOrd(1, 1, 'paid'), sOrd(2, 1, 'paid'), sOrd(3, 1, 'paid'), sOrd(4, 1, 'paid')], ss);
+assert(c2.stamps === 1 && c2.ready === 1 && c2.earned === 4 && c2.visits === 4, 'a full card becomes a reward and a new card starts');
+const c3 = D.card('9811111111', [sOrd(1, 1, 'paid'), sOrd(2, 1, 'paid'), sOrd(3, 1, 'paid'), sOrd(4, 0, 'unpaid', { stampUse: 1 })], ss);
+assert(c3.ready === 0 && c3.used === 1, 'a reward used on an order is taken off, even before payment');
+const c4 = D.card('9811111111', [sOrd(1, 1, 'paid')], ss, [{ at: 2, n: 2 }]);
+assert(c4.ready === 1 && c4.stamps === 0, 'staff can add stamps by hand');
+const DAY = 864e5, sd = Object.assign({}, ss, { stampDays: 90 });
+const c5 = D.card('9811111111', [sOrd(0, 1, 'paid'), sOrd(100 * DAY, 1, 'paid')], sd, null, 101 * DAY);
+assert(c5.stamps === 1 && c5.expires === 190 * DAY, 'a long gap clears a part-filled card');
+assert(D.card('9811111111', [sOrd(0, 1, 'paid')], sd, null, 95 * DAY).stamps === 0, 'stamps lapse after the set number of days');
+assert(D.rewardOff(10000, ss) === 10000 && D.rewardOff(30000, ss) === 15000, 'the reward takes up to ₹150 off');
+const dp = D.discParts({ disc: 25000, redeem: 50, stampOff: 15000 });
+assert(dp.length === 3 && dp[0][1] === 15000 && dp[1][1] === 5000 && dp[2][1] === 5000, 'a bill shows the reward, points and other discount apart: ' + JSON.stringify(dp));
+assert(D.SETTINGS.stamps === true && D.SETTINGS.loyalty === false, 'new cafés start with the stamp card, points off');
 
 (async () => {
   const r1 = await D.signIn({ name: 'Asha', phone: '98765 43210', pin: '1234' });

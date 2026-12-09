@@ -540,6 +540,27 @@ div.pts-row{cursor:default}
 .pts-ic{display:grid;place-items:center;width:58px;height:58px;border-radius:18px;background:rgba(255,255,255,.45);color:var(--mocha)}
 .pts-ic .ic{width:30px;height:30px}
 .pts-card p{flex-basis:100%;margin-top:6px;padding-top:10px;border-top:1px solid rgba(255,255,255,.5);font-size:12.5px;color:#4F463B}
+/* stamp card */
+.st-card{display:flex;flex-direction:column;gap:14px;padding:18px;border-radius:22px;color:var(--ink);background:linear-gradient(135deg,#fff,#F6EFE6);border:1px solid var(--line);box-shadow:0 12px 28px rgba(120,95,60,.12)}
+.st-top{display:flex;align-items:center;gap:14px}
+.st-top small{font-size:12.5px;font-weight:700;color:#5C5246}
+.st-top b{display:block;font-family:var(--f-head);font-weight:400;font-size:40px;line-height:1.05}
+.st-top b span{font-size:19px;color:var(--ink-2)}
+.st-sum{font-size:13px;color:#4F463B}
+.st-ic{display:grid;place-items:center;width:58px;height:58px;border-radius:18px;background:var(--cream);color:var(--mocha);flex:none}
+.st-ic .ic{width:30px;height:30px}
+.st-grid{display:grid;grid-template-columns:repeat(var(--cols,4),minmax(0,54px));gap:10px 12px}
+.st-grid>span{display:grid;place-items:center;aspect-ratio:1;border-radius:50%;border:1.5px dashed var(--line-2);background:#FCFAF7;color:var(--ink-3);font-size:13px;font-weight:700}
+.st-grid>span.on{border:0;background:var(--brown);color:#fff;box-shadow:inset 0 0 0 3px rgba(255,255,255,.28)}
+.st-grid>span.gift{border-style:solid;border-color:var(--gold);background:#FFF8DC;color:var(--mocha)}
+.st-card p{padding-top:12px;border-top:1px solid var(--line);font-size:12.5px;line-height:1.5;color:#4F463B}
+.st-dots{display:inline-grid;grid-template-columns:repeat(var(--cols,4),auto);gap:5px;flex:none}
+.st-dots i{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--line-2);background:#fff}
+.st-dots i.on{border-color:var(--brown);background:var(--brown)}
+.st-dots.promo{gap:8px}
+.st-dots.promo i{width:17px;height:17px;border-width:2px}
+.st-row.rew{border-style:solid;border-color:#EDD37A;background:#FFFBEA}
+.st-row.rew>.ic:first-child{color:#A07A12}
 .rows{display:flex;flex-direction:column;border-radius:20px;background:#fff;border:1px solid var(--line);overflow:hidden}
 .rowlink{display:flex;align-items:center;gap:14px;width:100%;padding:14px 16px;border-bottom:1px solid var(--line);color:var(--ink);text-align:left}
 .rowlink:last-child{border-bottom:0}

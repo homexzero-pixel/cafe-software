@@ -1,7 +1,7 @@
 'use strict';
 /* End-to-end test in a real browser, against the built dist/index.html.
    1. A guest scans table 3, signs in once, lands in takeaway ordering and orders. The counter gets the order with a token
-      and a running timer, presses Ready (the guest's phone alerts), then Paid (the guest gets the bill and points).
+      and a running timer, presses Ready (the guest's phone alerts), then Paid (the guest gets the bill and a stamp on their card).
    2. Stock in/out: a dish switched off disappears from the guest app and from billing, and comes back.
    3. Counter billing: keyboard search, a walk-in bill paid by UPI with the next token.
    4. Customer layouts (phone, tablet, desktop), the dish page and the VR view.
@@ -142,8 +142,9 @@ async function signIn(page, name) {
     const [o] = await mine(phone);
     assert.strictEqual(o.pay.status, 'paid');
     assert.strictEqual(o.status, 'served', 'paying a ready order also marks it collected');
-    const pts = await phone.evaluate(([ph]) => Data.points(ph, Data.state.orders, Data.state.settings), [PHONE]);
-    assert.ok(o.earn > 0 && pts.balance === o.earn, `points earned: ${pts.balance} of ${o.earn}`);
+    const card = await phone.evaluate((ph) => Data.card(ph, Data.state.orders, Data.state.settings, []), PHONE);
+    assert.ok(o.stamps === 1 && card.stamps === 1 && card.earned === 1, `a stamp on the guest's card: ${card.stamps} (order ${o.stamps})`);
+    assert.ok(/Stamps earned/.test(text), 'the bill shows the stamp');
   });
 
   /* ---------- 2. stock in and out ---------- */
