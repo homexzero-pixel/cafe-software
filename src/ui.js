@@ -29,6 +29,7 @@ const UI = (() => {
     bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
     register: '<rect x="3" y="11" width="18" height="9" rx="2"/><path d="M6 11V5h8v6M14 7h4v4"/><path d="M7 15.5h2M11 15.5h2M15 15.5h2"/>',
     download: '<path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/>',
+    upload: '<path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5M5 20h14"/>',
     install: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M12 7v7m0 0-2.6-2.6M12 14l2.6-2.6M10.5 18.3h3"/>',
     copy: '<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
     print: '<path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="8" rx="2"/><path d="M7 14h10v6H7z"/>',
@@ -71,7 +72,8 @@ const UI = (() => {
     share: '<path d="M12 15V4m0 0L8 8m4-4 4 4"/><path d="M6 11v7.5A1.5 1.5 0 0 0 7.5 20h9a1.5 1.5 0 0 0 1.5-1.5V11"/>',
   };
   const icon = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || ''}</svg>`;
-  const vmark = (veg) => `<span class="vmark${veg ? '' : ' nv'}" role="img" aria-label="${veg ? 'Vegetarian' : 'Non-vegetarian'}" title="${veg ? 'Vegetarian' : 'Non-vegetarian'}"></span>`;
+  // food mark: green for vegetarian, brown for non-vegetarian, amber for egg dishes
+  const vmark = (veg, egg) => { const l = veg ? 'Vegetarian' : egg ? 'Contains egg' : 'Non-vegetarian'; return `<span class="vmark${veg ? '' : egg ? ' egg' : ' nv'}" role="img" aria-label="${l}" title="${l}"></span>`; };
 
   /* toasts, with an optional action button */
   function toast(msg, kind = 'ok', ms = 2600, action = null) {

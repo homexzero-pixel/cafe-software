@@ -138,10 +138,10 @@ const Cust = (() => {
     const s = status(d), n = qty(d.id), best = (d.tags || []).includes('Bestseller'), fav = saved.includes(d.id), offer = d.was > d.price;
     const act = !s.ok ? `<span class="pc-off">${esc(s.short || s.label)}</span>` : n ? stepper(d.id, n, 'sm') : `<button class="pc-add" data-inc="${esc(d.id)}" aria-label="Add ${esc(d.name)}">${icon('plus')}</button>`;
     return `<article class="pc${s.ok ? '' : ' off'}">
-      <button class="pc-img" data-open="${esc(d.id)}" aria-label="${esc(d.name)}, see details">${Viewer.img(d.model, '')}
+      <button class="pc-img" data-open="${esc(d.id)}" aria-label="${esc(d.name)}, see details">${Viewer.pic(d)}
         ${best ? `<span class="pc-badge">${icon('star', 'fill')}Bestseller</span>` : offer ? `<span class="pc-badge offer">${Math.round((1 - d.price / d.was) * 100)}% off</span>` : ''}</button>
       <button class="pc-fav" data-fav="${esc(d.id)}" aria-pressed="${fav}" aria-label="${fav ? 'Remove' : 'Save'} ${esc(d.name)}">${icon('heart', fav ? 'fill' : '')}</button>
-      <div class="pc-b"><button class="pc-n" data-open="${esc(d.id)}" tabindex="-1">${vmark(d.veg)}<span>${esc(d.name)}</span></button>
+      <div class="pc-b"><button class="pc-n" data-open="${esc(d.id)}" tabindex="-1">${vmark(d.veg, D.isEgg(d))}<span>${esc(d.name)}</span></button>
         <div class="pc-s">${esc(d.size ? `${d.size} · ${d.category}` : d.category)}</div>
         <div class="pc-f"><span class="pc-p">${D.rupees(d.price)}${offer ? `<s>${D.rupees(d.was)}</s>` : ''}</span>${act}</div>
         ${s.ok && s.low ? `<span class="pc-low">Only ${s.portions} left</span>` : ''}</div>
@@ -152,8 +152,8 @@ const Cust = (() => {
     const act = !s.ok ? `<span class="pc-off">${esc(s.short || s.label)}</span>` : n ? stepper(d.id, n, 'sm') : `<button class="btn sm add-o" data-inc="${esc(d.id)}" aria-label="Add ${esc(d.name)}">${icon('plus', 'sm')}Add</button>`;
     const tags = (d.tags || []).map((t) => `<span class="tagc ${t === 'Bestseller' ? 'best' : ''}">${t === 'Bestseller' ? icon('star', 'fill sm') : ''}${esc(t)}</span>`).join('');
     return `<article class="mrow${s.ok ? '' : ' off'}">
-      <button class="mrow-img" data-open="${esc(d.id)}" aria-label="${esc(d.name)}, see details">${Viewer.img(d.model, '')}</button>
-      <div class="mrow-b"><button class="mrow-n" data-open="${esc(d.id)}" tabindex="-1">${vmark(d.veg)}<span>${esc(d.name)}</span></button>
+      <button class="mrow-img" data-open="${esc(d.id)}" aria-label="${esc(d.name)}, see details">${Viewer.pic(d)}</button>
+      <div class="mrow-b"><button class="mrow-n" data-open="${esc(d.id)}" tabindex="-1">${vmark(d.veg, D.isEgg(d))}<span>${esc(d.name)}</span></button>
         <p>${esc(d.desc || '')}</p>
         <div class="mrow-m">${d.kcal ? `<span>${d.kcal} kcal</span>` : ''}${d.prep ? `<span>${d.prep} min</span>` : ''}${tags}</div>
         <div class="mrow-f"><span class="pc-p">${D.rupees(d.price)}${offer ? `<s>${D.rupees(d.was)}</s>` : ''}</span>${act}</div>
@@ -163,7 +163,7 @@ const Cust = (() => {
   // category chips with a picture of the category's first dish, like the reference app
   const chips = () => `<div class="chips" role="toolbar" aria-label="Categories">${['All', ...cats()].map((c) => {
     const d = c === 'All' ? null : shown().find((x) => x.category === c);
-    return `<button class="chip-c" data-cat="${esc(c)}" aria-pressed="${cat === c && !q.trim()}"><span class="ci">${d ? Viewer.img(d.model, '') : icon('explore', 'sm')}</span>${esc(c)}</button>`;
+    return `<button class="chip-c" data-cat="${esc(c)}" aria-pressed="${cat === c && !q.trim()}"><span class="ci">${d ? Viewer.pic(d) : icon('explore', 'sm')}</span>${esc(c)}</button>`;
   }).join('')}</div>`;
   function filtered() {
     const ql = q.trim().toLowerCase();
@@ -180,7 +180,7 @@ const Cust = (() => {
   function promos() {
     const s = set(), cards = [];
     for (const d of shown().filter((x) => x.was > x.price && status(x).ok).slice(0, 2)) {
-      cards.push(`<button class="promo" data-open="${esc(d.id)}"><span class="promo-t"><span class="tagp">Offer</span><b>${esc(d.name)} for ${D.rupees(d.price)}</b><small>Usually ${D.rupees(d.was)}</small></span><span class="promo-img">${Viewer.img(d.model, '')}</span></button>`);
+      cards.push(`<button class="promo" data-open="${esc(d.id)}"><span class="promo-t"><span class="tagp">Offer</span><b>${esc(d.name)} for ${D.rupees(d.price)}</b><small>Usually ${D.rupees(d.was)}</small></span><span class="promo-img">${Viewer.pic(d)}</span></button>`);
     }
     if (s.loyalty !== false) {
       cards.push(`<button class="promo alt" data-act="${me ? 'account' : 'signin'}"><span class="promo-t"><span class="tagp">Points</span><b>${me ? `You have ${pts().balance} points` : 'Earn points on every order'}</b><small>1 point for every ₹${esc(s.earnPer)} you pay. ${me ? 'Use them for money off.' : 'Sign in with your phone.'}</small></span><span class="promo-ic">${icon('ticket')}</span></button>`);
@@ -267,7 +267,7 @@ const Cust = (() => {
     const link = (k, ic, l, extra = '') => `<a class="r-link${v === k ? ' on' : ''}" href="#${k}" ${v === k ? 'aria-current="page"' : ''}>${icon(ic)}<span>${l}</span>${extra}</a>`;
     return `<aside class="c-rail">
       <a class="r-brand" href="#home" aria-label="${esc(set().name)}, menu"><span class="mark">${icon('cup')}</span><b>${esc(set().name)}</b></a>
-      <nav class="r-cats" aria-label="Categories">${['All', ...cats()].map((c) => { const d = c === 'All' ? null : first(c); return `<button class="r-cat" data-cat="${esc(c)}" aria-pressed="${v === 'home' && cat === c && !q.trim()}"><span class="r-ic">${d ? Viewer.img(d.model, '') : icon('explore')}</span><span>${esc(c)}</span></button>`; }).join('')}</nav>
+      <nav class="r-cats" aria-label="Categories">${['All', ...cats()].map((c) => { const d = c === 'All' ? null : first(c); return `<button class="r-cat" data-cat="${esc(c)}" aria-pressed="${v === 'home' && cat === c && !q.trim()}"><span class="r-ic">${d ? Viewer.pic(d) : icon('explore')}</span><span>${esc(c)}</span></button>`; }).join('')}</nav>
       <nav class="r-foot" aria-label="Your account">${link('orders', 'receipt', 'Orders', act ? '<i class="nd"></i>' : '')}${link('saved', 'heart', 'Saved')}${link('account', 'user', me ? 'Account' : 'Sign in')}${installState() !== 'installed' ? `<button class="r-link" data-act="install">${icon('install')}<span>Install</span></button>` : ''}</nav>
     </aside>`;
   }
@@ -295,8 +295,8 @@ const Cust = (() => {
   function cline(l) {
     const d = X().menuById[l.id], s = d ? status(d) : { ok: false, label: 'No longer on the menu' };
     return `<div class="cline">
-      <span class="cl-img">${Viewer.img(l.model, '')}</span>
-      <div class="cl-b"><div class="cl-n">${vmark(l.veg)}<span>${esc(l.name)}</span></div>
+      <span class="cl-img">${Viewer.pic(d || l)}</span>
+      <div class="cl-b"><div class="cl-n">${vmark(l.veg, D.isEgg(d))}<span>${esc(l.name)}</span></div>
         ${l.ex.length ? `<div class="cl-x">${esc(l.ex.map((x) => x.name).join(', '))}</div>` : ''}
         ${!s.ok ? `<div class="cl-bad">${esc(s.label)}. Remove it to continue.</div>` : ''}
         <button class="cl-note" data-note="${esc(l.key)}">${l.note ? `${icon('edit', 'sm')}${esc(l.note)}` : `${icon('plus', 'sm')}Note for the kitchen`}</button>
@@ -447,17 +447,25 @@ const Cust = (() => {
   const sheetish = () => layout() === 'phone';
   function dishSheet(id) {
     const d = X().menuById[id]; if (!d || !D.visible(d)) return;
-    let n = 1, note = '', ex = [];
+    let n = 1, note = '', ex = [], view = d.photo ? 'photo' : '3d';
     const m = modal({
       title: d.name, cls: 'dish-sheet', sheet: sheetish(), wide: !sheetish(), back: true, bare: true, foot: '',
-      body: `<div class="ds"><div class="ds-stage"><div class="stage" data-stage="detail" role="img" aria-label="${esc(d.name)} in 3D"></div>
+      body: `<div class="ds"><div class="ds-stage" data-view="${view}">
+          ${d.photo ? `<img class="ds-photo" src="${esc(Viewer.photoSrc(d.photo, true))}" alt="${esc(d.name)}">` : ''}
+          ${d.model ? `<div class="stage" data-stage="detail" role="img" aria-label="${esc(d.name)} in 3D"></div>` : ''}
           <button class="ds-fav" data-dfav aria-label="Save this dish"></button>
-          <div class="ds-tools"><span class="ds-hint">${icon('rotate', 'sm')}Drag to turn</span><button class="btn sm vrbtn" data-vr>${icon('vr', 'sm')}View in VR</button></div></div>
+          ${d.model ? `<div class="ds-tools">${d.photo ? `<div class="seg ds-seg" role="group" aria-label="Picture"><button data-view="photo" aria-pressed="true">${icon('image', 'sm')}Photo</button><button data-view="3d" aria-pressed="false">${icon('rotate', 'sm')}3D</button></div>` : `<span class="ds-hint">${icon('rotate', 'sm')}Drag to turn</span>`}<button class="btn sm vrbtn" data-vr>${icon('vr', 'sm')}View in VR</button></div>` : ''}</div>
         <div class="ds-info" data-info></div></div>`,
-      onClose: () => { if (openSheet === m) openSheet = null; if (VR.isOpen()) VR.close(); Viewer.unmount($('[data-stage=detail]', m.el)); },
+      onClose: () => { if (openSheet === m) openSheet = null; if (VR.isOpen()) VR.close(); if (d.model) Viewer.unmount($('[data-stage=detail]', m.el)); },
     });
     openSheet = m;
-    const mount3d = () => { const c = Viewer.mount($('[data-stage=detail]', m.el), Viewer.studio({ key: d.model, fit: 0.92, el: 0.5, table: true })); if (!c) $('.ds-stage', m.el).classList.add('no3d'); };
+    // dishes with a photo open on the photo; 3D (when the dish has a model) is one tap away
+    const mount3d = () => { if (!d.model || view !== '3d') return; const c = Viewer.mount($('[data-stage=detail]', m.el), Viewer.studio({ key: d.model, fit: 0.92, el: 0.5, table: true })); if (!c) $('.ds-stage', m.el).classList.add('no3d'); };
+    const setView = (v) => {
+      view = v; const st = $('.ds-stage', m.el); st.dataset.view = v;
+      $$('[data-view]', st).forEach((b) => b.matches('button') && b.setAttribute('aria-pressed', b.dataset.view === v));
+      if (v === '3d') mount3d(); else Viewer.unmount($('[data-stage=detail]', m.el));
+    };
     const foot = () => {
       const s = status(d), unit = D.lineUnit(d, ex);
       m.foot.innerHTML = s.ok ? `<div class="stepper lg"><button data-sdec aria-label="One less">${icon('minus')}</button><span>${n}</span><button data-sinc aria-label="One more">${icon('plus')}</button></div><button class="btn lg grow add-to" data-sadd><span>Add to cart</span><b>${D.money(Math.round(unit * 100) * n)}</b></button>`
@@ -467,7 +475,7 @@ const Cust = (() => {
       const s = status(d), fav = saved.includes(d.id), offer = d.was > d.price, r = reserve();
       const facts = [d.kcal ? ['flame', `${d.kcal} kcal`] : null, d.prep ? ['clock', `${d.prep} min`] : null, d.size ? ['cup', d.size] : null, d.from && d.to ? ['timer', `${D.hm(d.from)} to ${D.hm(d.to)}`] : null].filter(Boolean);
       $('[data-info]', m.el).innerHTML = `
-        <div class="ds-head"><div class="grow"><div class="ds-cat">${vmark(d.veg)}<span>${d.veg ? 'Vegetarian' : 'Non-vegetarian'} · ${esc(d.category)}</span></div><h2 class="ds-name">${esc(d.name)}</h2></div>
+        <div class="ds-head"><div class="grow"><div class="ds-cat">${vmark(d.veg, D.isEgg(d))}<span>${d.veg ? 'Vegetarian' : D.isEgg(d) ? 'Contains egg' : 'Non-vegetarian'} · ${esc(d.category)}</span></div><h2 class="ds-name">${esc(d.name)}</h2></div>
           <div class="ds-price">${D.rupees(d.price)}${offer ? `<s>${D.rupees(d.was)}</s>` : ''}</div></div>
         ${(d.tags || []).length ? `<div class="ds-tags">${d.tags.map((t) => `<span class="tagc ${t === 'Bestseller' ? 'best' : ''}">${t === 'Bestseller' ? icon('star', 'fill sm') : ''}${esc(t)}</span>`).join('')}</div>` : ''}
         ${facts.length ? `<div class="ds-facts">${facts.map(([ic, t]) => `<span>${icon(ic, 'sm')}${esc(t)}</span>`).join('')}</div>` : ''}
@@ -491,12 +499,13 @@ const Cust = (() => {
       else if (t.closest('[data-sadd]')) { let k = 0; for (let i = 0; i < n; i++) if (add(d, 1, note, ex)) k++; if (k) { toast(`${k} × ${d.name} added`); m.close(); } }
       else if (t.closest('[data-sclose]')) m.close();
       else if (t.closest('[data-dfav]')) { toggleSaved(d.id); draw(); }
+      else if (t.closest('button[data-view]')) setView(t.closest('button[data-view]').dataset.view);
       else if (t.closest('[data-vr]')) openVR(d.id, () => { if (m.el.isConnected) mount3d(); });
     });
     setTimeout(mount3d, 40);
   }
   function openVR(startId, after) {
-    VR.open({ dishes: shown(), startId, status, getQty: qty, onAdd: (dd, k) => { if (add(dd, k) && k > 0) toast(`${dd.name} added`, 'ok', 1400); }, onClose: () => { if (after) after(); } });
+    VR.open({ dishes: shown().filter((x) => x.model), startId, status, getQty: qty, onAdd: (dd, k) => { if (add(dd, k) && k > 0) toast(`${dd.name} added`, 'ok', 1400); }, onClose: () => { if (after) after(); } });
   }
   function modeSheet() {
     const n = set().tables || 12;

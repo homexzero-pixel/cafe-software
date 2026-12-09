@@ -155,6 +155,8 @@ textarea.in{min-height:90px;resize:vertical;line-height:1.45}
 .vmark::after{content:'';width:7px;height:7px;border-radius:50%;background:#2E8B57}
 .vmark.nv{border-color:#9B2C1F}
 .vmark.nv::after{border-radius:0;width:0;height:0;background:none;border-left:4.5px solid transparent;border-right:4.5px solid transparent;border-bottom:7.5px solid #9B2C1F}
+.vmark.egg{border-color:#C98A12}
+.vmark.egg::after{background:#E0A422}
 
 /* toasts */
 #toasts{position:fixed;left:50%;top:calc(12px + var(--sat));z-index:300;display:flex;flex-direction:column;align-items:center;gap:8px;width:min(440px,calc(100vw - 24px));transform:translateX(-50%);pointer-events:none}
@@ -198,7 +200,8 @@ textarea.in{min-height:90px;resize:vertical;line-height:1.45}
 .stage{position:absolute;inset:0;touch-action:none;cursor:grab}
 .stage:active{cursor:grabbing}
 .stage canvas{display:block;width:100%;height:100%}
-img[data-thumb]{display:block;width:100%;height:100%;object-fit:contain}
+img[data-thumb],img.photo{display:block;width:100%;height:100%;object-fit:contain}
+.ph.still{animation:none;opacity:.6}
 .ph{display:block;width:62%;aspect-ratio:1;margin:auto;border-radius:50%;background:radial-gradient(circle at 40% 35%,#fff,var(--cream-2) 72%);animation:phPulse 1.3s ease-in-out infinite alternate}
 @keyframes phPulse{to{opacity:.5}}
 .mark{display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:var(--brown);color:#fff;flex:none}
@@ -583,6 +586,12 @@ a.rowlink:hover,button.rowlink:hover{background:var(--foam)}
 .dish-sheet .dialog-f .btn{min-width:0}
 .ds-stage{position:relative;height:clamp(250px,44vh,420px);background:radial-gradient(70% 75% at 50% 55%,#fff 0,#FAF7F3 50%,#EEE7DE 100%)}
 .ds-stage.no3d .stage{display:none}
+.ds-photo{position:absolute;inset:0;width:100%;height:100%;padding:16px 16px 58px;object-fit:contain;filter:drop-shadow(0 14px 18px rgba(90,65,40,.18))}
+.ds-stage:not(:has(.ds-tools)) .ds-photo{padding-bottom:16px}
+.ds-stage[data-view=photo] .stage{display:none}
+.ds-stage[data-view="3d"] .ds-photo{display:none}
+.ds-seg{background:rgba(255,255,255,.82);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.ds-seg button{min-height:32px;padding:0 12px;font-size:13px}
 .ds-stage.no3d::after{content:'3D is not available in this browser';position:absolute;inset:0;display:grid;place-items:center;font-size:13px;color:var(--ink-3)}
 .ds-fav{position:absolute;top:14px;left:14px;z-index:3;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.92);color:var(--ink-3);box-shadow:0 2px 8px rgba(60,48,35,.15)}
 .dialog.sheet .ds-fav{top:18px}
@@ -1138,6 +1147,19 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
 .thumbpick button{aspect-ratio:1;padding:2px;border-radius:10px;border:1.5px solid var(--line);background:var(--foam);overflow:hidden}
 .thumbpick button[aria-pressed=true]{border-color:var(--brown);background:#fff;box-shadow:inset 0 0 0 1.5px var(--brown)}
 .ed-side .row-sw{padding:6px 0}
+.ed-photo{position:absolute;inset:0;width:100%;height:100%;padding:12px;object-fit:contain}
+.ed-stage[data-view=photo] .stage,.ed-stage[data-view=none] .stage,.ed-stage[data-view="3d"] .ed-photo{display:none}
+.ed-none{position:absolute;inset:0;display:none;place-items:center;padding:24px;font-size:13px;color:var(--ink-3);text-align:center}
+.ed-stage[data-view=none] .ed-none{display:grid}
+.ed-seg{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);background:rgba(255,255,255,.85)}
+.ed-seg button{min-height:30px;padding:0 12px;font-size:12.5px}
+.ed-pacts{display:flex;flex-wrap:wrap;gap:6px}
+.tp-none{display:grid;place-items:center;height:100%;font-size:11px;font-weight:700;color:var(--ink-3)}
+.plib{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:10px;margin-top:12px}
+.plib button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 6px 8px;border:1.5px solid var(--line);border-radius:14px;background:#fff;font-size:12px;font-weight:600;line-height:1.2;text-align:center;color:var(--ink-2)}
+.plib button:hover{border-color:var(--brown)}
+.plib button[aria-pressed=true]{border-color:var(--brown);box-shadow:inset 0 0 0 1.5px var(--brown)}
+.plib img{width:100%;aspect-ratio:1;object-fit:contain;border-radius:10px;background:var(--dish-bg)}
 .ed-form .grid2,.ed-form .grid3{align-items:end}
 .ed-tip{display:block;margin:-8px 0 12px}
 .ed-checks{display:flex;flex-wrap:wrap;gap:8px}
@@ -3132,8 +3154,8 @@ const Data = (() => {
     loyalty: true, earnPer: 20, minRedeem: 50, // 1 point for every ₹20 paid, 1 point = ₹1 off
     waitAlert: 15, // minutes before a waiting ticket turns red
   };
-  const CATEGORIES = ['Coffee', 'Tea & coolers', 'Bakery', 'Breakfast', 'Mains', 'Snacks', 'Desserts'];
-  const ALLERGENS = ['Milk', 'Gluten', 'Egg', 'Nuts', 'Soy', 'Sesame'];
+  const CATEGORIES = ['Coffee', 'Tea & coolers', 'Breakfast', 'Healthy bowls', 'South Indian', 'Indian classics', 'Sandwiches & wraps', 'Mains', 'Soups & salads', 'Street food', 'Snacks', 'Bakery', 'Desserts'];
+  const ALLERGENS = ['Milk', 'Gluten', 'Egg', 'Nuts', 'Peanuts', 'Soy', 'Sesame', 'Fish'];
   // shared add-ons: [name, price (₹), recipe per serving]
   const EX = {
     shot: ['Extra espresso shot', 40, { beans: 9 }], oat: ['Oat milk', 50, { oatmilk: 150 }], vanilla: ['Vanilla syrup', 30, { syrup: 15 }],
@@ -3143,29 +3165,134 @@ const Data = (() => {
     maple: ['Extra maple syrup', 30, { maple: 20 }], avo: ['Extra avocado', 70, { avocado: 0.5 }], cheese: ['Extra cheese slice', 30, { cheese: 1 }],
     fries: ['Side of fries', 90, { potato: 150, oil: 30 }], mozz: ['Extra cheese', 60, { mozzarella: 40 }], garlic: ['Garlic bread', 70, { bread: 2, butter: 10 }],
     chilli: ['Chilli flakes and oregano', 0, { herbs: 1 }], cheesesauce: ['Cheese sauce', 40, { cheese: 1 }], chocsauce: ['Extra chocolate sauce', 30, { choc: 20 }],
-    cream: ['Extra whipped cream', 30, { cream: 25 }],
+    cream: ['Extra whipped cream', 30, { cream: 25 }], poached: ['Add a poached egg', 40, { eggs: 1 }], egg: ['Add a fried egg', 40, { eggs: 1 }],
+    toast: ['Buttered toast, 2 slices', 40, { bread: 2, butter: 10 }], sausage: ['Add chicken sausage', 70, { ham: 50 }], fruit: ['Extra fruit', 50, { fruit: 60 }],
+    granola: ['Extra granola', 40, { granola: 40 }], ghee: ['Extra ghee', 20, { butter: 10 }], sambar: ['Extra sambar', 30, { sambar: 150 }],
+    chutney: ['Extra chutney', 20, { chutney: 40 }], vada: ['One medu vada', 40, { batter: 50, oil: 15 }], sev: ['Sev on top', 20, { chaat: 15 }],
+    curd: ['Bowl of curd', 40, { curd: 100 }], butter: ['Extra butter', 20, { butter: 15 }], bhatura: ['Extra bhatura', 50, { maida: 75, oil: 30 }],
+    puri: ['Two more puris', 40, { atta: 60, oil: 30 }], pav: ['Extra pav', 30, { pav: 1, butter: 5 }], paneer: ['Add paneer', 60, { paneer: 60 }],
+    chicken: ['Add grilled chicken', 90, { chicken: 80 }], peri: ['Peri peri seasoning', 20, { herbs: 2 }], pita: ['Extra pita', 40, { pita: 1 }],
+    jamside: ['Strawberry jam', 20, { fruit: 15 }],
   };
-  // dishes: name, category, price (₹ before GST), was (₹ before the offer, optional), veg, 3D model, kcal, prep (min), size, serving hours,
-  // desc, inside (what guests read), allergens, recipe per serving (ingredient units), labels, add-ons
+  // dishes: name, category, price (₹ before GST), was (₹ before the offer, optional), veg, 3D model (optional), photo (a file in dishes/, optional),
+  // kcal, prep (min), size, serving hours, desc, inside (what guests read), allergens, recipe per serving (ingredient units), labels, add-ons
   const M = [
+    // Coffee
     { id: 'cappuccino', name: 'Cappuccino', category: 'Coffee', price: 180, veg: true, model: 'cappuccino', kcal: 120, prep: 5, size: '220 ml', desc: 'Double ristretto, velvety milk and heart latte art.', inside: 'Double ristretto, steamed milk, cocoa dust', allergens: ['Milk'], recipe: { beans: 18, milk: 150, sugar: 8 }, tags: ['Bestseller'], extras: ['shot', 'oat', 'vanilla', 'hazel'] },
     { id: 'filter-kaapi', name: 'Filter Kaapi', category: 'Coffee', price: 90, veg: true, model: 'filterCoffee', kcal: 90, prep: 4, size: '150 ml', desc: 'Chicory decoction and boiled milk, poured high in a steel davara.', inside: 'Filter decoction with chicory, boiled milk, sugar', allergens: ['Milk'], recipe: { filter: 14, milk: 120, sugar: 10 }, tags: [], extras: ['decoction', 'jaggery'] },
     { id: 'cold-coffee', name: 'Cold Coffee', category: 'Coffee', price: 210, was: 240, veg: true, model: 'coldCoffee', kcal: 290, prep: 5, size: '350 ml', desc: 'Blended espresso and milk, whipped cream, chocolate drizzle.', inside: 'Espresso, chilled milk, vanilla ice cream, whipped cream, chocolate sauce', allergens: ['Milk'], recipe: { beans: 18, milk: 220, sugar: 20, cream: 30, choc: 15, icecream: 40 }, tags: [], extras: ['shot', 'scoop', 'cream'] },
+    // Tea & coolers
     { id: 'kulhad-chai', name: 'Masala Kulhad Chai', category: 'Tea & coolers', price: 60, veg: true, model: 'masalaChai', kcal: 110, prep: 6, size: '150 ml', desc: 'Ginger, cardamom and clove, brewed strong. Rusk on the side.', inside: 'Assam CTC tea, milk, ginger, cardamom, clove', allergens: ['Milk', 'Gluten'], recipe: { tea: 8, milk: 120, sugar: 10 }, tags: ['Bestseller'], extras: ['jaggery', 'bunmaska'] },
     { id: 'mango-lassi', name: 'Mango Lassi', category: 'Tea & coolers', price: 150, veg: true, model: 'mangoLassi', kcal: 260, prep: 4, size: '300 ml', desc: 'Alphonso pulp and thick curd, saffron and pistachio on top.', inside: 'Alphonso mango pulp, thick curd, saffron, pistachio', allergens: ['Milk', 'Nuts'], recipe: { mango: 120, curd: 150, sugar: 15 }, tags: [], extras: ['mango'] },
-    { id: 'croissant', name: 'Butter Croissant', category: 'Bakery', price: 140, veg: true, model: 'croissant', kcal: 270, prep: 3, size: '1 piece', desc: 'Laminated for 72 hours and baked fresh every morning.', inside: 'Butter-laminated dough, baked in-house', allergens: ['Gluten', 'Milk'], recipe: { 'croissant-dough': 1, butter: 5 }, tags: [], extras: ['jam', 'chocfill'] },
-    { id: 'muffin', name: 'Blueberry Muffin', category: 'Bakery', price: 120, veg: true, model: 'blueberryMuffin', kcal: 340, prep: 2, size: '1 piece', desc: 'Eggless, packed with blueberries, crunchy sugar top.', inside: 'Eggless batter, blueberries, sugar crumble', allergens: ['Gluten', 'Milk'], recipe: { 'muffin-mix': 110, blueberry: 25 }, tags: ['Eggless'], extras: ['scoop'] },
-    { id: 'donut', name: 'Strawberry Donut', category: 'Bakery', price: 110, veg: true, model: 'glazedDonut', kcal: 280, prep: 2, size: '1 piece', desc: 'Eggless yeast-raised donut, strawberry glaze and sprinkles.', inside: 'Eggless yeast dough, strawberry glaze, sprinkles', allergens: ['Gluten', 'Milk'], recipe: { donut: 1, sugar: 10 }, tags: ['Eggless'], extras: [] },
-    { id: 'pancakes', name: 'Buttermilk Pancakes', category: 'Breakfast', price: 240, veg: false, model: 'pancakes', kcal: 520, prep: 10, size: '3 pieces', from: '07:00', to: '12:00', desc: 'Three-stack with maple syrup, butter and berries.', inside: 'Buttermilk batter with egg, maple syrup, butter, blueberries', allergens: ['Gluten', 'Milk', 'Egg'], recipe: { 'pancake-mix': 150, eggs: 2, milk: 120, butter: 15, maple: 30, blueberry: 15 }, tags: ['Contains egg'], extras: ['maple', 'scoop'] },
-    { id: 'avocado-toast', name: 'Avocado Toast', category: 'Breakfast', price: 260, veg: true, model: 'avocadoToast', kcal: 380, prep: 8, size: '2 slices', from: '07:00', to: '12:00', desc: 'Sourdough, smashed avocado, cherry tomato and chilli flakes.', inside: 'Sourdough, smashed avocado, cherry tomato, chilli flakes, herbs', allergens: ['Gluten'], recipe: { bread: 2, avocado: 1, tomato: 40, herbs: 3 }, tags: [], extras: ['avo', 'cheese'] },
-    { id: 'club-sandwich', name: 'Veg Club Sandwich', category: 'Mains', price: 220, veg: true, model: 'vegClub', kcal: 450, prep: 10, size: '3 layers', desc: 'Triple-decker with paneer, cheese, cucumber, tomato and lettuce.', inside: 'White bread, paneer, cheese, cucumber, tomato, lettuce', allergens: ['Gluten', 'Milk'], recipe: { bread: 3, paneer: 60, cheese: 1, tomato: 50, lettuce: 25, butter: 10 }, tags: [], extras: ['fries', 'cheese'] },
-    { id: 'chicken-burger', name: 'Smoky Chicken Burger', category: 'Mains', price: 290, veg: false, model: 'chickenBurger', kcal: 610, prep: 14, size: '1 burger', from: '11:00', to: '23:00', desc: 'Grilled chicken thigh, cheddar, red onion and a brioche bun.', inside: 'Grilled chicken thigh, cheddar, red onion, lettuce, brioche bun', allergens: ['Gluten', 'Milk', 'Egg'], recipe: { buns: 1, chicken: 150, cheese: 1, lettuce: 20, tomato: 30, oil: 15 }, tags: [], extras: ['fries', 'cheese'] },
-    { id: 'margherita', name: 'Margherita Pizza', category: 'Mains', price: 340, veg: true, model: 'margherita', kcal: 780, prep: 16, size: '10 inch', from: '12:00', to: '23:00', desc: 'Hand-stretched base, slow-cooked tomato sauce, mozzarella, basil.', inside: 'Hand-stretched dough, tomato sauce, mozzarella, basil', allergens: ['Gluten', 'Milk'], recipe: { 'pizza-dough': 1, mozzarella: 120, tomato: 120, herbs: 3 }, tags: [], extras: ['mozz', 'chilli'] },
+    // Breakfast (served all day)
+    { id: 'pancakes', name: 'Blueberry Pancakes', category: 'Breakfast', price: 240, veg: false, model: 'pancakes', photo: 'blueberry-pancakes', kcal: 560, prep: 10, size: '3 pieces', desc: 'Fluffy buttermilk stack with blueberry compote, whipped cream and lemon zest.', inside: 'Buttermilk batter with egg, blueberry compote, whipped cream, maple syrup, butter, lemon zest', allergens: ['Gluten', 'Milk', 'Egg'], recipe: { 'pancake-mix': 150, eggs: 2, milk: 120, butter: 15, maple: 30, blueberry: 15, cream: 20 }, tags: ['Contains egg'], extras: ['maple', 'scoop'] },
+    { id: 'french-toast', name: 'Brioche French Toast', category: 'Breakfast', price: 230, veg: false, model: '', photo: 'french-toast', kcal: 540, prep: 10, size: '2 slices', desc: 'Thick brioche soaked in vanilla custard and pan-fried golden, with berries and maple syrup.', inside: 'Brioche, egg and milk custard, strawberries, blueberries, whipped cream, maple syrup', allergens: ['Gluten', 'Milk', 'Egg'], recipe: { bread: 2, eggs: 2, milk: 60, fruit: 60, cream: 25, maple: 20, butter: 10 }, tags: ['Contains egg'], extras: ['maple', 'scoop'] },
+    { id: 'waffles', name: 'Belgian Waffles', category: 'Breakfast', price: 250, was: 280, veg: false, model: '', photo: 'waffles-with-maple-syrup', kcal: 560, prep: 12, size: '2 waffles', desc: 'Crisp outside and soft inside, with maple syrup, whipped cream and fresh berries.', inside: 'Waffle batter with egg, maple syrup, whipped cream, strawberries, blueberries, raspberries', allergens: ['Gluten', 'Milk', 'Egg'], recipe: { 'pancake-mix': 140, eggs: 1, milk: 100, butter: 15, maple: 25, fruit: 50, cream: 25 }, tags: ['Contains egg'], extras: ['maple', 'scoop', 'fruit'] },
+    { id: 'avocado-toast', name: 'Avocado Toast', category: 'Breakfast', price: 260, veg: true, model: 'avocadoToast', kcal: 380, prep: 8, size: '2 slices', desc: 'Sourdough, smashed avocado, cherry tomato and chilli flakes.', inside: 'Sourdough, smashed avocado, cherry tomato, chilli flakes, herbs', allergens: ['Gluten'], recipe: { bread: 2, avocado: 1, tomato: 40, herbs: 3 }, tags: [], extras: ['avo', 'cheese'] },
+    { id: 'avo-egg-toast', name: 'Avocado Toast with Poached Egg', category: 'Breakfast', price: 310, veg: false, model: '', photo: 'avocado-toast', kcal: 460, prep: 10, size: '1 large slice', desc: 'Smashed avocado on toasted sourdough with a soft poached egg, chilli flakes and microgreens.', inside: 'Sourdough, avocado, poached egg, lemon, chilli flakes, microgreens', allergens: ['Gluten', 'Egg'], recipe: { bread: 2, avocado: 1, eggs: 1, herbs: 3 }, tags: ['Contains egg', 'High protein'], extras: ['poached', 'avo', 'cheese'] },
+    { id: 'cheese-omelette', name: 'Cheese Omelette', category: 'Breakfast', price: 190, veg: false, model: '', photo: 'cheese-omelette', kcal: 420, prep: 8, size: '3 eggs', desc: 'Fluffy three-egg omelette folded over melted cheddar, with chives.', inside: 'Eggs, cheddar, butter, chives, black pepper', allergens: ['Egg', 'Milk'], recipe: { eggs: 3, cheese: 1, butter: 10, herbs: 1 }, tags: ['Contains egg', 'High protein'], extras: ['toast', 'cheese', 'sausage'] },
+    { id: 'masala-omelette', name: 'Masala Omelette', category: 'Breakfast', price: 170, veg: false, model: '', photo: 'masala-omelette', kcal: 360, prep: 8, size: '3 eggs', desc: 'Three eggs whisked with onion, tomato, green chilli and coriander, cooked thin and folded.', inside: 'Eggs, onion, tomato, green chilli, coriander, turmeric', allergens: ['Egg'], recipe: { eggs: 3, onion: 40, tomato: 30, herbs: 2, oil: 10 }, tags: ['Contains egg', 'Spicy'], extras: ['toast', 'cheese'] },
+    { id: 'scrambled-eggs', name: 'Scrambled Eggs on Toast', category: 'Breakfast', price: 210, veg: false, model: '', photo: 'scrambled-eggs-on-toast', kcal: 430, prep: 8, size: '1 large slice', desc: 'Soft, buttery scrambled eggs with chives on toasted sourdough.', inside: 'Eggs, butter, milk, chives, sourdough', allergens: ['Egg', 'Milk', 'Gluten'], recipe: { eggs: 3, bread: 2, butter: 15, milk: 30, herbs: 1 }, tags: ['Contains egg'], extras: ['avo', 'cheese', 'sausage'] },
+    { id: 'akuri', name: 'Parsi Akuri on Toast', category: 'Breakfast', price: 220, veg: false, model: '', photo: 'akuri-on-toast', kcal: 400, prep: 9, size: '1 large slice', desc: 'Spiced Parsi-style scrambled eggs with onion, tomato, green chilli and coriander on thick toast.', inside: 'Eggs, onion, tomato, green chilli, ginger, coriander, butter, toast', allergens: ['Egg', 'Milk', 'Gluten'], recipe: { eggs: 3, onion: 40, tomato: 40, herbs: 2, butter: 10, bread: 2 }, tags: ['Contains egg', 'Spicy'], extras: ['toast', 'cheese'] },
+    { id: 'eggs-benedict', name: 'Eggs Benedict', category: 'Breakfast', price: 340, veg: false, model: '', photo: 'eggs-benedict', kcal: 620, prep: 14, size: '2 halves', desc: 'Toasted English muffin, chicken ham and wilted spinach with poached eggs under hollandaise.', inside: 'English muffin, chicken ham, spinach, poached eggs, hollandaise (egg yolk, butter, lemon)', allergens: ['Gluten', 'Egg', 'Milk'], recipe: { engmuffin: 1, eggs: 3, ham: 40, butter: 30, spinach: 30 }, tags: [], extras: ['avo', 'toast'] },
+    { id: 'shakshuka', name: 'Shakshuka', category: 'Breakfast', price: 320, veg: false, model: '', photo: 'shakshuka', kcal: 480, prep: 15, size: '1 skillet', desc: 'Eggs baked in a spiced tomato and pepper sauce, served in the pan with sourdough to dip.', inside: 'Eggs, tomato, red peppers, onion, garlic, cumin, paprika, coriander, sourdough', allergens: ['Egg', 'Gluten'], recipe: { eggs: 2, tomato: 200, veg: 60, onion: 50, oil: 15, herbs: 3, bread: 2 }, tags: ['Contains egg', 'Spicy'], extras: ['poached', 'toast'] },
+    { id: 'breakfast-burrito', name: 'Breakfast Burrito', category: 'Breakfast', price: 290, veg: false, model: '', photo: 'breakfast-burrito', kcal: 690, prep: 12, size: '2 halves', desc: 'Grilled tortilla packed with scrambled egg, chicken sausage, crisp potato, peppers and cheddar.', inside: 'Wheat tortilla, eggs, chicken sausage, potato, peppers, cheddar, salsa', allergens: ['Gluten', 'Egg', 'Milk'], recipe: { tortilla: 1, eggs: 2, ham: 50, potato: 80, veg: 40, cheese: 1, oil: 10 }, tags: ['High protein'], extras: ['cheese', 'avo'] },
+    { id: 'egg-bagel', name: 'Egg and Cheese Bagel', category: 'Breakfast', price: 230, veg: false, model: '', photo: 'egg-and-cheese-bagel', kcal: 520, prep: 8, size: '1 bagel', desc: 'Toasted everything bagel with fluffy scrambled egg and melted cheddar.', inside: 'Everything bagel (sesame and poppy seeds), eggs, cheddar, butter', allergens: ['Gluten', 'Egg', 'Milk', 'Sesame'], recipe: { bagel: 1, eggs: 2, cheese: 1, butter: 10 }, tags: ['Contains egg'], extras: ['cheese', 'sausage', 'avo'] },
+    { id: 'salmon-bagel', name: 'Smoked Salmon Bagel', category: 'Breakfast', price: 480, veg: false, model: '', photo: 'smoked-salmon-and-cream-cheese-bagel', kcal: 540, prep: 6, size: '1 bagel', desc: 'Everything bagel with whipped cream cheese, smoked salmon, red onion, capers and dill.', inside: 'Everything bagel, cream cheese, smoked salmon, red onion, capers, dill', allergens: ['Gluten', 'Milk', 'Fish', 'Sesame'], recipe: { bagel: 1, salmon: 40, creamcheese: 40, onion: 15, herbs: 2 }, tags: ['High protein'], extras: [] },
+    { id: 'potato-hash', name: 'Breakfast Potato Hash', category: 'Breakfast', price: 260, veg: false, model: '', photo: 'breakfast-potato-hash', kcal: 610, prep: 14, size: '1 plate', desc: 'Crisp potatoes, peppers, onion and chicken sausage, topped with two fried eggs.', inside: 'Potatoes, red peppers, onion, chicken sausage, eggs, herbs', allergens: ['Egg'], recipe: { potato: 200, veg: 60, onion: 40, ham: 50, eggs: 2, oil: 25 }, tags: [], extras: ['toast', 'cheese'] },
+    { id: 'crepes', name: 'Mushroom and Spinach Crêpes', category: 'Breakfast', price: 270, veg: true, model: '', photo: 'mushroom-and-spinach-crepes', kcal: 480, prep: 12, size: '2 crêpes', desc: 'Eggless crêpes folded around garlic mushrooms, spinach and melted cheese.', inside: 'Eggless crêpe batter, mushrooms, spinach, garlic, cheese sauce', allergens: ['Gluten', 'Milk'], recipe: { maida: 80, milk: 150, mushroom: 80, spinach: 50, cheese: 1, butter: 15 }, tags: ['Eggless'], extras: ['mozz'] },
+    // Healthy bowls
+    { id: 'yogurt-bowl', name: 'Yogurt, Fruit and Granola', category: 'Healthy bowls', price: 230, veg: true, model: '', photo: 'yogurt-with-fruit-and-granola', kcal: 380, prep: 4, size: '350 ml glass', desc: 'Thick hung curd layered with house granola, strawberries, blueberries and banana.', inside: 'Hung curd, honey, oat and nut granola, strawberries, blueberries, banana, mint', allergens: ['Milk', 'Nuts', 'Gluten'], recipe: { curd: 200, granola: 50, fruit: 80, sugar: 10 }, tags: ['High protein'], extras: ['fruit', 'granola'] },
+    { id: 'overnight-oats', name: 'Overnight Oats with Berries', category: 'Healthy bowls', price: 220, veg: true, model: '', photo: 'overnight-oats-with-berries', kcal: 360, prep: 3, size: '350 ml jar', desc: 'Rolled oats and chia soaked overnight in milk, layered with fresh berries.', inside: 'Rolled oats, chia seeds, milk, honey, strawberries, raspberries, blueberries', allergens: ['Milk', 'Gluten'], recipe: { oats: 60, milk: 150, fruit: 80, sugar: 10 }, tags: [], extras: ['oat', 'fruit'] },
+    { id: 'acai-bowl', name: 'Açaí Bowl', category: 'Healthy bowls', price: 390, veg: true, model: '', photo: 'acai-bowl', kcal: 420, prep: 5, size: '1 bowl', desc: 'Thick açaí and banana blend topped with granola, berries, banana, coconut and chia.', inside: 'Açaí, banana, granola, strawberries, blueberries, coconut flakes, chia seeds', allergens: ['Nuts', 'Gluten'], recipe: { acai: 100, fruit: 120, granola: 40 }, tags: ['Dairy free'], extras: ['granola', 'fruit'] },
+    { id: 'porridge', name: 'Banana and Walnut Porridge', category: 'Healthy bowls', price: 210, veg: true, model: '', photo: 'banana-and-walnut-porridge', kcal: 410, prep: 7, size: '1 bowl', desc: 'Creamy oats cooked in milk, topped with banana, toasted walnuts and honey.', inside: 'Rolled oats, milk, banana, walnuts, honey, cinnamon', allergens: ['Milk', 'Gluten', 'Nuts'], recipe: { oats: 70, milk: 200, fruit: 60, nuts: 15, sugar: 10 }, tags: [], extras: ['oat', 'fruit'] },
+    // South Indian
+    { id: 'masala-dosa', name: 'Masala Dosa', category: 'South Indian', price: 140, veg: true, model: '', photo: 'masala-dosa', kcal: 420, prep: 10, size: '1 dosa', desc: 'Crisp golden dosa with potato masala, sambar, and coconut and tomato chutneys.', inside: 'Rice and urad dal batter, potato masala with onion and curry leaves, sambar, coconut chutney, tomato chutney', allergens: [], recipe: { batter: 180, potato: 120, onion: 30, oil: 15, sambar: 150, chutney: 60 }, tags: ['Bestseller', 'Gluten free'], extras: ['ghee', 'cheese', 'sambar', 'chutney'] },
+    { id: 'idli', name: 'Idli Sambar', category: 'South Indian', price: 110, veg: true, model: '', photo: 'idli-with-sambar', kcal: 300, prep: 5, size: '3 pieces', from: '07:00', to: '12:00', desc: 'Three soft steamed rice cakes with hot sambar and coconut chutney.', inside: 'Rice and urad dal batter, sambar with lentils and vegetables, coconut chutney', allergens: [], recipe: { batter: 200, sambar: 150, chutney: 50 }, tags: ['Gluten free'], extras: ['vada', 'sambar', 'chutney'] },
+    { id: 'medu-vada', name: 'Medu Vada', category: 'South Indian', price: 120, veg: true, model: '', photo: 'medu-vada-with-coconut-chutney', kcal: 380, prep: 8, size: '3 pieces', from: '07:00', to: '12:00', desc: 'Crisp lentil doughnuts with black pepper and curry leaves, with sambar and coconut chutney.', inside: 'Urad dal, black pepper, green chilli, curry leaves, ginger, sambar, coconut chutney', allergens: [], recipe: { batter: 150, oil: 40, sambar: 150, chutney: 60 }, tags: ['Gluten free'], extras: ['sambar', 'chutney'] },
+    { id: 'uttapam', name: 'Onion Uttapam', category: 'South Indian', price: 150, veg: true, model: '', photo: 'onion-uttapam', kcal: 400, prep: 10, size: '1 uttapam', desc: 'Thick, soft dosa topped with onion, tomato, green chilli and coriander.', inside: 'Rice and urad dal batter, onion, tomato, green chilli, coriander, sambar, chutney', allergens: [], recipe: { batter: 200, onion: 60, veg: 30, oil: 15, sambar: 150, chutney: 50 }, tags: ['Gluten free'], extras: ['ghee', 'cheese', 'sambar'] },
+    { id: 'upma', name: 'Rava Upma', category: 'South Indian', price: 110, veg: true, model: '', photo: 'rava-upma', kcal: 340, prep: 6, size: '1 bowl', from: '07:00', to: '12:00', desc: 'Roasted semolina cooked with vegetables, cashews and curry leaves, finished with ghee.', inside: 'Semolina, carrot, peas, onion, cashews, curry leaves, mustard seeds, ghee', allergens: ['Gluten', 'Nuts', 'Milk'], recipe: { rava: 90, veg: 50, nuts: 10, butter: 10, oil: 10, chutney: 40 }, tags: [], extras: ['ghee', 'chutney'] },
+    // Indian classics
+    { id: 'poha', name: 'Kanda Poha', category: 'Indian classics', price: 110, veg: true, model: '', photo: 'poha-with-peanuts', kcal: 320, prep: 6, size: '1 bowl', from: '07:00', to: '12:00', desc: 'Flattened rice with onion, turmeric, peanuts and curry leaves, finished with lemon and coriander.', inside: 'Poha, onion, peanuts, turmeric, mustard seeds, curry leaves, green chilli, lemon, coriander', allergens: ['Peanuts'], recipe: { poha: 90, onion: 40, peanuts: 20, oil: 15, herbs: 2 }, tags: ['Gluten free'], extras: ['sev'] },
+    { id: 'sabudana', name: 'Sabudana Khichdi', category: 'Indian classics', price: 130, veg: true, model: '', photo: 'sabudana-khichdi', kcal: 420, prep: 8, size: '1 bowl', desc: 'Soft tapioca pearls tossed with potato, roasted peanuts, cumin and green chilli.', inside: 'Sabudana, potato, peanuts, cumin, green chilli, ghee, lemon, coriander', allergens: ['Peanuts', 'Milk'], recipe: { sabudana: 120, potato: 60, peanuts: 30, butter: 10, herbs: 2 }, tags: ['Fasting friendly', 'Gluten free'], extras: ['curd'] },
+    { id: 'aloo-paratha', name: 'Aloo Paratha', category: 'Indian classics', price: 160, veg: true, model: '', photo: 'aloo-paratha-with-curd-and-pickle', kcal: 520, prep: 12, size: '2 parathas', desc: 'Whole-wheat flatbread stuffed with spiced potato, with white butter, curd and pickle.', inside: 'Wheat flour, spiced potato, white butter, curd, mango pickle', allergens: ['Gluten', 'Milk'], recipe: { atta: 150, potato: 150, butter: 20, curd: 80, herbs: 3 }, tags: [], extras: ['butter', 'curd'] },
+    { id: 'chole-bhature', name: 'Chole Bhature', category: 'Indian classics', price: 190, veg: true, model: '', photo: 'chole-bhature', kcal: 760, prep: 12, size: '2 bhature', desc: 'Spicy Punjabi chickpea curry with two puffed bhature, onion, lemon and green chilli.', inside: 'Chickpeas, onion, tomato, chole masala, bhature, onion, lemon, green chilli', allergens: ['Gluten', 'Milk'], recipe: { chana: 180, maida: 150, curd: 30, oil: 60, onion: 30 }, tags: ['Spicy'], extras: ['bhatura', 'curd'] },
+    { id: 'puri-bhaji', name: 'Puri Bhaji', category: 'Indian classics', price: 150, veg: true, model: '', photo: 'puri-bhaji', kcal: 620, prep: 10, size: '4 puris', from: '07:00', to: '12:00', desc: 'Four puffed whole-wheat puris with a mild potato bhaji.', inside: 'Wheat flour puris, potato bhaji with turmeric, mustard seeds and curry leaves', allergens: ['Gluten'], recipe: { atta: 120, potato: 180, oil: 60, onion: 20 }, tags: [], extras: ['puri', 'curd'] },
+    // Sandwiches & wraps
+    { id: 'club-sandwich', name: 'Veg Club Sandwich', category: 'Sandwiches & wraps', price: 220, veg: true, model: 'vegClub', kcal: 450, prep: 10, size: '3 layers', desc: 'Triple-decker with paneer, cheese, cucumber, tomato and lettuce.', inside: 'White bread, paneer, cheese, cucumber, tomato, lettuce', allergens: ['Gluten', 'Milk'], recipe: { bread: 3, paneer: 60, cheese: 1, tomato: 50, lettuce: 25, butter: 10 }, tags: [], extras: ['fries', 'cheese'] },
+    { id: 'chicken-club', name: 'Chicken Club Sandwich', category: 'Sandwiches & wraps', price: 290, veg: false, model: '', photo: 'club-sandwich', kcal: 640, prep: 12, size: '3 layers', desc: 'Toasted triple-decker with grilled chicken, chicken ham, egg, cheese, lettuce and tomato.', inside: 'White bread, grilled chicken, chicken ham, egg, cheese, lettuce, tomato, mayonnaise', allergens: ['Gluten', 'Egg', 'Milk'], recipe: { bread: 3, chicken: 100, ham: 30, eggs: 1, cheese: 1, lettuce: 20, tomato: 40, butter: 10 }, tags: ['High protein'], extras: ['fries', 'cheese'] },
+    { id: 'grilled-cheese', name: 'Grilled Cheese Sandwich', category: 'Sandwiches & wraps', price: 190, veg: true, model: '', photo: 'grilled-cheese-sandwich', kcal: 520, prep: 8, size: '2 halves', desc: 'Golden buttered sourdough with molten cheddar and mozzarella.', inside: 'Sourdough, cheddar, mozzarella, butter', allergens: ['Gluten', 'Milk'], recipe: { bread: 2, cheese: 2, mozzarella: 40, butter: 15 }, tags: [], extras: ['fries', 'cheese'] },
+    { id: 'panini', name: 'Tomato and Mozzarella Panini', category: 'Sandwiches & wraps', price: 240, veg: true, model: '', photo: 'tomato-and-mozzarella-panini', kcal: 480, prep: 9, size: '1 panini', desc: 'Pressed ciabatta with fresh mozzarella, tomato, basil and a swipe of pesto.', inside: 'Ciabatta, fresh mozzarella, tomato, basil, pesto', allergens: ['Gluten', 'Milk', 'Nuts'], recipe: { ciabatta: 1, mozzarella: 60, tomato: 60, pesto: 15 }, tags: [], extras: ['fries', 'mozz'] },
+    { id: 'bombay-sandwich', name: 'Bombay Vegetable Sandwich', category: 'Sandwiches & wraps', price: 140, veg: true, model: '', photo: 'bombay-vegetable-sandwich-with-green-chutney', kcal: 380, prep: 7, size: '2 halves', desc: 'Grilled Mumbai-style sandwich with green chutney, potato, cucumber, tomato and onion.', inside: 'White bread, butter, green chutney, boiled potato, cucumber, tomato, onion, sandwich masala', allergens: ['Gluten', 'Milk'], recipe: { bread: 3, potato: 80, veg: 60, chutney: 30, butter: 15 }, tags: ['Bestseller'], extras: ['cheese', 'fries'] },
+    { id: 'chilli-cheese-toast', name: 'Chilli Cheese Toast', category: 'Sandwiches & wraps', price: 160, veg: true, model: '', photo: 'chilli-cheese-toast', kcal: 420, prep: 7, size: '2 halves', desc: 'Open toast loaded with cheese, green chilli, capsicum, onion and chilli flakes.', inside: 'Bread, cheese, mozzarella, green chilli, capsicum, onion, chilli flakes, butter', allergens: ['Gluten', 'Milk'], recipe: { bread: 2, cheese: 1, mozzarella: 30, veg: 30, butter: 10 }, tags: ['Spicy'], extras: ['mozz'] },
+    { id: 'corn-sandwich', name: 'Corn and Cheese Sandwich', category: 'Sandwiches & wraps', price: 170, veg: true, model: '', photo: 'corn-and-cheese-grilled-sandwich', kcal: 450, prep: 8, size: '2 halves', desc: 'Grilled sandwich with sweet corn in a creamy cheese filling.', inside: 'Bread, sweet corn, mozzarella, white sauce, black pepper, butter', allergens: ['Gluten', 'Milk'], recipe: { bread: 2, sweetcorn: 60, mozzarella: 40, butter: 15 }, tags: [], extras: ['cheese', 'fries'] },
+    { id: 'paneer-sandwich', name: 'Paneer Tikka Sandwich', category: 'Sandwiches & wraps', price: 220, veg: true, model: '', photo: 'paneer-tikka-sandwich', kcal: 510, prep: 10, size: '2 halves', desc: 'Tandoori paneer with peppers and onion, grilled with mint mayo.', inside: 'Bread, tandoori-spiced paneer, capsicum, onion, eggless mint mayonnaise, butter', allergens: ['Gluten', 'Milk'], recipe: { bread: 2, paneer: 80, veg: 40, curd: 20, butter: 10 }, tags: ['High protein'], extras: ['cheese', 'fries'] },
+    { id: 'focaccia', name: 'Pesto Mozzarella Focaccia', category: 'Sandwiches & wraps', price: 260, veg: true, model: '', photo: 'pesto-and-mozzarella-focaccia', kcal: 560, prep: 8, size: '1 sandwich', desc: 'Rosemary focaccia with basil pesto, mozzarella, sun-dried tomato and rocket.', inside: 'Rosemary focaccia, basil pesto, mozzarella, sun-dried tomato, rocket', allergens: ['Gluten', 'Milk', 'Nuts'], recipe: { ciabatta: 1, pesto: 20, mozzarella: 50, tomato: 30, lettuce: 15 }, tags: [], extras: ['mozz'] },
+    { id: 'veg-wrap', name: 'Grilled Vegetable Wrap', category: 'Sandwiches & wraps', price: 220, veg: true, model: '', photo: 'grilled-vegetable-wrap', kcal: 440, prep: 9, size: '2 halves', desc: 'Char-grilled zucchini, peppers, aubergine and onion with hummus in a toasted tortilla.', inside: 'Wheat tortilla, zucchini, peppers, aubergine, red onion, hummus, greens', allergens: ['Gluten', 'Sesame'], recipe: { tortilla: 1, veg: 150, chana: 40, oil: 10, lettuce: 20 }, tags: ['Dairy free'], extras: ['paneer', 'cheese', 'fries'] },
+    { id: 'falafel', name: 'Falafel Pita', category: 'Sandwiches & wraps', price: 240, veg: true, model: '', photo: 'falafel-pita', kcal: 520, prep: 10, size: '1 pita', desc: 'Warm pita stuffed with crisp falafel, hummus, salad and tahini.', inside: 'Pita, chickpea falafel, hummus, tahini, cucumber, tomato, red onion, lettuce', allergens: ['Gluten', 'Sesame'], recipe: { pita: 1, falafel: 100, chana: 50, veg: 60, lettuce: 20, oil: 30 }, tags: ['Dairy free'], extras: ['fries'] },
+    { id: 'egg-roll', name: 'Egg Kathi Roll', category: 'Sandwiches & wraps', price: 170, veg: false, model: '', photo: 'egg-kathi-roll', kcal: 480, prep: 9, size: '1 roll', desc: 'Flaky paratha cooked with egg and rolled with onion, peppers and green chutney.', inside: 'Paratha, egg, onion, capsicum, green chutney, chaat masala', allergens: ['Gluten', 'Egg'], recipe: { atta: 100, eggs: 2, onion: 40, veg: 30, chutney: 20, oil: 15 }, tags: ['Contains egg'], extras: ['cheese', 'chicken'] },
+    { id: 'frankie', name: 'Vegetable Frankie', category: 'Sandwiches & wraps', price: 150, veg: true, model: '', photo: 'vegetable-frankie', kcal: 430, prep: 8, size: '1 roll', desc: 'Mumbai-style roll with spiced potato, vegetables, onion and frankie masala.', inside: 'Wheat roti, spiced potato and vegetables, cabbage, onion, frankie masala, green chutney', allergens: ['Gluten'], recipe: { atta: 100, potato: 100, veg: 60, onion: 30, chutney: 20, oil: 15 }, tags: [], extras: ['cheese', 'paneer'] },
+    { id: 'quesadilla', name: 'Chicken Quesadilla', category: 'Sandwiches & wraps', price: 290, veg: false, model: '', photo: 'chicken-quesadilla', kcal: 610, prep: 11, size: '4 wedges', desc: 'Grilled tortilla with spiced chicken, peppers and melted cheese, with salsa and sour cream.', inside: 'Wheat tortillas, chicken, peppers, cheddar, mozzarella, tomato salsa, sour cream', allergens: ['Gluten', 'Milk'], recipe: { tortilla: 2, chicken: 100, veg: 50, cheese: 1, mozzarella: 40, curd: 30, tomato: 40 }, tags: ['High protein'], extras: ['mozz', 'fries'] },
+    { id: 'chicken-burger', name: 'Smoky Chicken Burger', category: 'Sandwiches & wraps', price: 290, veg: false, model: 'chickenBurger', kcal: 610, prep: 14, size: '1 burger', from: '11:00', to: '23:00', desc: 'Grilled chicken thigh, cheddar, red onion and a brioche bun.', inside: 'Grilled chicken thigh, cheddar, red onion, lettuce, brioche bun', allergens: ['Gluten', 'Milk', 'Egg'], recipe: { buns: 1, chicken: 150, cheese: 1, lettuce: 20, tomato: 30, oil: 15 }, tags: [], extras: ['fries', 'cheese'] },
+    // Mains
+    { id: 'margherita', name: 'Margherita Pizza', category: 'Mains', price: 340, veg: true, model: 'margherita', photo: 'margherita-pizza', kcal: 780, prep: 16, size: '10 inch', from: '12:00', to: '23:00', desc: 'Hand-stretched base, slow-cooked tomato sauce, mozzarella, basil.', inside: 'Hand-stretched dough, tomato sauce, mozzarella, basil', allergens: ['Gluten', 'Milk'], recipe: { 'pizza-dough': 1, mozzarella: 120, tomato: 120, herbs: 3 }, tags: [], extras: ['mozz', 'chilli'] },
     { id: 'penne', name: 'Penne Arrabbiata', category: 'Mains', price: 320, veg: true, model: 'penne', kcal: 560, prep: 14, size: '1 bowl', from: '12:00', to: '23:00', desc: 'Spicy tomato, garlic and chilli, finished with parmesan and basil.', inside: 'Penne, spicy tomato sauce, garlic, chilli, parmesan, basil', allergens: ['Gluten', 'Milk'], recipe: { pasta: 120, tomato: 150, oil: 20, herbs: 4, mozzarella: 10 }, tags: ['Spicy'], extras: ['mozz', 'garlic'] },
-    { id: 'samosa', name: 'Punjabi Samosa, 2 pc', category: 'Snacks', price: 70, veg: true, model: 'samosa', kcal: 310, prep: 6, size: '2 pieces', desc: 'Spiced potato and peas with mint and tamarind chutneys.', inside: 'Potato and peas in crisp pastry, mint and tamarind chutneys', allergens: ['Gluten'], recipe: { samosa: 2, oil: 40, herbs: 2 }, tags: [], extras: [] },
-    { id: 'fries', name: 'Peri Peri Fries', category: 'Snacks', price: 150, was: 170, veg: true, model: 'fries', kcal: 410, prep: 8, size: '1 basket', desc: 'Double-fried, dusted with peri peri, chipotle mayo dip.', inside: 'Potatoes, peri peri seasoning, eggless chipotle mayo', allergens: ['Milk'], recipe: { potato: 220, oil: 60, herbs: 3 }, tags: ['Spicy'], extras: ['cheesesauce'] },
+    { id: 'pesto-pasta', name: 'Basil Pesto Spaghetti', category: 'Mains', price: 340, veg: true, model: '', photo: 'pesto-pasta', kcal: 610, prep: 14, size: '1 bowl', from: '12:00', to: '23:00', desc: 'Spaghetti tossed in basil pesto with roasted cherry tomatoes and parmesan.', inside: 'Spaghetti, basil pesto (basil, cashew, garlic, olive oil), cherry tomatoes, parmesan', allergens: ['Gluten', 'Milk', 'Nuts'], recipe: { pasta: 120, pesto: 40, tomato: 40, mozzarella: 10 }, tags: [], extras: ['mozz', 'garlic'] },
+    { id: 'mac-cheese', name: 'Baked Mac and Cheese', category: 'Mains', price: 300, veg: true, model: '', photo: 'macaroni-and-cheese', kcal: 720, prep: 14, size: '1 bowl', from: '12:00', to: '23:00', desc: 'Macaroni in a rich three-cheese sauce, baked with a crisp golden crumb.', inside: 'Macaroni, cheddar, mozzarella, milk, butter, breadcrumbs', allergens: ['Gluten', 'Milk'], recipe: { pasta: 120, cheese: 2, mozzarella: 50, milk: 150, butter: 15 }, tags: [], extras: ['garlic'] },
+    { id: 'lasagne', name: 'Spinach and Ricotta Lasagne', category: 'Mains', price: 380, veg: true, model: '', photo: 'spinach-and-ricotta-lasagne', kcal: 680, prep: 12, size: '1 portion', from: '12:00', to: '23:00', desc: 'Layers of pasta, spinach, ricotta and tomato sauce under bubbling mozzarella.', inside: 'Lasagne sheets, spinach, ricotta, tomato sauce, mozzarella, basil', allergens: ['Gluten', 'Milk'], recipe: { lasagne: 1 }, tags: [], extras: ['garlic'] },
+    { id: 'risotto', name: 'Wild Mushroom Risotto', category: 'Mains', price: 380, veg: true, model: '', photo: 'mushroom-risotto', kcal: 560, prep: 18, size: '1 bowl', from: '12:00', to: '23:00', desc: 'Slow-stirred arborio rice with mushrooms, butter and parmesan.', inside: 'Arborio rice, button and shiitake mushrooms, onion, garlic, butter, parmesan, parsley', allergens: ['Milk'], recipe: { rice: 100, mushroom: 100, butter: 20, mozzarella: 15, onion: 30 }, tags: ['Gluten free'], extras: ['garlic'] },
+    // Soups & salads
+    { id: 'tomato-soup', name: 'Tomato Basil Soup', category: 'Soups & salads', price: 160, veg: true, model: '', photo: 'tomato-soup', kcal: 210, prep: 6, size: '300 ml', desc: 'Roasted tomato soup with basil and a swirl of cream.', inside: 'Roasted tomatoes, onion, garlic, basil, cream, butter', allergens: ['Milk'], recipe: { tomato: 300, cream: 20, butter: 10, herbs: 2 }, tags: [], extras: ['garlic'] },
+    { id: 'mushroom-soup', name: 'Cream of Mushroom Soup', category: 'Soups & salads', price: 180, veg: true, model: '', photo: 'cream-of-mushroom-soup', kcal: 260, prep: 7, size: '300 ml', desc: 'Velvety mushroom soup with thyme, black pepper and a swirl of cream.', inside: 'Mushrooms, onion, garlic, thyme, milk, cream, butter, flour', allergens: ['Milk', 'Gluten'], recipe: { mushroom: 120, milk: 150, cream: 30, butter: 15, onion: 30 }, tags: [], extras: ['garlic'] },
+    { id: 'caesar-salad', name: 'Chicken Caesar Salad', category: 'Soups & salads', price: 320, veg: false, model: '', photo: 'caesar-salad', kcal: 470, prep: 9, size: '1 bowl', desc: 'Crisp romaine, grilled chicken, garlic croutons and parmesan in a creamy Caesar dressing.', inside: 'Romaine lettuce, grilled chicken, croutons, parmesan, Caesar dressing (egg, garlic, lemon)', allergens: ['Gluten', 'Milk', 'Egg'], recipe: { lettuce: 120, chicken: 100, bread: 1, mozzarella: 15, eggs: 1 }, tags: ['High protein'], extras: ['avo', 'poached'] },
+    { id: 'hummus', name: 'Hummus with Warm Pita', category: 'Soups & salads', price: 220, veg: true, model: '', photo: 'hummus-with-warm-pita', kcal: 480, prep: 6, size: '1 bowl, 4 wedges', desc: 'Silky chickpea hummus with olive oil and paprika, with warm pita wedges.', inside: 'Chickpeas, tahini, lemon, garlic, olive oil, paprika, pita', allergens: ['Gluten', 'Sesame'], recipe: { chana: 150, pita: 2, oil: 20, herbs: 2 }, tags: ['Dairy free'], extras: ['pita'] },
+    // Street food
+    { id: 'vada-pav', name: 'Vada Pav', category: 'Street food', price: 70, veg: true, model: '', photo: 'vada-pav', kcal: 300, prep: 5, size: '1 piece', desc: 'Spiced potato vada in a soft pav with garlic chutney, green chutney and a fried chilli.', inside: 'Pav, potato vada in gram-flour batter, dry garlic chutney, green chutney, fried green chilli', allergens: ['Gluten'], recipe: { pav: 1, potato: 100, besan: 30, oil: 40, chutney: 20 }, tags: ['Bestseller', 'Spicy'], extras: ['cheese'] },
+    { id: 'dabeli', name: 'Kutchi Dabeli', category: 'Street food', price: 80, veg: true, model: '', photo: 'dabeli', kcal: 340, prep: 6, size: '1 piece', desc: 'Sweet and spicy potato in a buttered pav, with pomegranate, masala peanuts and sev.', inside: 'Pav, dabeli-spiced potato, tamarind chutney, garlic chutney, pomegranate, masala peanuts, sev, onion', allergens: ['Gluten', 'Peanuts', 'Milk'], recipe: { pav: 1, potato: 90, peanuts: 15, chutney: 25, chaat: 10, fruit: 10, butter: 10 }, tags: [], extras: ['cheese'] },
+    { id: 'pav-bhaji', name: 'Pav Bhaji', category: 'Street food', price: 180, was: 200, veg: true, model: '', photo: 'pav-bhaji', kcal: 610, prep: 10, size: '2 pav', desc: 'Buttery mashed vegetable bhaji with two toasted pav, onion and lemon.', inside: 'Potato, tomato, peas, capsicum, cauliflower, pav bhaji masala, butter, pav, onion, lemon', allergens: ['Gluten', 'Milk'], recipe: { veg: 200, potato: 100, butter: 30, pav: 2, onion: 30 }, tags: ['Bestseller'], extras: ['pav', 'butter', 'cheese'] },
+    { id: 'kheema-pav', name: 'Kheema Pav', category: 'Street food', price: 260, veg: false, model: '', photo: 'kheema-pav', kcal: 640, prep: 10, size: '2 pav', desc: 'Irani café-style mutton kheema with green peas, two buttered pav, onion and lemon.', inside: 'Mutton mince, green peas, onion, tomato, ginger, garlic, garam masala, pav, butter', allergens: ['Gluten', 'Milk'], recipe: { mince: 110, onion: 40, tomato: 50, pav: 2, butter: 15, oil: 10 }, tags: ['Spicy'], extras: ['pav', 'egg'] },
+    { id: 'bun-maska', name: 'Bun Maska', category: 'Street food', price: 80, veg: true, model: '', photo: 'bun-maska', kcal: 330, prep: 3, size: '1 bun', desc: 'Soft Irani bun with a thick layer of salted butter. Best with a cutting chai.', inside: 'Soft milk bun, salted butter', allergens: ['Gluten', 'Milk'], recipe: { buns: 1, butter: 25 }, tags: [], extras: ['jamside'] },
+    { id: 'samosa', name: 'Punjabi Samosa, 2 pc', category: 'Street food', price: 70, veg: true, model: 'samosa', kcal: 310, prep: 6, size: '2 pieces', desc: 'Spiced potato and peas with mint and tamarind chutneys.', inside: 'Potato and peas in crisp pastry, mint and tamarind chutneys', allergens: ['Gluten'], recipe: { samosa: 2, oil: 40, herbs: 2 }, tags: [], extras: [] },
+    { id: 'samosa-chaat', name: 'Samosa Chaat', category: 'Street food', price: 120, veg: true, model: '', photo: 'samosa-chaat', kcal: 520, prep: 6, size: '1 bowl', desc: 'Crushed samosa topped with chole, curd, tamarind and mint chutneys, onion and sev.', inside: 'Samosa, chickpea curry, curd, tamarind chutney, mint chutney, onion, tomato, sev, coriander', allergens: ['Gluten', 'Milk'], recipe: { samosa: 2, chana: 80, curd: 60, chutney: 40, chaat: 15, onion: 20 }, tags: ['Spicy'], extras: ['curd'] },
+    { id: 'papdi-chaat', name: 'Papdi Chaat', category: 'Street food', price: 110, veg: true, model: '', photo: 'papdi-chaat', kcal: 380, prep: 6, size: '1 plate', desc: 'Crisp papdi with potato, chickpeas, sweet curd and chutneys, finished with sev.', inside: 'Papdi, potato, chickpeas, sweet curd, tamarind chutney, mint chutney, sev, pomegranate, chaat masala', allergens: ['Gluten', 'Milk'], recipe: { chaat: 60, potato: 50, chana: 40, curd: 80, chutney: 40 }, tags: [], extras: [] },
+    { id: 'bhel', name: 'Bhel Puri', category: 'Street food', price: 90, veg: true, model: '', photo: 'bhel-puri', kcal: 300, prep: 5, size: '1 bowl', desc: 'Puffed rice tossed with onion, tomato, potato, chutneys and sev, with a crisp puri.', inside: 'Puffed rice, sev, onion, tomato, potato, peanuts, tamarind and green chutneys, coriander, puri', allergens: ['Gluten', 'Peanuts'], recipe: { chaat: 80, onion: 30, tomato: 30, potato: 40, peanuts: 10, chutney: 30 }, tags: ['Dairy free'], extras: [] },
+    { id: 'sev-puri', name: 'Sev Puri', category: 'Street food', price: 100, veg: true, model: '', photo: 'sev-puri', kcal: 320, prep: 6, size: '6 pieces', desc: 'Flat puris topped with potato, onion, chutneys and a heap of sev.', inside: 'Flat puris, potato, onion, tomato, tamarind chutney, green chutney, garlic chutney, sev, coriander', allergens: ['Gluten'], recipe: { chaat: 70, potato: 50, onion: 20, tomato: 20, chutney: 40 }, tags: [], extras: [] },
+    { id: 'dahi-puri', name: 'Dahi Puri', category: 'Street food', price: 110, veg: true, model: '', photo: 'dahi-puri', kcal: 340, prep: 6, size: '6 pieces', desc: 'Crisp puris filled with potato and chutneys, topped with chilled sweet curd, sev and pomegranate.', inside: 'Puri shells, potato, sweet curd, tamarind chutney, green chutney, sev, pomegranate, coriander', allergens: ['Gluten', 'Milk'], recipe: { chaat: 60, potato: 50, curd: 100, chutney: 40 }, tags: [], extras: [] },
+    // Snacks
+    { id: 'fries', name: 'French Fries', category: 'Snacks', price: 150, was: 170, veg: true, model: 'fries', photo: 'french-fries', kcal: 410, prep: 8, size: '1 bowl', desc: 'Double-fried, with sea salt and herbs and a chipotle mayo dip.', inside: 'Potatoes, sea salt, herbs, eggless chipotle mayo', allergens: ['Milk'], recipe: { potato: 220, oil: 60, herbs: 3 }, tags: [], extras: ['peri', 'cheesesauce'] },
+    { id: 'wedges', name: 'Potato Wedges', category: 'Snacks', price: 170, veg: true, model: '', photo: 'potato-wedges-with-sour-cream', kcal: 450, prep: 10, size: '1 bowl', desc: 'Skin-on wedges, crisp and seasoned, with a sour cream and chive dip.', inside: 'Potatoes, herb and spice seasoning, sour cream and chive dip', allergens: ['Milk'], recipe: { potato: 250, oil: 50, curd: 40, herbs: 3 }, tags: [], extras: ['peri', 'cheesesauce'] },
+    { id: 'onion-pakora', name: 'Onion Pakora', category: 'Snacks', price: 110, veg: true, model: '', photo: 'onion-pakora', kcal: 390, prep: 8, size: '1 plate', desc: 'Crisp onion fritters in spiced gram-flour batter, with mint chutney.', inside: 'Onion, gram flour, ajwain, green chilli, coriander, mint chutney', allergens: [], recipe: { onion: 150, besan: 70, oil: 50, chutney: 30 }, tags: [], extras: ['chutney'] },
+    { id: 'paneer-pakora', name: 'Paneer Pakora', category: 'Snacks', price: 170, veg: true, model: '', photo: 'paneer-pakora', kcal: 460, prep: 9, size: '6 pieces', desc: 'Paneer in spiced gram-flour batter, fried crisp, with mint chutney and onion rings.', inside: 'Paneer, gram flour, chaat masala, mint chutney, onion', allergens: ['Milk'], recipe: { paneer: 120, besan: 60, oil: 50, chutney: 30, onion: 20 }, tags: ['High protein'], extras: ['chutney'] },
+    { id: 'cutlet', name: 'Vegetable Cutlet', category: 'Snacks', price: 120, veg: true, model: '', photo: 'vegetable-cutlet', kcal: 360, prep: 8, size: '2 pieces', desc: 'Crumbed patties of potato, carrot, peas and beans, fried golden, with green chutney.', inside: 'Potato, carrot, peas, beans, breadcrumbs, spices, green chutney', allergens: ['Gluten'], recipe: { cutlet: 2, oil: 30, chutney: 20 }, tags: [], extras: ['chutney'] },
+    { id: 'veg-puff', name: 'Vegetable Puff', category: 'Snacks', price: 60, veg: true, model: '', photo: 'vegetable-puff', kcal: 290, prep: 3, size: '1 piece', desc: 'Flaky bakery puff filled with spiced mixed vegetables.', inside: 'Eggless puff pastry, potato, carrot, peas, onion, spices', allergens: ['Gluten', 'Milk'], recipe: { puff: 1 }, tags: ['Eggless'], extras: [] },
+    { id: 'maggi', name: 'Masala Maggi', category: 'Snacks', price: 110, veg: true, model: '', photo: 'masala-maggi-noodles', kcal: 420, prep: 7, size: '1 bowl', desc: 'Instant noodles cooked with vegetables, masala and a knob of butter.', inside: 'Instant noodles, onion, tomato, capsicum, peas, carrot, masala, butter, coriander', allergens: ['Gluten', 'Milk'], recipe: { noodles: 1, veg: 50, butter: 10, herbs: 2 }, tags: [], extras: ['cheese'] },
+    { id: 'empanada', name: 'Chicken Empanadas', category: 'Snacks', price: 220, veg: false, model: '', photo: 'chicken-empanada', kcal: 520, prep: 4, size: '2 pieces', desc: 'Golden baked pastries filled with spiced shredded chicken, peppers and onion.', inside: 'Shortcrust pastry, chicken, peppers, onion, paprika, cumin, egg wash', allergens: ['Gluten', 'Milk', 'Egg'], recipe: { empanada: 2 }, tags: [], extras: [] },
+    // Bakery
+    { id: 'croissant', name: 'Butter Croissant', category: 'Bakery', price: 140, veg: true, model: 'croissant', photo: 'butter-croissant', kcal: 270, prep: 3, size: '1 piece', desc: 'Laminated for 72 hours and baked fresh every morning.', inside: 'Butter-laminated dough, baked in-house', allergens: ['Gluten', 'Milk'], recipe: { 'croissant-dough': 1, butter: 5 }, tags: [], extras: ['jam', 'chocfill'] },
+    { id: 'choc-croissant', name: 'Chocolate Croissant', category: 'Bakery', price: 170, veg: true, model: '', photo: 'chocolate-croissant', kcal: 340, prep: 3, size: '1 piece', desc: 'Buttery laminated pastry baked around two batons of dark chocolate.', inside: 'Butter-laminated dough, dark chocolate', allergens: ['Gluten', 'Milk', 'Soy'], recipe: { 'choc-croissant': 1 }, tags: [], extras: [] },
+    { id: 'cinnamon-roll', name: 'Cinnamon Roll', category: 'Bakery', price: 160, veg: true, model: '', photo: 'cinnamon-roll', kcal: 420, prep: 3, size: '1 piece', desc: 'Soft swirled bun with brown sugar and cinnamon, under a cream cheese glaze.', inside: 'Eggless sweet dough, butter, brown sugar, cinnamon, cream cheese glaze', allergens: ['Gluten', 'Milk'], recipe: { 'cinnamon-roll': 1 }, tags: ['Eggless'], extras: [] },
+    { id: 'muffin', name: 'Blueberry Muffin', category: 'Bakery', price: 120, veg: true, model: 'blueberryMuffin', photo: 'blueberry-muffin', kcal: 340, prep: 2, size: '1 piece', desc: 'Eggless, packed with blueberries, crunchy sugar top.', inside: 'Eggless batter, blueberries, sugar crumble', allergens: ['Gluten', 'Milk'], recipe: { 'muffin-mix': 110, blueberry: 25 }, tags: ['Eggless'], extras: ['scoop'] },
+    { id: 'banana-bread', name: 'Banana Bread', category: 'Bakery', price: 130, veg: true, model: '', photo: 'banana-bread', kcal: 310, prep: 2, size: '1 thick slice', desc: 'Moist banana loaf with a caramelised top, served warm with butter.', inside: 'Ripe banana, flour, brown sugar, butter, cinnamon', allergens: ['Gluten', 'Milk'], recipe: { 'banana-bread': 1, butter: 10 }, tags: ['Eggless'], extras: ['scoop'] },
+    { id: 'cookie', name: 'Chocolate Chip Cookie', category: 'Bakery', price: 90, veg: true, model: '', photo: 'chocolate-chip-cookie', kcal: 260, prep: 1, size: '1 large cookie', desc: 'Big, chewy cookie with crisp edges and pools of dark chocolate.', inside: 'Flour, butter, brown sugar, dark chocolate chunks', allergens: ['Gluten', 'Milk', 'Soy'], recipe: { cookie: 1 }, tags: ['Eggless'], extras: ['scoop'] },
+    { id: 'walnut-brownie', name: 'Walnut Brownie', category: 'Bakery', price: 130, veg: true, model: '', photo: 'chocolate-brownie', kcal: 380, prep: 1, size: '1 piece', desc: 'Dense, fudgy chocolate brownie with toasted walnuts and a crackly top.', inside: 'Dark chocolate, butter, sugar, flour, walnuts', allergens: ['Gluten', 'Milk', 'Nuts'], recipe: { brownie: 1 }, tags: ['Eggless'], extras: ['scoop', 'chocsauce'] },
+    { id: 'biscotti', name: 'Almond Biscotti', category: 'Bakery', price: 120, veg: false, model: '', photo: 'almond-biscotti', kcal: 280, prep: 1, size: '3 pieces', desc: 'Twice-baked almond biscuits, crisp and made for dunking in coffee.', inside: 'Flour, almonds, sugar, egg, vanilla', allergens: ['Gluten', 'Nuts', 'Egg'], recipe: { biscotti: 3 }, tags: ['Contains egg'], extras: [] },
+    { id: 'macaroons', name: 'Coconut Macaroons', category: 'Bakery', price: 120, veg: false, model: '', photo: 'coconut-macaroon', kcal: 300, prep: 1, size: '3 pieces', desc: 'Golden toasted coconut macaroons, crisp outside and chewy inside.', inside: 'Desiccated coconut, egg white, sugar, vanilla', allergens: ['Egg'], recipe: { macaroon: 3 }, tags: ['Contains egg', 'Gluten free'], extras: [] },
+    { id: 'scone', name: 'Scone with Jam and Cream', category: 'Bakery', price: 160, veg: true, model: '', photo: 'scone-with-jam-and-cream', kcal: 450, prep: 3, size: '1 scone', desc: 'Warm raisin scone, split and filled with strawberry jam and thick cream.', inside: 'Eggless scone with raisins, strawberry jam, whipped cream', allergens: ['Gluten', 'Milk'], recipe: { scone: 1, cream: 30, fruit: 20 }, tags: ['Eggless'], extras: [] },
+    { id: 'donut', name: 'Strawberry Donut', category: 'Bakery', price: 110, veg: true, model: 'glazedDonut', kcal: 280, prep: 2, size: '1 piece', desc: 'Eggless yeast-raised donut, strawberry glaze and sprinkles.', inside: 'Eggless yeast dough, strawberry glaze, sprinkles', allergens: ['Gluten', 'Milk'], recipe: { donut: 1, sugar: 10 }, tags: ['Eggless'], extras: [] },
+    { id: 'quiche', name: 'Spinach and Cheese Quiche', category: 'Bakery', price: 190, veg: false, model: '', photo: 'spinach-and-cheese-quiche', kcal: 420, prep: 4, size: '1 slice', desc: 'Buttery shortcrust filled with spinach, cheese and a silky egg custard.', inside: 'Shortcrust pastry, eggs, cream, spinach, cheddar', allergens: ['Gluten', 'Milk', 'Egg'], recipe: { quiche: 1 }, tags: ['Contains egg'], extras: [] },
+    // Desserts
     { id: 'truffle-cake', name: 'Chocolate Truffle Cake', category: 'Desserts', price: 190, was: 220, veg: true, model: 'chocoCake', kcal: 420, prep: 2, size: '1 slice', desc: 'Eggless dark chocolate sponge, ganache layers, a cherry on top.', inside: 'Eggless chocolate sponge, dark ganache, cherry', allergens: ['Gluten', 'Milk'], recipe: { cake: 1 }, tags: ['Eggless'], extras: ['scoop'] },
     { id: 'sizzling-brownie', name: 'Sizzling Brownie', category: 'Desserts', price: 230, veg: true, model: 'sizzler', kcal: 640, prep: 7, size: '1 plate', desc: 'Hot walnut brownie on an iron plate, vanilla ice cream, chocolate sauce.', inside: 'Walnut brownie, vanilla ice cream, hot chocolate sauce', allergens: ['Gluten', 'Milk', 'Nuts'], recipe: { brownie: 1, icecream: 80, choc: 30 }, tags: ['Eggless', 'Bestseller'], extras: ['scoop', 'chocsauce'] },
+    { id: 'cheesecake', name: 'Baked New York Cheesecake', category: 'Desserts', price: 280, veg: false, model: '', photo: 'baked-cheesecake', kcal: 460, prep: 2, size: '1 slice', desc: 'Rich, creamy baked cheesecake on a buttery biscuit base.', inside: 'Cream cheese, eggs, sugar, cream, vanilla, biscuit base', allergens: ['Milk', 'Egg', 'Gluten'], recipe: { cheesecake: 1 }, tags: ['Contains egg'], extras: [] },
+    { id: 'tiramisu', name: 'Tiramisu', category: 'Desserts', price: 320, was: 350, veg: false, model: '', photo: 'tiramisu', kcal: 450, prep: 2, size: '1 portion', desc: 'Espresso-soaked sponge fingers layered with mascarpone cream and cocoa. No alcohol.', inside: 'Sponge fingers, espresso, mascarpone, egg, sugar, cocoa', allergens: ['Gluten', 'Milk', 'Egg'], recipe: { tiramisu: 1 }, tags: ['Contains egg', 'Bestseller'], extras: [] },
+    { id: 'carrot-cake', name: 'Carrot Walnut Cake', category: 'Desserts', price: 220, veg: true, model: '', photo: 'carrot-cake', kcal: 450, prep: 2, size: '1 slice', desc: 'Spiced carrot and walnut sponge with cream cheese frosting.', inside: 'Eggless carrot sponge, walnuts, cinnamon, cream cheese frosting', allergens: ['Gluten', 'Milk', 'Nuts'], recipe: { 'carrot-cake': 1 }, tags: ['Eggless'], extras: [] },
+    { id: 'lemon-cake', name: 'Lemon Drizzle Cake', category: 'Desserts', price: 180, veg: true, model: '', photo: 'lemon-drizzle-cake', kcal: 380, prep: 2, size: '1 slice', desc: 'Light lemon sponge soaked in lemon syrup and finished with a sharp icing.', inside: 'Eggless sponge, lemon zest, lemon syrup, icing', allergens: ['Gluten', 'Milk'], recipe: { 'lemon-cake': 1 }, tags: ['Eggless'], extras: [] },
+    { id: 'raspberry-tart', name: 'Raspberry Tart', category: 'Desserts', price: 260, veg: false, model: '', photo: 'raspberry-tart', kcal: 360, prep: 2, size: '1 tart', desc: 'Crisp sweet pastry, vanilla custard and fresh raspberries.', inside: 'Sweet shortcrust, vanilla custard (egg, milk), raspberries, mint', allergens: ['Gluten', 'Milk', 'Egg'], recipe: { tart: 1 }, tags: ['Contains egg'], extras: [] },
+    { id: 'mousse', name: 'Dark Chocolate Mousse', category: 'Desserts', price: 220, veg: true, model: '', photo: 'chocolate-mousse', kcal: 410, prep: 2, size: '1 glass', desc: 'Airy dark chocolate mousse with whipped cream, chocolate shavings and a raspberry.', inside: 'Dark chocolate, cream, sugar, raspberry', allergens: ['Milk', 'Soy'], recipe: { mousse: 1 }, tags: ['Eggless'], extras: [] },
+    { id: 'panna-cotta', name: 'Mango Panna Cotta', category: 'Desserts', price: 220, veg: true, model: '', photo: 'mango-panna-cotta', kcal: 330, prep: 2, size: '1 portion', desc: 'Vanilla cream set with agar, topped with fresh mango and mango coulis.', inside: 'Cream, milk, vanilla, agar-agar, mango, mango coulis', allergens: ['Milk'], recipe: { pannacotta: 1 }, tags: ['Eggless'], extras: [] },
+    { id: 'eclair', name: 'Chocolate Éclair', category: 'Desserts', price: 150, veg: false, model: '', photo: 'chocolate-eclair', kcal: 300, prep: 1, size: '1 piece', desc: 'Choux pastry filled with chocolate cream and dipped in dark chocolate.', inside: 'Choux pastry (egg), chocolate cream, dark chocolate glaze', allergens: ['Gluten', 'Milk', 'Egg'], recipe: { eclair: 1 }, tags: ['Contains egg'], extras: [] },
+    { id: 'toffee-pudding', name: 'Sticky Toffee Pudding', category: 'Desserts', price: 260, veg: false, model: '', photo: 'sticky-toffee-pudding', kcal: 590, prep: 4, size: '1 portion', desc: 'Warm date sponge in toffee sauce with a scoop of vanilla ice cream.', inside: 'Date sponge (egg), toffee sauce, vanilla ice cream, pecans', allergens: ['Gluten', 'Milk', 'Egg', 'Nuts'], recipe: { toffee: 1, icecream: 50 }, tags: ['Contains egg'], extras: ['scoop'] },
+    { id: 'apple-crumble', name: 'Apple Crumble', category: 'Desserts', price: 240, veg: true, model: '', photo: 'apple-crumble', kcal: 480, prep: 5, size: '1 portion', desc: 'Baked cinnamon apples under a crunchy oat crumble, with vanilla ice cream.', inside: 'Apples, cinnamon, brown sugar, butter, oats, flour, vanilla ice cream', allergens: ['Gluten', 'Milk'], recipe: { crumble: 1, icecream: 60 }, tags: ['Eggless'], extras: ['scoop'] },
   ];
   // [id, name, unit, stock, reorder, cost per unit (₹), supplier]
   const S = [
@@ -3182,17 +3309,53 @@ const Data = (() => {
     ['lettuce', 'Lettuce', 'g', 1500, 600, 0.12, 'Vegetable market'], ['cheese', 'Cheese slices', 'pc', 80, 40, 9, 'Local dairy'],
     ['paneer', 'Paneer', 'g', 2500, 1000, 0.38, 'Local dairy'], ['chicken', 'Chicken thigh', 'g', 6000, 2500, 0.32, 'Meat supplier'],
     ['buns', 'Brioche buns', 'pc', 40, 20, 14, 'Bakers supply'], ['pizza-dough', 'Pizza dough ball', 'pc', 28, 12, 25, 'In-house'],
-    ['mozzarella', 'Mozzarella', 'g', 4000, 1500, 0.55, 'Local dairy'], ['pasta', 'Penne, dry', 'g', 5000, 2000, 0.16, 'Importer'],
+    ['mozzarella', 'Mozzarella', 'g', 4000, 1500, 0.55, 'Local dairy'], ['pasta', 'Pasta, dry', 'g', 5000, 2000, 0.16, 'Importer'],
     ['potato', 'Potatoes', 'g', 12000, 5000, 0.03, 'Vegetable market'], ['samosa', 'Samosa, handmade', 'pc', 60, 30, 9, 'In-house'],
     ['oil', 'Cooking oil', 'ml', 15000, 5000, 0.14, 'Wholesale market'], ['cake', 'Truffle cake slice', 'pc', 14, 6, 65, 'In-house'],
     ['brownie', 'Brownie', 'pc', 18, 8, 45, 'In-house'], ['icecream', 'Vanilla ice cream', 'g', 4000, 1500, 0.28, 'Local dairy'],
     ['herbs', 'Seasoning and herbs', 'g', 2000, 600, 0.3, 'Wholesale market'], ['cups', 'Takeaway cups and lids', 'pc', 300, 150, 4, 'Packaging supplier'],
     ['oatmilk', 'Oat milk', 'ml', 4000, 1500, 0.28, 'Importer'], ['syrup', 'Flavour syrups', 'ml', 2000, 600, 0.6, 'Bakers supply'],
+    // breads and bases
+    ['engmuffin', 'English muffins', 'pc', 24, 10, 18, 'Bakers supply'], ['bagel', 'Bagels', 'pc', 24, 10, 28, 'Bakers supply'],
+    ['tortilla', 'Wheat tortillas', 'pc', 40, 16, 12, 'Bakers supply'], ['pita', 'Pita bread', 'pc', 40, 16, 12, 'Bakers supply'],
+    ['ciabatta', 'Ciabatta and focaccia', 'pc', 24, 10, 30, 'Bakers supply'], ['pav', 'Pav', 'pc', 80, 30, 4, 'Bakers supply'],
+    // Indian kitchen
+    ['batter', 'Dosa and idli batter', 'g', 10000, 4000, 0.06, 'In-house'], ['sambar', 'Sambar', 'ml', 8000, 3000, 0.05, 'In-house'],
+    ['chutney', 'Chutneys', 'g', 4000, 1500, 0.12, 'In-house'], ['rava', 'Rava (semolina)', 'g', 3000, 1000, 0.05, 'Wholesale market'],
+    ['poha', 'Poha', 'g', 2500, 1000, 0.06, 'Wholesale market'], ['sabudana', 'Sabudana', 'g', 2500, 1000, 0.09, 'Wholesale market'],
+    ['peanuts', 'Peanuts', 'g', 2000, 600, 0.14, 'Wholesale market'], ['atta', 'Wheat flour', 'g', 10000, 4000, 0.04, 'Wholesale market'],
+    ['maida', 'Refined flour', 'g', 8000, 3000, 0.04, 'Wholesale market'], ['besan', 'Gram flour', 'g', 4000, 1500, 0.09, 'Wholesale market'],
+    ['chana', 'Chickpeas, boiled', 'g', 5000, 2000, 0.08, 'In-house'], ['chaat', 'Puris, papdi and sev', 'g', 4000, 1500, 0.15, 'In-house'],
+    // fresh produce, dairy and meat
+    ['onion', 'Onions', 'g', 10000, 4000, 0.035, 'Vegetable market'], ['veg', 'Mixed vegetables', 'g', 8000, 3000, 0.06, 'Vegetable market'],
+    ['spinach', 'Spinach', 'g', 2000, 800, 0.08, 'Vegetable market'], ['mushroom', 'Mushrooms', 'g', 2500, 1000, 0.22, 'Vegetable market'],
+    ['sweetcorn', 'Sweet corn', 'g', 2000, 800, 0.12, 'Vegetable market'], ['fruit', 'Fresh fruit and berries', 'g', 4000, 1500, 0.2, 'Fruit supplier'],
+    ['acai', 'Açaí pulp, frozen', 'g', 1500, 600, 1, 'Importer'], ['creamcheese', 'Cream cheese', 'g', 2000, 800, 0.6, 'Local dairy'],
+    ['salmon', 'Smoked salmon', 'g', 600, 300, 3.2, 'Importer'], ['ham', 'Chicken ham and sausages', 'g', 3000, 1200, 0.6, 'Meat supplier'],
+    ['mince', 'Mutton mince', 'g', 3000, 1200, 0.7, 'Meat supplier'],
+    // dry store and prep
+    ['oats', 'Rolled oats', 'g', 3000, 1000, 0.16, 'Wholesale market'], ['granola', 'Granola', 'g', 2000, 800, 0.45, 'In-house'],
+    ['nuts', 'Nuts (almond, cashew, walnut)', 'g', 2000, 800, 0.9, 'Wholesale market'], ['pesto', 'Basil pesto', 'g', 1500, 500, 0.7, 'In-house'],
+    ['rice', 'Arborio rice', 'g', 3000, 1000, 0.3, 'Importer'], ['noodles', 'Instant noodles', 'pc', 48, 24, 14, 'Wholesale market'],
+    ['falafel', 'Falafel mix', 'g', 2500, 1000, 0.12, 'In-house'], ['lasagne', 'Lasagne portions', 'pc', 12, 5, 95, 'In-house'],
+    // made ahead, counted by the piece
+    ['choc-croissant', 'Chocolate croissant, frozen', 'pc', 18, 8, 45, 'Bakers supply'], ['cinnamon-roll', 'Cinnamon rolls', 'pc', 12, 6, 32, 'In-house'],
+    ['banana-bread', 'Banana bread slices', 'pc', 16, 6, 22, 'In-house'], ['cookie', 'Cookies', 'pc', 30, 12, 14, 'In-house'],
+    ['biscotti', 'Biscotti', 'pc', 45, 18, 10, 'In-house'], ['macaroon', 'Coconut macaroons', 'pc', 36, 12, 9, 'In-house'],
+    ['scone', 'Scones', 'pc', 12, 6, 24, 'In-house'], ['quiche', 'Quiche slices', 'pc', 8, 4, 55, 'In-house'],
+    ['cheesecake', 'Cheesecake slices', 'pc', 10, 4, 85, 'In-house'], ['carrot-cake', 'Carrot cake slices', 'pc', 10, 4, 60, 'In-house'],
+    ['lemon-cake', 'Lemon cake slices', 'pc', 10, 4, 45, 'In-house'], ['tart', 'Raspberry tarts', 'pc', 8, 4, 85, 'In-house'],
+    ['tiramisu', 'Tiramisu portions', 'pc', 10, 4, 95, 'In-house'], ['mousse', 'Chocolate mousse cups', 'pc', 10, 4, 60, 'In-house'],
+    ['pannacotta', 'Mango panna cotta', 'pc', 10, 4, 55, 'In-house'], ['eclair', 'Éclairs', 'pc', 14, 6, 38, 'In-house'],
+    ['toffee', 'Sticky toffee puddings', 'pc', 8, 4, 70, 'In-house'], ['crumble', 'Apple crumble portions', 'pc', 8, 4, 60, 'In-house'],
+    ['puff', 'Vegetable puffs', 'pc', 24, 10, 14, 'In-house'], ['empanada', 'Chicken empanadas', 'pc', 16, 6, 42, 'In-house'],
+    ['cutlet', 'Vegetable cutlets', 'pc', 30, 12, 12, 'In-house'],
   ];
+  const MENU_VER = 2; // 2: photo dishes and their ingredients
   const recipeList = (r) => Object.entries(r || {}).map(([ing, qty]) => ({ ing, qty }));
   function defaultMenu() {
     return M.map((d, i) => ({
-      id: d.id, name: d.name, category: d.category, price: d.price, was: d.was || 0, veg: d.veg, model: d.model, kcal: d.kcal, prep: d.prep,
+      id: d.id, name: d.name, category: d.category, price: d.price, was: d.was || 0, veg: d.veg, model: d.model || '', photo: d.photo || '', kcal: d.kcal, prep: d.prep,
       size: d.size || '', from: d.from || '', to: d.to || '', desc: d.desc, inside: d.inside || '', allergens: (d.allergens || []).slice(), tags: (d.tags || []).slice(),
       active: true, soldOut: false, sort: i, recipe: recipeList(d.recipe),
       extras: (d.extras || []).map((k) => ({ id: k, name: EX[k][0], price: EX[k][1], recipe: recipeList(EX[k][2]) })),
@@ -3273,6 +3436,8 @@ const Data = (() => {
     return f <= t ? m >= f && m < t : m >= f || m < t;
   }
   // shown to guests and on the billing grid: on the menu and not switched to out of stock
+  // an egg dish (not vegetarian, no meat or fish): its labels say so
+  const isEgg = (d) => !!d && !d.veg && (d.tags || []).includes('Contains egg');
   const visible = (d) => !!d && d.active !== false && !d.soldOut;
   // Is a dish orderable right now? reserve = qty already in the cart, per ingredient
   function dishStatus(d, stockMap, settings, now = new Date(), reserve = null) {
@@ -3449,7 +3614,7 @@ const Data = (() => {
     set(k, v) { try { window.localStorage.setItem(k, v); return true; } catch (e) { return false; } },
     del(k) { try { window.localStorage.removeItem(k); } catch (e) { /* ignore */ } },
   };
-  const fresh = () => ({ settings: Object.assign({}, SETTINGS), menu: defaultMenu(), stock: defaultStock(), orders: [], ledger: [], customers: {}, counter: 1000 });
+  const fresh = () => ({ settings: Object.assign({}, SETTINGS, { menuVer: MENU_VER }), menu: defaultMenu(), stock: defaultStock(), orders: [], ledger: [], customers: {}, counter: 1000 });
 
   /* Local adapter (self-hosted or offline): one browser, syncs across its tabs */
   const Local = {
@@ -3489,6 +3654,8 @@ const Data = (() => {
     async delDish(id) { this.mem.menu = this.mem.menu.filter((x) => x.id !== id); this.save(); },
     async putStock(s) { const i = this.mem.stock.findIndex((x) => x.id === s.id); if (i >= 0) this.mem.stock[i] = s; else this.mem.stock.push(s); this.save(); },
     async delStock(id) { this.mem.stock = this.mem.stock.filter((x) => x.id !== id); this.save(); },
+    // many dishes or ingredients in one save (starter menu, upgrades)
+    async putMany(coll, list) { const arr = this.mem[coll]; for (const x of list) { const i = arr.findIndex((y) => y.id === x.id); if (i >= 0) arr[i] = x; else arr.push(x); } this.save(); },
     async nextNo() {
       this.load();
       const m = this.mem, today = dayKey(Date.now());
@@ -3507,7 +3674,7 @@ const Data = (() => {
     watchCustomers() { return () => {}; },
     // a signed-in guest's own orders (all of them, for points and history)
     watchOrdersFor(phone, cb) { const run = () => cb(state.orders.filter((o) => o.phone === phone)); run(); return on(run); },
-    async seed() { this.mem.menu = defaultMenu(); this.mem.stock = defaultStock(); this.save(); },
+    async seed() { this.mem.menu = defaultMenu(); this.mem.stock = defaultStock(); this.mem.settings = Object.assign({}, this.mem.settings, { menuVer: MENU_VER }); this.save(); },
     async reset() { this.mem = fresh(); this.save(); },
   };
 
@@ -3575,6 +3742,8 @@ const Data = (() => {
     },
     async putOrders(list, progress) { let i = 0; for (const o of list) { const { id, ...rest } = o; await this.retry(() => this.db.doc('orders/' + id).set(this.clean(rest))); if (++i % 20 === 0 && progress) progress(i, list.length); } },
     async delOrders(ids, progress) { let i = 0; for (const id of ids) { await this.retry(() => this.db.doc('orders/' + id).delete()); if (++i % 20 === 0 && progress) progress(i, ids.length); } },
+    // many dishes or ingredients (starter menu, upgrades); derived stock fields are not stored
+    async putMany(coll, list, progress) { let i = 0; for (const x of list) { const { id, qty, used, in: _i, out: _o, state: _s, ...rest } = x; await this.retry(() => this.db.doc(coll + '/' + id).set(this.clean(rest))); if (++i % 20 === 0 && progress) progress(i, list.length); } },
     addLedger(e) { const { id, ...rest } = e; return this.write('ledger/' + id, () => this.db.doc('ledger/' + id).set(this.clean(rest))); },
     async getCustomer(phone) { const s = await this.db.doc('customers/' + phone).get(); return s.exists ? Object.assign({ phone }, s.data()) : null; },
     putCustomer(c) { const { phone, ...rest } = c; return this.write('customers/' + phone, () => this.db.doc('customers/' + phone).set(this.clean(Object.assign({ phone }, rest)))); },
@@ -3586,10 +3755,11 @@ const Data = (() => {
       return this.custUnsub;
     },
     watchOrdersFor(phone, cb) { return this.db.collection('orders').where('phone', '==', phone).onSnapshot((s) => cb(s.docs.map((d) => Object.assign({ id: d.id }, d.data()))), () => {}); },
-    async seed() {
-      for (const d of defaultMenu()) await this.putDish(d);
-      for (const s of defaultStock()) await this.putStock(s);
-      if (!state.settings || !state.settings._saved) await this.setSettings({ _saved: true });
+    async seed(progress) {
+      const menu = defaultMenu(), stock = defaultStock(), n = menu.length + stock.length;
+      await this.putMany('menu', menu, (i) => progress && progress(i, n));
+      await this.putMany('stock', stock, (i) => progress && progress(menu.length + i, n));
+      await this.setSettings({ _saved: true, menuVer: MENU_VER });
     },
   };
   let writeErrorHandler = null;
@@ -3614,9 +3784,40 @@ const Data = (() => {
     setSettings: (p) => adapter.setSettings(p), putDish: (d) => adapter.putDish(d), patchDish: (id, p) => adapter.patchDish(id, p), delDish: (id) => adapter.delDish(id),
     putStock: (s) => adapter.putStock(s), delStock: (id) => adapter.delStock(id), nextNo: () => adapter.nextNo(),
     putOrder: (o) => adapter.putOrder(o), patchOrder: (id, p) => adapter.patchOrder(id, p), putOrders: (l, pr) => adapter.putOrders(l, pr), delOrders: (ids, pr) => adapter.delOrders(ids, pr),
-    addLedger: (e) => adapter.addLedger(e), seed: () => adapter.seed(), reset: () => (adapter.reset ? adapter.reset() : null),
+    addLedger: (e) => adapter.addLedger(e), seed: (pr) => adapter.seed(pr), reset: () => (adapter.reset ? adapter.reset() : null), putMany: (c, l, pr) => adapter.putMany(c, l, pr),
     getCustomer: (p) => adapter.getCustomer(p), putCustomer: (c) => adapter.putCustomer(c), watchCustomers: () => adapter.watchCustomers(), watchOrdersFor: (p, cb) => adapter.watchOrdersFor(p, cb),
   };
+
+  /* A menu saved by an older version gets the new dishes, photos and ingredients once (settings.menuVer). */
+  // the first starter menu in its order, and the fields this version changed on those dishes when the café never edited them
+  const V1_ORDER = ['cappuccino', 'filter-kaapi', 'cold-coffee', 'kulhad-chai', 'mango-lassi', 'croissant', 'muffin', 'donut', 'pancakes', 'avocado-toast', 'club-sandwich', 'chicken-burger', 'margherita', 'penne', 'samosa', 'fries', 'truffle-cake', 'sizzling-brownie'];
+  const V1 = {
+    pancakes: { name: 'Buttermilk Pancakes', from: '07:00', to: '12:00' }, 'avocado-toast': { from: '07:00', to: '12:00' }, fries: { name: 'Peri Peri Fries' },
+    'club-sandwich': { category: 'Mains' }, 'chicken-burger': { category: 'Mains' }, samosa: { category: 'Snacks' },
+  };
+  let upgrading = false;
+  async function upgrade() {
+    if (upgrading || !state.ready || !state.synced || !state.canEdit || !state.menu.length || (Number(state.settings.menuVer) || 1) >= MENU_VER) return false;
+    upgrading = true;
+    try {
+      const have = new Map(state.menu.map((d) => [d.id, d])), add = [];
+      for (const d of defaultMenu()) {
+        const cur = have.get(d.id);
+        if (!cur) { if (!V1_ORDER.includes(d.id)) add.push(d); continue; } // a starter dish the café deleted stays deleted
+        const old = V1[d.id] || {}, patch = {};
+        if (d.photo && !cur.photo) patch.photo = d.photo;
+        if (cur.sort === V1_ORDER.indexOf(d.id) && cur.sort !== d.sort) patch.sort = d.sort;
+        for (const k in old) if (cur[k] === old[k]) patch[k] = d[k];
+        if (old.name && cur.name === old.name) Object.assign(patch, { desc: d.desc, inside: d.inside, tags: d.tags });
+        if (Object.keys(patch).length) await api.patchDish(d.id, patch);
+      }
+      if (add.length) await api.putMany('menu', add);
+      const haveS = new Set(state.stock.map((x) => x.id)), addS = defaultStock().filter((x) => !haveS.has(x.id));
+      if (addS.length) await api.putMany('stock', addS);
+      await api.setSettings({ menuVer: MENU_VER });
+      return true;
+    } catch (e) { console.warn('menu upgrade stopped', e); return false; } finally { upgrading = false; }
+  }
 
   // derived, memoised per state change
   let memo = { key: null };
@@ -3633,7 +3834,7 @@ const Data = (() => {
   return {
     SETTINGS, CATEGORIES, ALLERGENS, defaultMenu, defaultStock, money, rupees, compact, NUM, toMin, pad2, fy, dayKey, startOfDay, time12, dateShort, dateLong, hm,
     bill, lineUnit, lineKey, pickExtras, exIds, computeStock, consumption, dishStatus, extraOk, visible, inWindow, foodCost, rid, orderIds, maxTokenToday, sampleOrders,
-    cleanPhone, fmtPhone, sha256, pinHash, signIn, earnFor, points, redeemable,
+    cleanPhone, fmtPhone, sha256, pinHash, signIn, earnFor, points, redeemable, isEgg, MENU_VER, upgrade,
     state, on, notify, init, api, derived, safeLS, onWriteError: (fn) => { writeErrorHandler = fn; },
   };
 })();
@@ -3669,6 +3870,7 @@ const UI = (() => {
     bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
     register: '<rect x="3" y="11" width="18" height="9" rx="2"/><path d="M6 11V5h8v6M14 7h4v4"/><path d="M7 15.5h2M11 15.5h2M15 15.5h2"/>',
     download: '<path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/>',
+    upload: '<path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5M5 20h14"/>',
     install: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M12 7v7m0 0-2.6-2.6M12 14l2.6-2.6M10.5 18.3h3"/>',
     copy: '<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
     print: '<path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="8" rx="2"/><path d="M7 14h10v6H7z"/>',
@@ -3711,7 +3913,8 @@ const UI = (() => {
     share: '<path d="M12 15V4m0 0L8 8m4-4 4 4"/><path d="M6 11v7.5A1.5 1.5 0 0 0 7.5 20h9a1.5 1.5 0 0 0 1.5-1.5V11"/>',
   };
   const icon = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || ''}</svg>`;
-  const vmark = (veg) => `<span class="vmark${veg ? '' : ' nv'}" role="img" aria-label="${veg ? 'Vegetarian' : 'Non-vegetarian'}" title="${veg ? 'Vegetarian' : 'Non-vegetarian'}"></span>`;
+  // food mark: green for vegetarian, brown for non-vegetarian, amber for egg dishes
+  const vmark = (veg, egg) => { const l = veg ? 'Vegetarian' : egg ? 'Contains egg' : 'Non-vegetarian'; return `<span class="vmark${veg ? '' : egg ? ' egg' : ' nv'}" role="img" aria-label="${l}" title="${l}"></span>`; };
 
   /* toasts, with an optional action button */
   function toast(msg, kind = 'ok', ms = 2600, action = null) {
@@ -4076,7 +4279,22 @@ const Viewer = (() => {
     return u ? `<img src="${u}" alt="${UI.esc(alt)}" data-thumb="${key}" loading="lazy">` : `<span class="ph"></span><img alt="${UI.esc(alt)}" data-thumb="${key}" hidden>`;
   };
 
-  return { ok, ensure, mount, unmount, studio, kick, model, table, thumb, requestThumb, img, get R() { return R; }, get canvas() { return canvas; }, get failed() { return failed; }, dishItems, setCtrlXR: (v) => { if (ctrl) ctrl.xr = v; if (!v) kick(); } };
+  /* a dish's picture: its photo when it has one (dishes/s/ thumbnails, dishes/ full size, or an uploaded image), else its 3D thumbnail */
+  const photoSrc = (p, big) => (/^(data:|blob:|https?:|\/)/.test(p) ? p : `dishes/${big ? '' : 's/'}${p}.webp`);
+  function pic(d, big = false) {
+    if (d && d.photo) return `<img class="photo" src="${UI.esc(photoSrc(d.photo, big))}" alt="" loading="lazy" decoding="async"${d.model ? ` data-fallback="${UI.esc(d.model)}"` : ''}>`;
+    return d && d.model ? img(d.model, '') : '<span class="ph"></span>';
+  }
+  // a photo that does not load (the page was copied without its dishes folder) falls back to the 3D thumbnail or a plain plate
+  document.addEventListener('error', (e) => {
+    const t = e.target;
+    if (!t || t.tagName !== 'IMG' || !t.classList.contains('photo') || !t.parentNode) return;
+    const k = t.dataset.fallback;
+    t.insertAdjacentHTML('afterend', k ? img(k, '') : '<span class="ph still"></span>');
+    t.remove();
+  }, true);
+
+  return { ok, ensure, mount, unmount, studio, kick, model, table, thumb, requestThumb, img, pic, photoSrc, get R() { return R; }, get canvas() { return canvas; }, get failed() { return failed; }, dishItems, setCtrlXR: (v) => { if (ctrl) ctrl.xr = v; if (!v) kick(); } };
 })();
 
 'use strict';
@@ -4582,10 +4800,10 @@ const Cust = (() => {
     const s = status(d), n = qty(d.id), best = (d.tags || []).includes('Bestseller'), fav = saved.includes(d.id), offer = d.was > d.price;
     const act = !s.ok ? `<span class="pc-off">${esc(s.short || s.label)}</span>` : n ? stepper(d.id, n, 'sm') : `<button class="pc-add" data-inc="${esc(d.id)}" aria-label="Add ${esc(d.name)}">${icon('plus')}</button>`;
     return `<article class="pc${s.ok ? '' : ' off'}">
-      <button class="pc-img" data-open="${esc(d.id)}" aria-label="${esc(d.name)}, see details">${Viewer.img(d.model, '')}
+      <button class="pc-img" data-open="${esc(d.id)}" aria-label="${esc(d.name)}, see details">${Viewer.pic(d)}
         ${best ? `<span class="pc-badge">${icon('star', 'fill')}Bestseller</span>` : offer ? `<span class="pc-badge offer">${Math.round((1 - d.price / d.was) * 100)}% off</span>` : ''}</button>
       <button class="pc-fav" data-fav="${esc(d.id)}" aria-pressed="${fav}" aria-label="${fav ? 'Remove' : 'Save'} ${esc(d.name)}">${icon('heart', fav ? 'fill' : '')}</button>
-      <div class="pc-b"><button class="pc-n" data-open="${esc(d.id)}" tabindex="-1">${vmark(d.veg)}<span>${esc(d.name)}</span></button>
+      <div class="pc-b"><button class="pc-n" data-open="${esc(d.id)}" tabindex="-1">${vmark(d.veg, D.isEgg(d))}<span>${esc(d.name)}</span></button>
         <div class="pc-s">${esc(d.size ? `${d.size} · ${d.category}` : d.category)}</div>
         <div class="pc-f"><span class="pc-p">${D.rupees(d.price)}${offer ? `<s>${D.rupees(d.was)}</s>` : ''}</span>${act}</div>
         ${s.ok && s.low ? `<span class="pc-low">Only ${s.portions} left</span>` : ''}</div>
@@ -4596,8 +4814,8 @@ const Cust = (() => {
     const act = !s.ok ? `<span class="pc-off">${esc(s.short || s.label)}</span>` : n ? stepper(d.id, n, 'sm') : `<button class="btn sm add-o" data-inc="${esc(d.id)}" aria-label="Add ${esc(d.name)}">${icon('plus', 'sm')}Add</button>`;
     const tags = (d.tags || []).map((t) => `<span class="tagc ${t === 'Bestseller' ? 'best' : ''}">${t === 'Bestseller' ? icon('star', 'fill sm') : ''}${esc(t)}</span>`).join('');
     return `<article class="mrow${s.ok ? '' : ' off'}">
-      <button class="mrow-img" data-open="${esc(d.id)}" aria-label="${esc(d.name)}, see details">${Viewer.img(d.model, '')}</button>
-      <div class="mrow-b"><button class="mrow-n" data-open="${esc(d.id)}" tabindex="-1">${vmark(d.veg)}<span>${esc(d.name)}</span></button>
+      <button class="mrow-img" data-open="${esc(d.id)}" aria-label="${esc(d.name)}, see details">${Viewer.pic(d)}</button>
+      <div class="mrow-b"><button class="mrow-n" data-open="${esc(d.id)}" tabindex="-1">${vmark(d.veg, D.isEgg(d))}<span>${esc(d.name)}</span></button>
         <p>${esc(d.desc || '')}</p>
         <div class="mrow-m">${d.kcal ? `<span>${d.kcal} kcal</span>` : ''}${d.prep ? `<span>${d.prep} min</span>` : ''}${tags}</div>
         <div class="mrow-f"><span class="pc-p">${D.rupees(d.price)}${offer ? `<s>${D.rupees(d.was)}</s>` : ''}</span>${act}</div>
@@ -4607,7 +4825,7 @@ const Cust = (() => {
   // category chips with a picture of the category's first dish, like the reference app
   const chips = () => `<div class="chips" role="toolbar" aria-label="Categories">${['All', ...cats()].map((c) => {
     const d = c === 'All' ? null : shown().find((x) => x.category === c);
-    return `<button class="chip-c" data-cat="${esc(c)}" aria-pressed="${cat === c && !q.trim()}"><span class="ci">${d ? Viewer.img(d.model, '') : icon('explore', 'sm')}</span>${esc(c)}</button>`;
+    return `<button class="chip-c" data-cat="${esc(c)}" aria-pressed="${cat === c && !q.trim()}"><span class="ci">${d ? Viewer.pic(d) : icon('explore', 'sm')}</span>${esc(c)}</button>`;
   }).join('')}</div>`;
   function filtered() {
     const ql = q.trim().toLowerCase();
@@ -4624,7 +4842,7 @@ const Cust = (() => {
   function promos() {
     const s = set(), cards = [];
     for (const d of shown().filter((x) => x.was > x.price && status(x).ok).slice(0, 2)) {
-      cards.push(`<button class="promo" data-open="${esc(d.id)}"><span class="promo-t"><span class="tagp">Offer</span><b>${esc(d.name)} for ${D.rupees(d.price)}</b><small>Usually ${D.rupees(d.was)}</small></span><span class="promo-img">${Viewer.img(d.model, '')}</span></button>`);
+      cards.push(`<button class="promo" data-open="${esc(d.id)}"><span class="promo-t"><span class="tagp">Offer</span><b>${esc(d.name)} for ${D.rupees(d.price)}</b><small>Usually ${D.rupees(d.was)}</small></span><span class="promo-img">${Viewer.pic(d)}</span></button>`);
     }
     if (s.loyalty !== false) {
       cards.push(`<button class="promo alt" data-act="${me ? 'account' : 'signin'}"><span class="promo-t"><span class="tagp">Points</span><b>${me ? `You have ${pts().balance} points` : 'Earn points on every order'}</b><small>1 point for every ₹${esc(s.earnPer)} you pay. ${me ? 'Use them for money off.' : 'Sign in with your phone.'}</small></span><span class="promo-ic">${icon('ticket')}</span></button>`);
@@ -4711,7 +4929,7 @@ const Cust = (() => {
     const link = (k, ic, l, extra = '') => `<a class="r-link${v === k ? ' on' : ''}" href="#${k}" ${v === k ? 'aria-current="page"' : ''}>${icon(ic)}<span>${l}</span>${extra}</a>`;
     return `<aside class="c-rail">
       <a class="r-brand" href="#home" aria-label="${esc(set().name)}, menu"><span class="mark">${icon('cup')}</span><b>${esc(set().name)}</b></a>
-      <nav class="r-cats" aria-label="Categories">${['All', ...cats()].map((c) => { const d = c === 'All' ? null : first(c); return `<button class="r-cat" data-cat="${esc(c)}" aria-pressed="${v === 'home' && cat === c && !q.trim()}"><span class="r-ic">${d ? Viewer.img(d.model, '') : icon('explore')}</span><span>${esc(c)}</span></button>`; }).join('')}</nav>
+      <nav class="r-cats" aria-label="Categories">${['All', ...cats()].map((c) => { const d = c === 'All' ? null : first(c); return `<button class="r-cat" data-cat="${esc(c)}" aria-pressed="${v === 'home' && cat === c && !q.trim()}"><span class="r-ic">${d ? Viewer.pic(d) : icon('explore')}</span><span>${esc(c)}</span></button>`; }).join('')}</nav>
       <nav class="r-foot" aria-label="Your account">${link('orders', 'receipt', 'Orders', act ? '<i class="nd"></i>' : '')}${link('saved', 'heart', 'Saved')}${link('account', 'user', me ? 'Account' : 'Sign in')}${installState() !== 'installed' ? `<button class="r-link" data-act="install">${icon('install')}<span>Install</span></button>` : ''}</nav>
     </aside>`;
   }
@@ -4739,8 +4957,8 @@ const Cust = (() => {
   function cline(l) {
     const d = X().menuById[l.id], s = d ? status(d) : { ok: false, label: 'No longer on the menu' };
     return `<div class="cline">
-      <span class="cl-img">${Viewer.img(l.model, '')}</span>
-      <div class="cl-b"><div class="cl-n">${vmark(l.veg)}<span>${esc(l.name)}</span></div>
+      <span class="cl-img">${Viewer.pic(d || l)}</span>
+      <div class="cl-b"><div class="cl-n">${vmark(l.veg, D.isEgg(d))}<span>${esc(l.name)}</span></div>
         ${l.ex.length ? `<div class="cl-x">${esc(l.ex.map((x) => x.name).join(', '))}</div>` : ''}
         ${!s.ok ? `<div class="cl-bad">${esc(s.label)}. Remove it to continue.</div>` : ''}
         <button class="cl-note" data-note="${esc(l.key)}">${l.note ? `${icon('edit', 'sm')}${esc(l.note)}` : `${icon('plus', 'sm')}Note for the kitchen`}</button>
@@ -4891,17 +5109,25 @@ const Cust = (() => {
   const sheetish = () => layout() === 'phone';
   function dishSheet(id) {
     const d = X().menuById[id]; if (!d || !D.visible(d)) return;
-    let n = 1, note = '', ex = [];
+    let n = 1, note = '', ex = [], view = d.photo ? 'photo' : '3d';
     const m = modal({
       title: d.name, cls: 'dish-sheet', sheet: sheetish(), wide: !sheetish(), back: true, bare: true, foot: '',
-      body: `<div class="ds"><div class="ds-stage"><div class="stage" data-stage="detail" role="img" aria-label="${esc(d.name)} in 3D"></div>
+      body: `<div class="ds"><div class="ds-stage" data-view="${view}">
+          ${d.photo ? `<img class="ds-photo" src="${esc(Viewer.photoSrc(d.photo, true))}" alt="${esc(d.name)}">` : ''}
+          ${d.model ? `<div class="stage" data-stage="detail" role="img" aria-label="${esc(d.name)} in 3D"></div>` : ''}
           <button class="ds-fav" data-dfav aria-label="Save this dish"></button>
-          <div class="ds-tools"><span class="ds-hint">${icon('rotate', 'sm')}Drag to turn</span><button class="btn sm vrbtn" data-vr>${icon('vr', 'sm')}View in VR</button></div></div>
+          ${d.model ? `<div class="ds-tools">${d.photo ? `<div class="seg ds-seg" role="group" aria-label="Picture"><button data-view="photo" aria-pressed="true">${icon('image', 'sm')}Photo</button><button data-view="3d" aria-pressed="false">${icon('rotate', 'sm')}3D</button></div>` : `<span class="ds-hint">${icon('rotate', 'sm')}Drag to turn</span>`}<button class="btn sm vrbtn" data-vr>${icon('vr', 'sm')}View in VR</button></div>` : ''}</div>
         <div class="ds-info" data-info></div></div>`,
-      onClose: () => { if (openSheet === m) openSheet = null; if (VR.isOpen()) VR.close(); Viewer.unmount($('[data-stage=detail]', m.el)); },
+      onClose: () => { if (openSheet === m) openSheet = null; if (VR.isOpen()) VR.close(); if (d.model) Viewer.unmount($('[data-stage=detail]', m.el)); },
     });
     openSheet = m;
-    const mount3d = () => { const c = Viewer.mount($('[data-stage=detail]', m.el), Viewer.studio({ key: d.model, fit: 0.92, el: 0.5, table: true })); if (!c) $('.ds-stage', m.el).classList.add('no3d'); };
+    // dishes with a photo open on the photo; 3D (when the dish has a model) is one tap away
+    const mount3d = () => { if (!d.model || view !== '3d') return; const c = Viewer.mount($('[data-stage=detail]', m.el), Viewer.studio({ key: d.model, fit: 0.92, el: 0.5, table: true })); if (!c) $('.ds-stage', m.el).classList.add('no3d'); };
+    const setView = (v) => {
+      view = v; const st = $('.ds-stage', m.el); st.dataset.view = v;
+      $$('[data-view]', st).forEach((b) => b.matches('button') && b.setAttribute('aria-pressed', b.dataset.view === v));
+      if (v === '3d') mount3d(); else Viewer.unmount($('[data-stage=detail]', m.el));
+    };
     const foot = () => {
       const s = status(d), unit = D.lineUnit(d, ex);
       m.foot.innerHTML = s.ok ? `<div class="stepper lg"><button data-sdec aria-label="One less">${icon('minus')}</button><span>${n}</span><button data-sinc aria-label="One more">${icon('plus')}</button></div><button class="btn lg grow add-to" data-sadd><span>Add to cart</span><b>${D.money(Math.round(unit * 100) * n)}</b></button>`
@@ -4911,7 +5137,7 @@ const Cust = (() => {
       const s = status(d), fav = saved.includes(d.id), offer = d.was > d.price, r = reserve();
       const facts = [d.kcal ? ['flame', `${d.kcal} kcal`] : null, d.prep ? ['clock', `${d.prep} min`] : null, d.size ? ['cup', d.size] : null, d.from && d.to ? ['timer', `${D.hm(d.from)} to ${D.hm(d.to)}`] : null].filter(Boolean);
       $('[data-info]', m.el).innerHTML = `
-        <div class="ds-head"><div class="grow"><div class="ds-cat">${vmark(d.veg)}<span>${d.veg ? 'Vegetarian' : 'Non-vegetarian'} · ${esc(d.category)}</span></div><h2 class="ds-name">${esc(d.name)}</h2></div>
+        <div class="ds-head"><div class="grow"><div class="ds-cat">${vmark(d.veg, D.isEgg(d))}<span>${d.veg ? 'Vegetarian' : D.isEgg(d) ? 'Contains egg' : 'Non-vegetarian'} · ${esc(d.category)}</span></div><h2 class="ds-name">${esc(d.name)}</h2></div>
           <div class="ds-price">${D.rupees(d.price)}${offer ? `<s>${D.rupees(d.was)}</s>` : ''}</div></div>
         ${(d.tags || []).length ? `<div class="ds-tags">${d.tags.map((t) => `<span class="tagc ${t === 'Bestseller' ? 'best' : ''}">${t === 'Bestseller' ? icon('star', 'fill sm') : ''}${esc(t)}</span>`).join('')}</div>` : ''}
         ${facts.length ? `<div class="ds-facts">${facts.map(([ic, t]) => `<span>${icon(ic, 'sm')}${esc(t)}</span>`).join('')}</div>` : ''}
@@ -4935,12 +5161,13 @@ const Cust = (() => {
       else if (t.closest('[data-sadd]')) { let k = 0; for (let i = 0; i < n; i++) if (add(d, 1, note, ex)) k++; if (k) { toast(`${k} × ${d.name} added`); m.close(); } }
       else if (t.closest('[data-sclose]')) m.close();
       else if (t.closest('[data-dfav]')) { toggleSaved(d.id); draw(); }
+      else if (t.closest('button[data-view]')) setView(t.closest('button[data-view]').dataset.view);
       else if (t.closest('[data-vr]')) openVR(d.id, () => { if (m.el.isConnected) mount3d(); });
     });
     setTimeout(mount3d, 40);
   }
   function openVR(startId, after) {
-    VR.open({ dishes: shown(), startId, status, getQty: qty, onAdd: (dd, k) => { if (add(dd, k) && k > 0) toast(`${dd.name} added`, 'ok', 1400); }, onClose: () => { if (after) after(); } });
+    VR.open({ dishes: shown().filter((x) => x.model), startId, status, getQty: qty, onAdd: (dd, k) => { if (add(dd, k) && k > 0) toast(`${dd.name} added`, 'ok', 1400); }, onClose: () => { if (after) after(); } });
   }
   function modeSheet() {
     const n = set().tables || 12;
@@ -5805,8 +6032,8 @@ const Staff = (() => {
     return list.map((d) => {
       const s = status(d), q = pos.lines.filter((l) => l.id === d.id).reduce((a, l) => a + l.qty, 0);
       return `<button class="tile${s.ok ? '' : ' off'}${q ? ' in' : ''}" data-padd="${esc(d.id)}" ${s.ok ? '' : 'aria-disabled="true"'} aria-label="${esc(d.name)}, ${D.rupees(d.price)}${q ? `, ${q} in the bill` : ''}">
-        <span class="tile-img">${Viewer.img(d.model, '')}</span>${q ? `<b class="tile-q">${q}</b>` : ''}
-        <span class="tile-n">${vmark(d.veg)}<span>${esc(d.name)}</span></span>
+        <span class="tile-img">${Viewer.pic(d)}</span>${q ? `<b class="tile-q">${q}</b>` : ''}
+        <span class="tile-n">${vmark(d.veg, D.isEgg(d))}<span>${esc(d.name)}</span></span>
         <span class="tile-f"><span class="money">${D.rupees(d.price)}</span>${s.ok ? (s.low ? `<small class="low">${s.portions} left</small>` : '') : `<small class="why">${esc(s.short || s.label)}</small>`}</span></button>`;
     }).join('');
   }
@@ -5939,7 +6166,7 @@ const Staff = (() => {
       $('[data-sdl]', m.el).innerHTML = `<p class="sd-sum">${plural(menu.length, 'dish', 'dishes')} on the menu · <b>${out} out of stock</b></p>` + (Object.entries(groups).map(([c, ds]) => `<h3 class="sheet-sub">${esc(c)}</h3><div class="sd-list">${ds.map((d) => {
         const st = status(d), ing = st.reason === 'stock' && st.ing ? X().stockById[st.ing] : null;
         const note = d.soldOut ? 'Out of stock · hidden from the app and billing' : ing ? `Sold out: ${esc(ing.name)} ran out. Record a purchase under Stock.` : st.ok ? (st.portions != null ? `In stock · ${st.portions} portions left from stock` : 'In stock') : esc(st.label);
-        return `<label class="sd-row${d.soldOut ? ' off' : ''}"><span class="sd-img">${Viewer.img(d.model, '')}</span><span class="grow"><b>${vmark(d.veg)}<span>${esc(d.name)}</span></b><small>${note}</small></span><span class="sd-state">${d.soldOut ? 'Out' : 'In'}</span><span class="switch stock"><input type="checkbox" data-sold="${esc(d.id)}" ${d.soldOut ? '' : 'checked'} aria-label="${esc(d.name)} in stock"></span></label>`;
+        return `<label class="sd-row${d.soldOut ? ' off' : ''}"><span class="sd-img">${Viewer.pic(d)}</span><span class="grow"><b>${vmark(d.veg)}<span>${esc(d.name)}</span></b><small>${note}</small></span><span class="sd-state">${d.soldOut ? 'Out' : 'In'}</span><span class="switch stock"><input type="checkbox" data-sold="${esc(d.id)}" ${d.soldOut ? '' : 'checked'} aria-label="${esc(d.name)} in stock"></span></label>`;
       }).join('')}</div>`).join('') || '<p class="muted">No dishes match.</p>');
     };
     m.el.addEventListener('input', (e) => { if (e.target.matches('[data-sdq]')) { q = e.target.value; draw(); } });
@@ -6052,46 +6279,62 @@ const Staff = (() => {
     const cats = ['All', ...new Set(S().menu.map((d) => d.category))], ql = mf.q.trim().toLowerCase();
     const list = S().menu.filter((d) => (mf.cat === 'All' || d.category === mf.cat) && (!ql || d.name.toLowerCase().includes(ql)));
     const out = S().menu.filter((d) => d.soldOut && d.active !== false).length;
-    return head('Menu', `Dishes, prices, add-ons, 3D models and recipes. ${out ? `${plural(out, 'dish', 'dishes')} switched to out of stock.` : 'Every dish is in stock.'}`, `<button class="btn ghost" data-a="stock">${icon('box', 'sm')}Stock in/out</button><button class="btn" data-a="dnew">${icon('plus')}Add dish</button>`) +
+    return head('Menu', `Dishes, prices, photos, add-ons and recipes. ${out ? `${plural(out, 'dish', 'dishes')} switched to out of stock.` : 'Every dish is in stock.'}`, `<button class="btn ghost" data-a="stock">${icon('box', 'sm')}Stock in/out</button><button class="btn" data-a="dnew">${icon('plus')}Add dish</button>`) +
       `<div class="s-filters"><label class="s-search">${icon('search')}<input type="search" placeholder="Search the menu" value="${esc(mf.q)}" data-mq aria-label="Search the menu"></label>
         <div class="pills">${cats.map((c) => `<button class="pill" data-mc="${esc(c)}" aria-pressed="${mf.cat === c}">${esc(c)}</button>`).join('')}</div></div>
       <div class="s-table"><table class="tbl"><thead><tr><th></th><th>Dish</th><th>Category</th><th class="r">Price</th><th class="r">Food cost</th><th class="r">Margin</th><th>Available now</th><th>In stock</th><th>On the menu</th><th></th></tr></thead><tbody>
       ${list.map((d) => {
         const s = status(d), fc = D.foodCost(d, X().stockById), price = Math.round(d.price * 100), mg = price ? Math.round(((price - fc) / price) * 100) : 0;
         const av = s.ok ? chip('ok', s.portions != null ? `${s.portions} left` : 'Yes') : chip(s.reason === 'time' ? 'warn' : 'bad', esc(s.short || s.label));
-        return `<tr class="${d.active === false ? 'dim' : ''}"><td class="th">${Viewer.img(d.model, '')}</td><td><div class="row" style="gap:7px">${vmark(d.veg)}<b>${esc(d.name)}</b></div><span class="faint">${[d.size, d.from ? `${D.hm(d.from)} to ${D.hm(d.to)}` : '', (d.extras || []).length ? plural(d.extras.length, 'add-on') : ''].filter(Boolean).map(esc).join(' · ')}</span></td>
+        return `<tr class="${d.active === false ? 'dim' : ''}"><td class="th">${Viewer.pic(d)}</td><td><div class="row" style="gap:7px">${vmark(d.veg, D.isEgg(d))}<b>${esc(d.name)}</b></div><span class="faint">${[d.size, d.from ? `${D.hm(d.from)} to ${D.hm(d.to)}` : '', (d.extras || []).length ? plural(d.extras.length, 'add-on') : ''].filter(Boolean).map(esc).join(' · ')}</span></td>
           <td>${esc(d.category)}</td><td class="r money">${D.rupees(d.price)}${d.was > d.price ? `<br><s class="faint">${D.rupees(d.was)}</s>` : ''}</td><td class="r money">${D.money(fc, true)}</td><td class="r num">${mg}%</td><td>${av}</td>
           <td><label class="switch stock"><input type="checkbox" ${d.soldOut ? '' : 'checked'} data-dsold="${esc(d.id)}" aria-label="${esc(d.name)} in stock"></label></td>
           <td><label class="switch"><input type="checkbox" ${d.active !== false ? 'checked' : ''} data-dact="${esc(d.id)}" aria-label="Show ${esc(d.name)} on the menu"></label></td>
           <td class="r"><button class="btn xs ghost" data-dedit="${esc(d.id)}">${icon('edit', 'sm')}Edit</button></td></tr>`;
       }).join('') || `<tr><td colspan="10">${emptyBox('utensils', 'No dishes yet', 'Add your first dish.')}</td></tr>`}</tbody></table></div>`;
   }
+  // an uploaded dish photo, fitted into a 640px square and saved with the dish (WebP where the browser can write it)
+  async function shrinkPhoto(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+      const N = 640, c = document.createElement('canvas'); c.width = c.height = N;
+      const g = c.getContext('2d'), k = Math.min(N / im.naturalWidth, N / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k;
+      g.drawImage(im, (N - w) / 2, (N - h) / 2, w, h);
+      let out = c.toDataURL('image/webp', 0.8);
+      if (!out.startsWith('data:image/webp')) { g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#fff'; g.fillRect(0, 0, N, N); out = c.toDataURL('image/jpeg', 0.84); }
+      return out;
+    } finally { URL.revokeObjectURL(url); }
+  }
   function dishEditor(id) {
     const orig = id ? X().menuById[id] : null;
-    const d = orig ? JSON.parse(JSON.stringify(orig)) : { id: '', name: '', category: S().menu[0] ? S().menu[0].category : 'Coffee', price: 150, was: 0, veg: true, model: 'cappuccino', kcal: 0, prep: 5, size: '', from: '', to: '', desc: '', inside: '', allergens: [], tags: [], active: true, soldOut: false, recipe: [], extras: [], sort: S().menu.length };
+    const d = orig ? JSON.parse(JSON.stringify(orig)) : { id: '', name: '', category: S().menu[0] ? S().menu[0].category : 'Coffee', price: 150, was: 0, veg: true, model: '', photo: '', kcal: 0, prep: 5, size: '', from: '', to: '', desc: '', inside: '', allergens: [], tags: [], active: true, soldOut: false, recipe: [], extras: [], sort: S().menu.length };
     d.recipe = d.recipe || []; d.extras = d.extras || []; d.allergens = d.allergens || [];
     const cats = [...new Set([...S().menu.map((x) => x.category), ...D.CATEGORIES])];
     const stock = S().stock.slice().sort((a, b) => a.name.localeCompare(b.name));
-    let ctrl = null;
+    let ctrl = null, view = d.photo ? 'photo' : '3d';
     const f = (n, l, v, extra = '') => `<label class="field"><span>${l}</span><input class="in" name="${n}" value="${esc(v == null ? '' : v)}" ${extra}></label>`;
     const m = modal({
       title: orig ? `Edit ${orig.name}` : 'Add a dish', wide: true, cls: 'dish-editor',
       body: `<div class="ed-grid">
-        <div class="ed-side"><div class="ed-stage"><div class="stage" data-stage="edit"></div></div>
-          <div class="field"><span>3D model</span><div class="thumbpick" role="radiogroup" aria-label="3D model">${Dishes.LIST.map(([k, l]) => `<button type="button" data-model="${k}" aria-pressed="${d.model === k}" title="${esc(l)}" aria-label="${esc(l)}">${Viewer.img(k, l)}</button>`).join('')}</div></div>
+        <div class="ed-side"><div class="ed-stage"><img class="ed-photo" alt="" hidden><div class="stage" data-stage="edit"></div><p class="ed-none">No picture yet. Add a photo or pick a 3D model.</p>
+            <div class="seg ed-seg" role="group" aria-label="Picture" hidden><button type="button" data-eview="photo">Photo</button><button type="button" data-eview="3d">3D</button></div></div>
+          <div class="field"><span>Photo</span><div class="ed-pacts"><button type="button" class="btn light sm" data-pup>${icon('upload', 'sm')}Upload</button><button type="button" class="btn light sm" data-plib>${icon('image', 'sm')}Photo library</button><button type="button" class="btn ghost sm" data-pdel>Remove</button></div>
+            <input type="file" accept="image/*" data-pfile hidden><small class="faint">A square photo on a plain or see-through background looks best.</small></div>
+          <div class="field"><span>3D model <small>optional, for the 3D and VR view</small></span><div class="thumbpick" role="radiogroup" aria-label="3D model"><button type="button" data-model="" aria-pressed="${!d.model}" title="No 3D model" aria-label="No 3D model"><span class="tp-none">None</span></button>${Dishes.LIST.map(([k, l]) => `<button type="button" data-model="${k}" aria-pressed="${d.model === k}" title="${esc(l)}" aria-label="${esc(l)}">${Viewer.img(k, l)}</button>`).join('')}</div></div>
           <label class="row-sw"><span>In stock</span><span class="switch stock"><input type="checkbox" name="instock" ${d.soldOut ? '' : 'checked'}></span></label>
           <label class="row-sw"><span>On the menu</span><span class="switch"><input type="checkbox" name="active" ${d.active !== false ? 'checked' : ''}></span></label></div>
         <form class="ed-form" novalidate data-form>
           ${f('name', 'Name', d.name, 'required maxlength="60"')}
           <div class="grid3"><label class="field"><span>Category</span><input class="in" name="category" list="catlist" value="${esc(d.category)}"><datalist id="catlist">${cats.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></label>
             ${f('price', 'Price (₹, before GST)', d.price, 'inputmode="decimal"')}${f('was', 'Price before the offer <small>optional</small>', d.was || '', 'inputmode="decimal" placeholder="No offer"')}</div>
-          <div class="grid3"><label class="field"><span>Type</span><select class="in" name="veg"><option value="1" ${d.veg ? 'selected' : ''}>Vegetarian</option><option value="0" ${d.veg ? '' : 'selected'}>Non-vegetarian</option></select></label>
+          <div class="grid3"><label class="field"><span>Type</span><select class="in" name="veg"><option value="1" ${d.veg ? 'selected' : ''}>Vegetarian</option><option value="egg" ${D.isEgg(d) ? 'selected' : ''}>Contains egg</option><option value="0" ${!d.veg && !D.isEgg(d) ? 'selected' : ''}>Non-vegetarian</option></select></label>
             ${f('kcal', 'Calories', d.kcal || '', 'inputmode="numeric"')}${f('prep', 'Prep time (min)', d.prep || '', 'inputmode="numeric"')}</div>
           <div class="grid3">${f('size', 'Size or portion', d.size, 'placeholder="220 ml, 2 pieces"')}<label class="field"><span>Served from</span><input class="in" type="time" name="from" value="${esc(d.from)}"></label><label class="field"><span>Until</span><input class="in" type="time" name="to" value="${esc(d.to)}"></label></div>
           <small class="faint ed-tip">Leave both times empty to serve all day.</small>
           <label class="field"><span>Description</span><textarea class="in" name="desc" maxlength="160" rows="2">${esc(d.desc)}</textarea></label>
           ${f('inside', 'What’s inside', d.inside, 'maxlength="160" placeholder="Ingredients guests read on the dish page"')}
-          ${f('tags', 'Labels', (d.tags || []).join(', '), 'placeholder="Bestseller, Spicy, Eggless"')}
+          ${f('tags', 'Labels', (d.tags || []).filter((t) => t !== 'Contains egg').join(', '), 'placeholder="Bestseller, Spicy, Eggless"')}
           <div class="field"><span>Allergens</span><div class="ed-checks">${D.ALLERGENS.map((a) => `<label><input type="checkbox" name="alg" value="${esc(a)}" ${d.allergens.includes(a) ? 'checked' : ''}>${esc(a)}</label>`).join('')}</div></div>
           <div class="field"><span>Add-ons</span><div data-extras class="ed-rows"></div><button type="button" class="btn light sm ed-add" data-xadd>${icon('plus', 'sm')}Add an add-on</button></div>
           <div class="field"><span>Recipe, per serving</span><div data-recipe class="ed-rows"></div><button type="button" class="btn light sm ed-add" data-radd>${icon('plus', 'sm')}Add an ingredient</button></div>
@@ -6102,6 +6345,26 @@ const Staff = (() => {
       onClose: () => Viewer.unmount($('[data-stage=edit]', m.el)),
     });
     const recipeEl = $('[data-recipe]', m.el), extrasEl = $('[data-extras]', m.el);
+    // the picture: the photo when there is one, the 3D model on request (or when there is no photo)
+    const drawPic = () => {
+      const st = $('.ed-stage', m.el), ph = $('.ed-photo', m.el), seg = $('.ed-seg', m.el);
+      const v = d.photo && (view === 'photo' || !d.model) ? 'photo' : d.model ? '3d' : 'none';
+      st.dataset.view = v; ph.hidden = !d.photo;
+      if (d.photo) ph.src = Viewer.photoSrc(d.photo, true); else ph.removeAttribute('src');
+      seg.hidden = !(d.photo && d.model); $$('[data-eview]', seg).forEach((b) => b.setAttribute('aria-pressed', b.dataset.eview === v));
+      $('[data-pdel]', m.el).hidden = !d.photo;
+      const stage = $('[data-stage=edit]', m.el);
+      if (v === '3d') { if (ctrl) ctrl.show(d.model, 1); else ctrl = Viewer.mount(stage, Viewer.studio({ key: d.model, fit: 0.85, el: 0.55, table: true })); }
+      else if (ctrl) { Viewer.unmount(stage); ctrl = null; }
+    };
+    const library = () => {
+      const lib = D.defaultMenu().filter((x) => x.photo);
+      const pm = modal({
+        title: 'Photo library', cls: 'photo-lib', wide: true,
+        body: `<p class="faint">Photos that come with the app. Pick one for ${esc(d.name || 'this dish')}.</p><div class="plib">${lib.map((x) => `<button type="button" data-lib="${esc(x.photo)}" aria-pressed="${d.photo === x.photo}"><img src="${esc(Viewer.photoSrc(x.photo))}" alt="" loading="lazy"><span>${esc(x.name)}</span></button>`).join('')}</div>`,
+      });
+      pm.el.addEventListener('click', (e) => { const b = e.target.closest('[data-lib]'); if (b) { d.photo = b.dataset.lib; view = 'photo'; pm.close(); drawPic(); } });
+    };
     const drawRecipe = () => {
       recipeEl.innerHTML = d.recipe.map((r, i) => { const s = X().stockById[r.ing]; return `<div class="ed-row"><select class="in sm" data-ring="${i}" aria-label="Ingredient">${stock.map((x) => `<option value="${esc(x.id)}" ${x.id === r.ing ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
         <span class="ed-q"><input class="in sm" inputmode="decimal" value="${r.qty}" data-rqty="${i}" aria-label="Quantity"><small>${esc(s ? s.unit : '')}</small></span><button type="button" class="icon-b danger" data-rdel="${i}" aria-label="Remove ingredient">${icon('trash', 'sm')}</button></div>`; }).join('') || '<small class="faint">No ingredients yet. Without a recipe the dish never sells out on its own.</small>';
@@ -6123,14 +6386,23 @@ const Staff = (() => {
       if (t.name === 'price') drawCost();
     });
     m.el.addEventListener('change', (e) => { const t = e.target; if (t.dataset.ring != null) { d.recipe[+t.dataset.ring].ing = t.value; drawRecipe(); } });
+    m.el.addEventListener('change', async (e) => {
+      const t = e.target; if (!t.matches('[data-pfile]') || !t.files || !t.files[0]) return;
+      try { d.photo = await shrinkPhoto(t.files[0]); view = 'photo'; drawPic(); } catch (err) { toast('That file is not a photo this browser can read', 'bad'); }
+      t.value = '';
+    });
     m.el.addEventListener('click', (e) => {
-      const mo = e.target.closest('[data-model]'); if (mo) { d.model = mo.dataset.model; $$('[data-model]', m.el).forEach((b) => b.setAttribute('aria-pressed', b === mo)); if (ctrl) ctrl.show(d.model, 1); }
+      const mo = e.target.closest('[data-model]'); if (mo) { d.model = mo.dataset.model; $$('[data-model]', m.el).forEach((b) => b.setAttribute('aria-pressed', b === mo)); if (d.model) view = '3d'; drawPic(); }
+      const ev = e.target.closest('[data-eview]'); if (ev) { view = ev.dataset.eview; drawPic(); }
+      if (e.target.closest('[data-pup]')) $('[data-pfile]', m.el).click();
+      if (e.target.closest('[data-plib]')) library();
+      if (e.target.closest('[data-pdel]')) { d.photo = ''; drawPic(); }
       if (e.target.closest('[data-radd]')) { const used = new Set(d.recipe.map((r) => r.ing)); const first = stock.find((s) => !used.has(s.id)); if (first) { d.recipe.push({ ing: first.id, qty: 1 }); drawRecipe(); } }
       const rd = e.target.closest('[data-rdel]'); if (rd) { d.recipe.splice(+rd.dataset.rdel, 1); drawRecipe(); }
       if (e.target.closest('[data-xadd]')) { d.extras.push({ id: '', name: '', price: 0, recipe: [] }); drawExtras(); const i = $$('[data-xname]', m.el).pop(); if (i) i.focus(); }
       const xd = e.target.closest('[data-xdel]'); if (xd) { d.extras.splice(+xd.dataset.xdel, 1); drawExtras(); }
     });
-    setTimeout(() => { ctrl = Viewer.mount($('[data-stage=edit]', m.el), Viewer.studio({ key: d.model, fit: 0.85, el: 0.55, table: true })); }, 40);
+    setTimeout(drawPic, 40);
     async function save() {
       const fm = $('[data-form]', m.el), val = (n) => fm.elements[n].value.trim();
       const name = val('name'), price = parseFloat(val('price')), was = parseFloat(val('was')) || 0;
@@ -6140,7 +6412,7 @@ const Staff = (() => {
       if ((val('from') && !val('to')) || (!val('from') && val('to'))) { toast('Set both serving times, or leave both empty', 'warn'); return false; }
       Object.assign(d, {
         name, category: val('category') || 'Other', price: Math.round(price * 100) / 100, was: Math.round(was * 100) / 100, veg: val('veg') === '1', kcal: parseInt(val('kcal'), 10) || 0, prep: parseInt(val('prep'), 10) || 0,
-        size: val('size'), desc: val('desc'), inside: val('inside'), from: val('from'), to: val('to'), tags: val('tags') ? val('tags').split(',').map((t) => t.trim()).filter(Boolean) : [],
+        size: val('size'), desc: val('desc'), inside: val('inside'), from: val('from'), to: val('to'), tags: [...(val('tags') ? val('tags').split(',').map((t) => t.trim()).filter((t) => t && t.toLowerCase() !== 'contains egg') : []), ...(val('veg') === 'egg' ? ['Contains egg'] : [])],
         allergens: $$('[name=alg]:checked', m.el).map((x) => x.value), active: $('[name=active]', m.el).checked, soldOut: !$('[name=instock]', m.el).checked,
       });
       d.recipe = d.recipe.filter((r) => r.qty > 0);
@@ -6612,6 +6884,7 @@ const Staff = (() => {
       Staff.watch();
       if (current === 'staff') Staff.onData(); else if (current === 'welcome') welcome();
       Cust.onData(); // follows this guest's orders on every screen (ready and paid alerts)
+      Data.upgrade(); // once: a menu saved by an older version gets the new dishes and photos
     });
   }
   Data.onWriteError((e) => {

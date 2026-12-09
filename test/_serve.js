@@ -3,7 +3,7 @@
    the address is http://127.0.0.1:<server.address().port>/ */
 const http = require('http'), fs = require('fs'), path = require('path');
 const DIST = path.resolve(__dirname, '..', 'dist');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp' };
 module.exports = function serve() {
   if (!fs.existsSync(path.join(DIST, 'index.html'))) { console.error('Build first: node build.mjs'); process.exit(1); }
   return new Promise((resolve) => {

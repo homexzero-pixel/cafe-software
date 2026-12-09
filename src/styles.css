@@ -136,6 +136,8 @@ textarea.in{min-height:90px;resize:vertical;line-height:1.45}
 .vmark::after{content:'';width:7px;height:7px;border-radius:50%;background:#2E8B57}
 .vmark.nv{border-color:#9B2C1F}
 .vmark.nv::after{border-radius:0;width:0;height:0;background:none;border-left:4.5px solid transparent;border-right:4.5px solid transparent;border-bottom:7.5px solid #9B2C1F}
+.vmark.egg{border-color:#C98A12}
+.vmark.egg::after{background:#E0A422}
 
 /* toasts */
 #toasts{position:fixed;left:50%;top:calc(12px + var(--sat));z-index:300;display:flex;flex-direction:column;align-items:center;gap:8px;width:min(440px,calc(100vw - 24px));transform:translateX(-50%);pointer-events:none}
@@ -179,7 +181,8 @@ textarea.in{min-height:90px;resize:vertical;line-height:1.45}
 .stage{position:absolute;inset:0;touch-action:none;cursor:grab}
 .stage:active{cursor:grabbing}
 .stage canvas{display:block;width:100%;height:100%}
-img[data-thumb]{display:block;width:100%;height:100%;object-fit:contain}
+img[data-thumb],img.photo{display:block;width:100%;height:100%;object-fit:contain}
+.ph.still{animation:none;opacity:.6}
 .ph{display:block;width:62%;aspect-ratio:1;margin:auto;border-radius:50%;background:radial-gradient(circle at 40% 35%,#fff,var(--cream-2) 72%);animation:phPulse 1.3s ease-in-out infinite alternate}
 @keyframes phPulse{to{opacity:.5}}
 .mark{display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:var(--brown);color:#fff;flex:none}
@@ -564,6 +567,12 @@ a.rowlink:hover,button.rowlink:hover{background:var(--foam)}
 .dish-sheet .dialog-f .btn{min-width:0}
 .ds-stage{position:relative;height:clamp(250px,44vh,420px);background:radial-gradient(70% 75% at 50% 55%,#fff 0,#FAF7F3 50%,#EEE7DE 100%)}
 .ds-stage.no3d .stage{display:none}
+.ds-photo{position:absolute;inset:0;width:100%;height:100%;padding:16px 16px 58px;object-fit:contain;filter:drop-shadow(0 14px 18px rgba(90,65,40,.18))}
+.ds-stage:not(:has(.ds-tools)) .ds-photo{padding-bottom:16px}
+.ds-stage[data-view=photo] .stage{display:none}
+.ds-stage[data-view="3d"] .ds-photo{display:none}
+.ds-seg{background:rgba(255,255,255,.82);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.ds-seg button{min-height:32px;padding:0 12px;font-size:13px}
 .ds-stage.no3d::after{content:'3D is not available in this browser';position:absolute;inset:0;display:grid;place-items:center;font-size:13px;color:var(--ink-3)}
 .ds-fav{position:absolute;top:14px;left:14px;z-index:3;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.92);color:var(--ink-3);box-shadow:0 2px 8px rgba(60,48,35,.15)}
 .dialog.sheet .ds-fav{top:18px}
@@ -1119,6 +1128,19 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
 .thumbpick button{aspect-ratio:1;padding:2px;border-radius:10px;border:1.5px solid var(--line);background:var(--foam);overflow:hidden}
 .thumbpick button[aria-pressed=true]{border-color:var(--brown);background:#fff;box-shadow:inset 0 0 0 1.5px var(--brown)}
 .ed-side .row-sw{padding:6px 0}
+.ed-photo{position:absolute;inset:0;width:100%;height:100%;padding:12px;object-fit:contain}
+.ed-stage[data-view=photo] .stage,.ed-stage[data-view=none] .stage,.ed-stage[data-view="3d"] .ed-photo{display:none}
+.ed-none{position:absolute;inset:0;display:none;place-items:center;padding:24px;font-size:13px;color:var(--ink-3);text-align:center}
+.ed-stage[data-view=none] .ed-none{display:grid}
+.ed-seg{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);background:rgba(255,255,255,.85)}
+.ed-seg button{min-height:30px;padding:0 12px;font-size:12.5px}
+.ed-pacts{display:flex;flex-wrap:wrap;gap:6px}
+.tp-none{display:grid;place-items:center;height:100%;font-size:11px;font-weight:700;color:var(--ink-3)}
+.plib{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:10px;margin-top:12px}
+.plib button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 6px 8px;border:1.5px solid var(--line);border-radius:14px;background:#fff;font-size:12px;font-weight:600;line-height:1.2;text-align:center;color:var(--ink-2)}
+.plib button:hover{border-color:var(--brown)}
+.plib button[aria-pressed=true]{border-color:var(--brown);box-shadow:inset 0 0 0 1.5px var(--brown)}
+.plib img{width:100%;aspect-ratio:1;object-fit:contain;border-radius:10px;background:var(--dish-bg)}
 .ed-form .grid2,.ed-form .grid3{align-items:end}
 .ed-tip{display:block;margin:-8px 0 12px}
 .ed-checks{display:flex;flex-wrap:wrap;gap:8px}

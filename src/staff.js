@@ -445,8 +445,8 @@ const Staff = (() => {
     return list.map((d) => {
       const s = status(d), q = pos.lines.filter((l) => l.id === d.id).reduce((a, l) => a + l.qty, 0);
       return `<button class="tile${s.ok ? '' : ' off'}${q ? ' in' : ''}" data-padd="${esc(d.id)}" ${s.ok ? '' : 'aria-disabled="true"'} aria-label="${esc(d.name)}, ${D.rupees(d.price)}${q ? `, ${q} in the bill` : ''}">
-        <span class="tile-img">${Viewer.img(d.model, '')}</span>${q ? `<b class="tile-q">${q}</b>` : ''}
-        <span class="tile-n">${vmark(d.veg)}<span>${esc(d.name)}</span></span>
+        <span class="tile-img">${Viewer.pic(d)}</span>${q ? `<b class="tile-q">${q}</b>` : ''}
+        <span class="tile-n">${vmark(d.veg, D.isEgg(d))}<span>${esc(d.name)}</span></span>
         <span class="tile-f"><span class="money">${D.rupees(d.price)}</span>${s.ok ? (s.low ? `<small class="low">${s.portions} left</small>` : '') : `<small class="why">${esc(s.short || s.label)}</small>`}</span></button>`;
     }).join('');
   }
@@ -579,7 +579,7 @@ const Staff = (() => {
       $('[data-sdl]', m.el).innerHTML = `<p class="sd-sum">${plural(menu.length, 'dish', 'dishes')} on the menu · <b>${out} out of stock</b></p>` + (Object.entries(groups).map(([c, ds]) => `<h3 class="sheet-sub">${esc(c)}</h3><div class="sd-list">${ds.map((d) => {
         const st = status(d), ing = st.reason === 'stock' && st.ing ? X().stockById[st.ing] : null;
         const note = d.soldOut ? 'Out of stock · hidden from the app and billing' : ing ? `Sold out: ${esc(ing.name)} ran out. Record a purchase under Stock.` : st.ok ? (st.portions != null ? `In stock · ${st.portions} portions left from stock` : 'In stock') : esc(st.label);
-        return `<label class="sd-row${d.soldOut ? ' off' : ''}"><span class="sd-img">${Viewer.img(d.model, '')}</span><span class="grow"><b>${vmark(d.veg)}<span>${esc(d.name)}</span></b><small>${note}</small></span><span class="sd-state">${d.soldOut ? 'Out' : 'In'}</span><span class="switch stock"><input type="checkbox" data-sold="${esc(d.id)}" ${d.soldOut ? '' : 'checked'} aria-label="${esc(d.name)} in stock"></span></label>`;
+        return `<label class="sd-row${d.soldOut ? ' off' : ''}"><span class="sd-img">${Viewer.pic(d)}</span><span class="grow"><b>${vmark(d.veg)}<span>${esc(d.name)}</span></b><small>${note}</small></span><span class="sd-state">${d.soldOut ? 'Out' : 'In'}</span><span class="switch stock"><input type="checkbox" data-sold="${esc(d.id)}" ${d.soldOut ? '' : 'checked'} aria-label="${esc(d.name)} in stock"></span></label>`;
       }).join('')}</div>`).join('') || '<p class="muted">No dishes match.</p>');
     };
     m.el.addEventListener('input', (e) => { if (e.target.matches('[data-sdq]')) { q = e.target.value; draw(); } });
@@ -692,46 +692,62 @@ const Staff = (() => {
     const cats = ['All', ...new Set(S().menu.map((d) => d.category))], ql = mf.q.trim().toLowerCase();
     const list = S().menu.filter((d) => (mf.cat === 'All' || d.category === mf.cat) && (!ql || d.name.toLowerCase().includes(ql)));
     const out = S().menu.filter((d) => d.soldOut && d.active !== false).length;
-    return head('Menu', `Dishes, prices, add-ons, 3D models and recipes. ${out ? `${plural(out, 'dish', 'dishes')} switched to out of stock.` : 'Every dish is in stock.'}`, `<button class="btn ghost" data-a="stock">${icon('box', 'sm')}Stock in/out</button><button class="btn" data-a="dnew">${icon('plus')}Add dish</button>`) +
+    return head('Menu', `Dishes, prices, photos, add-ons and recipes. ${out ? `${plural(out, 'dish', 'dishes')} switched to out of stock.` : 'Every dish is in stock.'}`, `<button class="btn ghost" data-a="stock">${icon('box', 'sm')}Stock in/out</button><button class="btn" data-a="dnew">${icon('plus')}Add dish</button>`) +
       `<div class="s-filters"><label class="s-search">${icon('search')}<input type="search" placeholder="Search the menu" value="${esc(mf.q)}" data-mq aria-label="Search the menu"></label>
         <div class="pills">${cats.map((c) => `<button class="pill" data-mc="${esc(c)}" aria-pressed="${mf.cat === c}">${esc(c)}</button>`).join('')}</div></div>
       <div class="s-table"><table class="tbl"><thead><tr><th></th><th>Dish</th><th>Category</th><th class="r">Price</th><th class="r">Food cost</th><th class="r">Margin</th><th>Available now</th><th>In stock</th><th>On the menu</th><th></th></tr></thead><tbody>
       ${list.map((d) => {
         const s = status(d), fc = D.foodCost(d, X().stockById), price = Math.round(d.price * 100), mg = price ? Math.round(((price - fc) / price) * 100) : 0;
         const av = s.ok ? chip('ok', s.portions != null ? `${s.portions} left` : 'Yes') : chip(s.reason === 'time' ? 'warn' : 'bad', esc(s.short || s.label));
-        return `<tr class="${d.active === false ? 'dim' : ''}"><td class="th">${Viewer.img(d.model, '')}</td><td><div class="row" style="gap:7px">${vmark(d.veg)}<b>${esc(d.name)}</b></div><span class="faint">${[d.size, d.from ? `${D.hm(d.from)} to ${D.hm(d.to)}` : '', (d.extras || []).length ? plural(d.extras.length, 'add-on') : ''].filter(Boolean).map(esc).join(' · ')}</span></td>
+        return `<tr class="${d.active === false ? 'dim' : ''}"><td class="th">${Viewer.pic(d)}</td><td><div class="row" style="gap:7px">${vmark(d.veg, D.isEgg(d))}<b>${esc(d.name)}</b></div><span class="faint">${[d.size, d.from ? `${D.hm(d.from)} to ${D.hm(d.to)}` : '', (d.extras || []).length ? plural(d.extras.length, 'add-on') : ''].filter(Boolean).map(esc).join(' · ')}</span></td>
           <td>${esc(d.category)}</td><td class="r money">${D.rupees(d.price)}${d.was > d.price ? `<br><s class="faint">${D.rupees(d.was)}</s>` : ''}</td><td class="r money">${D.money(fc, true)}</td><td class="r num">${mg}%</td><td>${av}</td>
           <td><label class="switch stock"><input type="checkbox" ${d.soldOut ? '' : 'checked'} data-dsold="${esc(d.id)}" aria-label="${esc(d.name)} in stock"></label></td>
           <td><label class="switch"><input type="checkbox" ${d.active !== false ? 'checked' : ''} data-dact="${esc(d.id)}" aria-label="Show ${esc(d.name)} on the menu"></label></td>
           <td class="r"><button class="btn xs ghost" data-dedit="${esc(d.id)}">${icon('edit', 'sm')}Edit</button></td></tr>`;
       }).join('') || `<tr><td colspan="10">${emptyBox('utensils', 'No dishes yet', 'Add your first dish.')}</td></tr>`}</tbody></table></div>`;
   }
+  // an uploaded dish photo, fitted into a 640px square and saved with the dish (WebP where the browser can write it)
+  async function shrinkPhoto(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+      const N = 640, c = document.createElement('canvas'); c.width = c.height = N;
+      const g = c.getContext('2d'), k = Math.min(N / im.naturalWidth, N / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k;
+      g.drawImage(im, (N - w) / 2, (N - h) / 2, w, h);
+      let out = c.toDataURL('image/webp', 0.8);
+      if (!out.startsWith('data:image/webp')) { g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#fff'; g.fillRect(0, 0, N, N); out = c.toDataURL('image/jpeg', 0.84); }
+      return out;
+    } finally { URL.revokeObjectURL(url); }
+  }
   function dishEditor(id) {
     const orig = id ? X().menuById[id] : null;
-    const d = orig ? JSON.parse(JSON.stringify(orig)) : { id: '', name: '', category: S().menu[0] ? S().menu[0].category : 'Coffee', price: 150, was: 0, veg: true, model: 'cappuccino', kcal: 0, prep: 5, size: '', from: '', to: '', desc: '', inside: '', allergens: [], tags: [], active: true, soldOut: false, recipe: [], extras: [], sort: S().menu.length };
+    const d = orig ? JSON.parse(JSON.stringify(orig)) : { id: '', name: '', category: S().menu[0] ? S().menu[0].category : 'Coffee', price: 150, was: 0, veg: true, model: '', photo: '', kcal: 0, prep: 5, size: '', from: '', to: '', desc: '', inside: '', allergens: [], tags: [], active: true, soldOut: false, recipe: [], extras: [], sort: S().menu.length };
     d.recipe = d.recipe || []; d.extras = d.extras || []; d.allergens = d.allergens || [];
     const cats = [...new Set([...S().menu.map((x) => x.category), ...D.CATEGORIES])];
     const stock = S().stock.slice().sort((a, b) => a.name.localeCompare(b.name));
-    let ctrl = null;
+    let ctrl = null, view = d.photo ? 'photo' : '3d';
     const f = (n, l, v, extra = '') => `<label class="field"><span>${l}</span><input class="in" name="${n}" value="${esc(v == null ? '' : v)}" ${extra}></label>`;
     const m = modal({
       title: orig ? `Edit ${orig.name}` : 'Add a dish', wide: true, cls: 'dish-editor',
       body: `<div class="ed-grid">
-        <div class="ed-side"><div class="ed-stage"><div class="stage" data-stage="edit"></div></div>
-          <div class="field"><span>3D model</span><div class="thumbpick" role="radiogroup" aria-label="3D model">${Dishes.LIST.map(([k, l]) => `<button type="button" data-model="${k}" aria-pressed="${d.model === k}" title="${esc(l)}" aria-label="${esc(l)}">${Viewer.img(k, l)}</button>`).join('')}</div></div>
+        <div class="ed-side"><div class="ed-stage"><img class="ed-photo" alt="" hidden><div class="stage" data-stage="edit"></div><p class="ed-none">No picture yet. Add a photo or pick a 3D model.</p>
+            <div class="seg ed-seg" role="group" aria-label="Picture" hidden><button type="button" data-eview="photo">Photo</button><button type="button" data-eview="3d">3D</button></div></div>
+          <div class="field"><span>Photo</span><div class="ed-pacts"><button type="button" class="btn light sm" data-pup>${icon('upload', 'sm')}Upload</button><button type="button" class="btn light sm" data-plib>${icon('image', 'sm')}Photo library</button><button type="button" class="btn ghost sm" data-pdel>Remove</button></div>
+            <input type="file" accept="image/*" data-pfile hidden><small class="faint">A square photo on a plain or see-through background looks best.</small></div>
+          <div class="field"><span>3D model <small>optional, for the 3D and VR view</small></span><div class="thumbpick" role="radiogroup" aria-label="3D model"><button type="button" data-model="" aria-pressed="${!d.model}" title="No 3D model" aria-label="No 3D model"><span class="tp-none">None</span></button>${Dishes.LIST.map(([k, l]) => `<button type="button" data-model="${k}" aria-pressed="${d.model === k}" title="${esc(l)}" aria-label="${esc(l)}">${Viewer.img(k, l)}</button>`).join('')}</div></div>
           <label class="row-sw"><span>In stock</span><span class="switch stock"><input type="checkbox" name="instock" ${d.soldOut ? '' : 'checked'}></span></label>
           <label class="row-sw"><span>On the menu</span><span class="switch"><input type="checkbox" name="active" ${d.active !== false ? 'checked' : ''}></span></label></div>
         <form class="ed-form" novalidate data-form>
           ${f('name', 'Name', d.name, 'required maxlength="60"')}
           <div class="grid3"><label class="field"><span>Category</span><input class="in" name="category" list="catlist" value="${esc(d.category)}"><datalist id="catlist">${cats.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></label>
             ${f('price', 'Price (₹, before GST)', d.price, 'inputmode="decimal"')}${f('was', 'Price before the offer <small>optional</small>', d.was || '', 'inputmode="decimal" placeholder="No offer"')}</div>
-          <div class="grid3"><label class="field"><span>Type</span><select class="in" name="veg"><option value="1" ${d.veg ? 'selected' : ''}>Vegetarian</option><option value="0" ${d.veg ? '' : 'selected'}>Non-vegetarian</option></select></label>
+          <div class="grid3"><label class="field"><span>Type</span><select class="in" name="veg"><option value="1" ${d.veg ? 'selected' : ''}>Vegetarian</option><option value="egg" ${D.isEgg(d) ? 'selected' : ''}>Contains egg</option><option value="0" ${!d.veg && !D.isEgg(d) ? 'selected' : ''}>Non-vegetarian</option></select></label>
             ${f('kcal', 'Calories', d.kcal || '', 'inputmode="numeric"')}${f('prep', 'Prep time (min)', d.prep || '', 'inputmode="numeric"')}</div>
           <div class="grid3">${f('size', 'Size or portion', d.size, 'placeholder="220 ml, 2 pieces"')}<label class="field"><span>Served from</span><input class="in" type="time" name="from" value="${esc(d.from)}"></label><label class="field"><span>Until</span><input class="in" type="time" name="to" value="${esc(d.to)}"></label></div>
           <small class="faint ed-tip">Leave both times empty to serve all day.</small>
           <label class="field"><span>Description</span><textarea class="in" name="desc" maxlength="160" rows="2">${esc(d.desc)}</textarea></label>
           ${f('inside', 'What’s inside', d.inside, 'maxlength="160" placeholder="Ingredients guests read on the dish page"')}
-          ${f('tags', 'Labels', (d.tags || []).join(', '), 'placeholder="Bestseller, Spicy, Eggless"')}
+          ${f('tags', 'Labels', (d.tags || []).filter((t) => t !== 'Contains egg').join(', '), 'placeholder="Bestseller, Spicy, Eggless"')}
           <div class="field"><span>Allergens</span><div class="ed-checks">${D.ALLERGENS.map((a) => `<label><input type="checkbox" name="alg" value="${esc(a)}" ${d.allergens.includes(a) ? 'checked' : ''}>${esc(a)}</label>`).join('')}</div></div>
           <div class="field"><span>Add-ons</span><div data-extras class="ed-rows"></div><button type="button" class="btn light sm ed-add" data-xadd>${icon('plus', 'sm')}Add an add-on</button></div>
           <div class="field"><span>Recipe, per serving</span><div data-recipe class="ed-rows"></div><button type="button" class="btn light sm ed-add" data-radd>${icon('plus', 'sm')}Add an ingredient</button></div>
@@ -742,6 +758,26 @@ const Staff = (() => {
       onClose: () => Viewer.unmount($('[data-stage=edit]', m.el)),
     });
     const recipeEl = $('[data-recipe]', m.el), extrasEl = $('[data-extras]', m.el);
+    // the picture: the photo when there is one, the 3D model on request (or when there is no photo)
+    const drawPic = () => {
+      const st = $('.ed-stage', m.el), ph = $('.ed-photo', m.el), seg = $('.ed-seg', m.el);
+      const v = d.photo && (view === 'photo' || !d.model) ? 'photo' : d.model ? '3d' : 'none';
+      st.dataset.view = v; ph.hidden = !d.photo;
+      if (d.photo) ph.src = Viewer.photoSrc(d.photo, true); else ph.removeAttribute('src');
+      seg.hidden = !(d.photo && d.model); $$('[data-eview]', seg).forEach((b) => b.setAttribute('aria-pressed', b.dataset.eview === v));
+      $('[data-pdel]', m.el).hidden = !d.photo;
+      const stage = $('[data-stage=edit]', m.el);
+      if (v === '3d') { if (ctrl) ctrl.show(d.model, 1); else ctrl = Viewer.mount(stage, Viewer.studio({ key: d.model, fit: 0.85, el: 0.55, table: true })); }
+      else if (ctrl) { Viewer.unmount(stage); ctrl = null; }
+    };
+    const library = () => {
+      const lib = D.defaultMenu().filter((x) => x.photo);
+      const pm = modal({
+        title: 'Photo library', cls: 'photo-lib', wide: true,
+        body: `<p class="faint">Photos that come with the app. Pick one for ${esc(d.name || 'this dish')}.</p><div class="plib">${lib.map((x) => `<button type="button" data-lib="${esc(x.photo)}" aria-pressed="${d.photo === x.photo}"><img src="${esc(Viewer.photoSrc(x.photo))}" alt="" loading="lazy"><span>${esc(x.name)}</span></button>`).join('')}</div>`,
+      });
+      pm.el.addEventListener('click', (e) => { const b = e.target.closest('[data-lib]'); if (b) { d.photo = b.dataset.lib; view = 'photo'; pm.close(); drawPic(); } });
+    };
     const drawRecipe = () => {
       recipeEl.innerHTML = d.recipe.map((r, i) => { const s = X().stockById[r.ing]; return `<div class="ed-row"><select class="in sm" data-ring="${i}" aria-label="Ingredient">${stock.map((x) => `<option value="${esc(x.id)}" ${x.id === r.ing ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
         <span class="ed-q"><input class="in sm" inputmode="decimal" value="${r.qty}" data-rqty="${i}" aria-label="Quantity"><small>${esc(s ? s.unit : '')}</small></span><button type="button" class="icon-b danger" data-rdel="${i}" aria-label="Remove ingredient">${icon('trash', 'sm')}</button></div>`; }).join('') || '<small class="faint">No ingredients yet. Without a recipe the dish never sells out on its own.</small>';
@@ -763,14 +799,23 @@ const Staff = (() => {
       if (t.name === 'price') drawCost();
     });
     m.el.addEventListener('change', (e) => { const t = e.target; if (t.dataset.ring != null) { d.recipe[+t.dataset.ring].ing = t.value; drawRecipe(); } });
+    m.el.addEventListener('change', async (e) => {
+      const t = e.target; if (!t.matches('[data-pfile]') || !t.files || !t.files[0]) return;
+      try { d.photo = await shrinkPhoto(t.files[0]); view = 'photo'; drawPic(); } catch (err) { toast('That file is not a photo this browser can read', 'bad'); }
+      t.value = '';
+    });
     m.el.addEventListener('click', (e) => {
-      const mo = e.target.closest('[data-model]'); if (mo) { d.model = mo.dataset.model; $$('[data-model]', m.el).forEach((b) => b.setAttribute('aria-pressed', b === mo)); if (ctrl) ctrl.show(d.model, 1); }
+      const mo = e.target.closest('[data-model]'); if (mo) { d.model = mo.dataset.model; $$('[data-model]', m.el).forEach((b) => b.setAttribute('aria-pressed', b === mo)); if (d.model) view = '3d'; drawPic(); }
+      const ev = e.target.closest('[data-eview]'); if (ev) { view = ev.dataset.eview; drawPic(); }
+      if (e.target.closest('[data-pup]')) $('[data-pfile]', m.el).click();
+      if (e.target.closest('[data-plib]')) library();
+      if (e.target.closest('[data-pdel]')) { d.photo = ''; drawPic(); }
       if (e.target.closest('[data-radd]')) { const used = new Set(d.recipe.map((r) => r.ing)); const first = stock.find((s) => !used.has(s.id)); if (first) { d.recipe.push({ ing: first.id, qty: 1 }); drawRecipe(); } }
       const rd = e.target.closest('[data-rdel]'); if (rd) { d.recipe.splice(+rd.dataset.rdel, 1); drawRecipe(); }
       if (e.target.closest('[data-xadd]')) { d.extras.push({ id: '', name: '', price: 0, recipe: [] }); drawExtras(); const i = $$('[data-xname]', m.el).pop(); if (i) i.focus(); }
       const xd = e.target.closest('[data-xdel]'); if (xd) { d.extras.splice(+xd.dataset.xdel, 1); drawExtras(); }
     });
-    setTimeout(() => { ctrl = Viewer.mount($('[data-stage=edit]', m.el), Viewer.studio({ key: d.model, fit: 0.85, el: 0.55, table: true })); }, 40);
+    setTimeout(drawPic, 40);
     async function save() {
       const fm = $('[data-form]', m.el), val = (n) => fm.elements[n].value.trim();
       const name = val('name'), price = parseFloat(val('price')), was = parseFloat(val('was')) || 0;
@@ -780,7 +825,7 @@ const Staff = (() => {
       if ((val('from') && !val('to')) || (!val('from') && val('to'))) { toast('Set both serving times, or leave both empty', 'warn'); return false; }
       Object.assign(d, {
         name, category: val('category') || 'Other', price: Math.round(price * 100) / 100, was: Math.round(was * 100) / 100, veg: val('veg') === '1', kcal: parseInt(val('kcal'), 10) || 0, prep: parseInt(val('prep'), 10) || 0,
-        size: val('size'), desc: val('desc'), inside: val('inside'), from: val('from'), to: val('to'), tags: val('tags') ? val('tags').split(',').map((t) => t.trim()).filter(Boolean) : [],
+        size: val('size'), desc: val('desc'), inside: val('inside'), from: val('from'), to: val('to'), tags: [...(val('tags') ? val('tags').split(',').map((t) => t.trim()).filter((t) => t && t.toLowerCase() !== 'contains egg') : []), ...(val('veg') === 'egg' ? ['Contains egg'] : [])],
         allergens: $$('[name=alg]:checked', m.el).map((x) => x.value), active: $('[name=active]', m.el).checked, soldOut: !$('[name=instock]', m.el).checked,
       });
       d.recipe = d.recipe.filter((r) => r.qty > 0);

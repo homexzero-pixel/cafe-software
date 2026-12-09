@@ -50,6 +50,7 @@
       Staff.watch();
       if (current === 'staff') Staff.onData(); else if (current === 'welcome') welcome();
       Cust.onData(); // follows this guest's orders on every screen (ready and paid alerts)
+      Data.upgrade(); // once: a menu saved by an older version gets the new dishes and photos
     });
   }
   Data.onWriteError((e) => {

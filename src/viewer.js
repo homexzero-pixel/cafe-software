@@ -188,5 +188,20 @@ const Viewer = (() => {
     return u ? `<img src="${u}" alt="${UI.esc(alt)}" data-thumb="${key}" loading="lazy">` : `<span class="ph"></span><img alt="${UI.esc(alt)}" data-thumb="${key}" hidden>`;
   };
 
-  return { ok, ensure, mount, unmount, studio, kick, model, table, thumb, requestThumb, img, get R() { return R; }, get canvas() { return canvas; }, get failed() { return failed; }, dishItems, setCtrlXR: (v) => { if (ctrl) ctrl.xr = v; if (!v) kick(); } };
+  /* a dish's picture: its photo when it has one (dishes/s/ thumbnails, dishes/ full size, or an uploaded image), else its 3D thumbnail */
+  const photoSrc = (p, big) => (/^(data:|blob:|https?:|\/)/.test(p) ? p : `dishes/${big ? '' : 's/'}${p}.webp`);
+  function pic(d, big = false) {
+    if (d && d.photo) return `<img class="photo" src="${UI.esc(photoSrc(d.photo, big))}" alt="" loading="lazy" decoding="async"${d.model ? ` data-fallback="${UI.esc(d.model)}"` : ''}>`;
+    return d && d.model ? img(d.model, '') : '<span class="ph"></span>';
+  }
+  // a photo that does not load (the page was copied without its dishes folder) falls back to the 3D thumbnail or a plain plate
+  document.addEventListener('error', (e) => {
+    const t = e.target;
+    if (!t || t.tagName !== 'IMG' || !t.classList.contains('photo') || !t.parentNode) return;
+    const k = t.dataset.fallback;
+    t.insertAdjacentHTML('afterend', k ? img(k, '') : '<span class="ph still"></span>');
+    t.remove();
+  }, true);
+
+  return { ok, ensure, mount, unmount, studio, kick, model, table, thumb, requestThumb, img, pic, photoSrc, get R() { return R; }, get canvas() { return canvas; }, get failed() { return failed; }, dishItems, setCtrlXR: (v) => { if (ctrl) ctrl.xr = v; if (!v) kick(); } };
 })();

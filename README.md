@@ -2,13 +2,13 @@
 
 One web page, two apps for an Indian café, in a light brown and white theme.
 
-**Customer app** (phones, tablets and the web). Guests scan the QR code on their table, or open the online ordering app, which is set to takeaway by default. Tapping a dish shows everything about it: a 3D model to turn around, price and offer, size, calories, prep time, what's inside, allergens and add-ons, plus a VR view to swipe through dishes. Every order gets a token number with a live timer. The app tells the guest when the order is ready, and when the counter marks it paid, the GST bill appears in the app. Signing in asks once for a name, phone number and 4-digit PIN. It keeps orders and loyalty points across visits, and the app offers to install itself on the phone.
+**Customer app** (phones, tablets and the web). Guests scan the QR code on their table, or open the online ordering app, which is set to takeaway by default. The menu has 103 dishes in 13 categories, from coffee and South Indian breakfasts to street food, sandwiches, bakery and desserts, 90 of them with photos. Tapping a dish shows everything about it: its photo (or a 3D model to turn around), price and offer, size, calories, prep time, what's inside, allergens and add-ons, plus a VR view to swipe through dishes. Every order gets a token number with a live timer. The app tells the guest when the order is ready, and when the counter marks it paid, the GST bill appears in the app. Signing in asks once for a name, phone number and 4-digit PIN. It keeps orders and loyalty points across visits, and the app offers to install itself on the phone.
 
 **Billing software** (counter PC or tablet, staff PIN 1234). Two modes in the top bar:
 - **Online & QR orders**: tickets from table QR codes, the online app and the counter, oldest first. Each shows its token, a running wait timer that turns amber, then red, and Start, Ready and Paid buttons. Ready alerts the guest's phone. Paid sends the bill to their app.
 - **Counter billing**: tap dish tiles or type to search. Choose dine-in or takeaway, add the guest's phone number for points, then charge cash (with change), UPI (QR on screen) or card. The receipt shows the token.
 
-**Stock in/out** switches a dish off in one tap. It disappears from the customer app and the billing tiles until it is switched back on. Also included: bills, a dashboard for today, a menu editor with 3D preview, recipe-based stock, customers, GST reports, table QR codes and setup.
+**Stock in/out** switches a dish off in one tap. It disappears from the customer app and the billing tiles until it is switched back on. Also included: bills, a dashboard for today, a menu editor (upload a photo or pick one from the photo library, with an optional 3D model), recipe-based stock, customers, GST reports, table QR codes and setup.
 
 <p>
 <img src="docs/screenshots/phone-home.jpg" width="200" alt="Phone home: tan header, offers, search, categories and dishes">
@@ -51,7 +51,7 @@ Print the table QR codes and the online app's QR code from Billing → Tables & 
 
 ## Install as an app
 
-On Android, open the online app in Chrome and tap Install on the home screen. On iPhone, open it in Safari, tap Share, then Add to Home Screen. The installed app opens straight to ordering. Installing needs HTTPS hosting with `manifest.webmanifest`, `sw.js` and `icons/` next to `index.html`. The build puts them all in `dist/`.
+On Android, open the online app in Chrome and tap Install on the home screen. On iPhone, open it in Safari, tap Share, then Add to Home Screen. The installed app opens straight to ordering. Installing needs HTTPS hosting with `manifest.webmanifest`, `sw.js` and `icons/` next to `index.html`. The build puts them all in `dist/`, with the dish photos in `dist/dishes/`.
 
 ## Put it online
 

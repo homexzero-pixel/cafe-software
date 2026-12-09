@@ -1,6 +1,6 @@
 const fs = require('fs'), vm = require('vm');
 const mem = {}; const localStorage = { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: (k) => { delete mem[k]; } };
-const ctx = { console, Math, Date, Intl, JSON, Object, Array, Number, String, Map, Set, Promise, setTimeout, clearTimeout, queueMicrotask, Infinity, window: { localStorage }, document: {}, Float32Array, Float64Array, Int32Array, Uint8Array, Uint16Array, Uint32Array, parseInt };
+const ctx = { console, Math, Date, Intl, JSON, Object, Array, Number, String, Map, Set, Promise, setTimeout, clearTimeout, queueMicrotask, Infinity, window: { localStorage, addEventListener: () => {} }, document: {}, Float32Array, Float64Array, Int32Array, Uint8Array, Uint16Array, Uint32Array, parseInt };
 vm.createContext(ctx);
 const path = require('path'); const rd = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
 vm.runInContext(rd('engine.js') + rd('data.js') + '\nthis.Data = Data;', ctx);
@@ -28,10 +28,22 @@ const at = (h, m=0) => { const d = new Date(2026,10,19,h,m); return d; };
 assert(D.dishStatus(byId['mango-lassi'], sm, D.SETTINGS, at(9)).reason === 'stock', 'mango lassi sold out');
 assert(D.dishStatus(byId['margherita'], sm, D.SETTINGS, at(9)).reason === 'time', 'pizza not before noon');
 assert(D.dishStatus(byId['margherita'], sm, D.SETTINGS, at(13)).ok, 'pizza at 1pm');
-assert(D.dishStatus(byId['pancakes'], sm, D.SETTINGS, at(13)).reason === 'time', 'pancakes after noon unavailable');
+assert(D.dishStatus(byId['idli'], sm, D.SETTINGS, at(13)).reason === 'time' && D.dishStatus(byId['idli'], sm, D.SETTINGS, at(8)).ok, 'idli is a morning dish');
 assert(D.dishStatus(byId['margherita'], sm, Object.assign({}, D.SETTINGS, {timeMenus:false}), at(9)).ok, 'time menus off');
 const st = D.dishStatus(byId['muffin'], sm, D.SETTINGS, at(9)); assert(st.ok && st.portions === 7 && !st.low, 'muffin portions limited by blueberries: ' + st.portions);
 const st2 = D.dishStatus(byId['muffin'], sm, D.SETTINGS, at(9), {blueberry: 175}); assert(!st2.ok, 'muffin sold out when cart reserves blueberries');
+// the menu: every recipe and add-on uses a known ingredient, every photo exists, egg dishes are marked
+const stockIds = new Set(stock.map((x) => x.id)), probs = [];
+for (const d of menu) {
+  for (const r of d.recipe) if (!stockIds.has(r.ing)) probs.push(d.id + ' uses ' + r.ing);
+  for (const x of d.extras) for (const r of x.recipe) if (!stockIds.has(r.ing)) probs.push(d.id + ' add-on ' + x.id + ' uses ' + r.ing);
+  if (!D.CATEGORIES.includes(d.category)) probs.push(d.id + ' category ' + d.category);
+  if (d.photo && !fs.existsSync(path.join(__dirname, '..', 'src', 'dishes', d.photo + '.webp'))) probs.push(d.id + ' photo missing');
+  if (d.photo && !fs.existsSync(path.join(__dirname, '..', 'src', 'dishes', 's', d.photo + '.webp'))) probs.push(d.id + ' thumbnail missing');
+  if (!d.photo && !d.model) probs.push(d.id + ' has no picture');
+}
+assert(menu.length === 103 && new Set(menu.map((d) => d.id)).size === menu.length && !probs.length, 'menu of ' + menu.length + ' dishes is consistent ' + probs.join(', '));
+assert(menu.filter((d) => d.photo).length === 90 && D.isEgg(byId['cheese-omelette']) && !D.isEgg(byId['eggs-benedict']) && !D.isEgg(byId['masala-dosa']), 'photos and egg marks');
 const use = D.consumption([{id:'cappuccino', qty:2}], byId); assert(use.beans === 36 && use.milk === 300, 'consumption');
 const sbi = {}; stock.forEach(s => sbi[s.id] = s);
 console.log('food cost cappuccino paise', D.foodCost(byId['cappuccino'], sbi), 'pizza', D.foodCost(byId['margherita'], sbi));
@@ -85,4 +97,21 @@ const bp = D.bill([{ price: 300, qty: 1 }], { rate: 5, disc: 5000 }); assert(bp.
   assert(r5.ok && r5.customer.name === 'Asha' && r5.customer.pin === D.pinHash('9876543210', '5555'), 'after a staff reset the next PIN is saved');
   const t1 = await D.api.nextNo(), t2 = await D.api.nextNo();
   assert(t2.no === t1.no + 1 && t1.token >= 1 && t2.token === t1.token + 1, 'order numbers and daily tokens count up: ' + JSON.stringify([t1, t2]));
+
+  // a café saved with the first menu gets the photo dishes, photos and new ingredients once
+  const V1 = ['cappuccino', 'filter-kaapi', 'cold-coffee', 'kulhad-chai', 'mango-lassi', 'croissant', 'muffin', 'donut', 'pancakes', 'avocado-toast', 'club-sandwich', 'chicken-burger', 'margherita', 'penne', 'samosa', 'fries', 'truffle-cake', 'sizzling-brownie'];
+  const oldMenu = V1.filter((id) => id !== 'donut').map((id) => { const d = Object.assign({}, byId[id], { sort: V1.indexOf(id) }); delete d.photo; return d; });
+  const ob = (id) => oldMenu.find((d) => d.id === id);
+  Object.assign(ob('pancakes'), { name: 'Buttermilk Pancakes', from: '07:00', to: '12:00' });
+  Object.assign(ob('club-sandwich'), { category: 'Mains' }); Object.assign(ob('chicken-burger'), { category: 'Mains' }); Object.assign(ob('samosa'), { category: 'Snacks' });
+  Object.assign(ob('fries'), { name: 'Masala Fries' }); // renamed by the café: keeps its name
+  const oldSettings = Object.assign({}, D.SETTINGS); delete oldSettings.menuVer;
+  localStorage.setItem('km.cafe.v1', JSON.stringify({ settings: oldSettings, menu: oldMenu, stock: stock.slice(0, 38), orders: [], ledger: [], customers: {}, counter: 1000 }));
+  await D.init();
+  assert(await D.upgrade(), 'old menu upgrades');
+  const S = D.state, m2 = {}; S.menu.forEach((d) => (m2[d.id] = d));
+  assert(S.menu.length === 102 && !m2.donut && m2['masala-dosa'] && m2['masala-dosa'].photo === 'masala-dosa', 'new dishes added, a deleted starter dish stays deleted: ' + S.menu.length);
+  assert(m2.pancakes.name === 'Blueberry Pancakes' && m2.pancakes.from === '' && m2.pancakes.photo === 'blueberry-pancakes' && m2.fries.name === 'Masala Fries' && m2.fries.photo === 'french-fries', 'starter dishes get photos; names change only where the café never edited them');
+  assert(m2['club-sandwich'].category === 'Sandwiches & wraps' && m2.samosa.category === 'Street food' && m2.pancakes.sort === byId.pancakes.sort, 'categories and order follow the new menu');
+  assert(S.stock.length === 96 && Number(S.settings.menuVer) === D.MENU_VER && !(await D.upgrade()), 'ingredients added once');
 })();

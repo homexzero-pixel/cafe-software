@@ -241,6 +241,25 @@ async function signIn(page, name) {
     await phone.click('.vr [data-v="close"]');
     await phone.waitForFunction(() => !document.querySelector('.vr'));
   });
+  const UIclose = async (p) => { await p.evaluate(() => UI.closeAll()); await p.waitForTimeout(200); };
+  await step('dish photos load on the menu and the dish page, with 3D a tap away', async () => {
+    await UIclose(phone);
+    await phone.evaluate(() => { location.hash = 'menu'; });
+    await phone.waitForSelector('.mrow-img img.photo');
+    const rows = await phone.evaluate(() => [document.querySelectorAll('.mrow').length, document.querySelectorAll('.mrow-img img.photo').length]);
+    assert.ok(rows[0] === 103 && rows[1] === 90, 'every photo dish shows its photo: ' + rows);
+    await phone.click('[data-open="masala-dosa"] >> nth=0');
+    await phone.waitForFunction(() => { const i = document.querySelector('.ds-photo'); return i && i.complete && i.naturalWidth > 0; });
+    assert.strictEqual(await phone.locator('.dialog [data-vr]').count(), 0, 'no VR button without a 3D model');
+    await UIclose(phone);
+    await phone.click('[data-open="margherita"] >> nth=0');
+    await phone.waitForFunction(() => { const i = document.querySelector('.ds-photo'); return i && i.complete && i.naturalWidth > 0; });
+    await phone.click('.dialog button[data-view="3d"]');
+    await phone.waitForSelector('.ds-stage[data-view="3d"] canvas');
+    await UIclose(phone);
+    const broken = await phone.evaluate(async () => { const imgs = [...document.querySelectorAll('img.photo')]; for (const i of imgs) { i.loading = 'eager'; if (!i.complete) await new Promise((r) => { i.onload = i.onerror = r; }); } return imgs.filter((i) => !i.naturalWidth).length; });
+    assert.strictEqual(broken, 0, 'no broken photos');
+  });
   await ctx.close();
 
   /* ---------- 5. installable app ---------- */
@@ -269,7 +288,7 @@ async function signIn(page, name) {
     await pg.waitForFunction(() => Data.state.mode === 'cloud' && Data.state.synced);
     await unlock(pg);
     await pg.click('.banner [data-a=seed]');
-    await pg.waitForFunction(() => Data.state.menu.length === 18 && Data.state.stock.length > 10, null, { timeout: 15000 });
+    await pg.waitForFunction(() => Data.state.menu.length === Data.defaultMenu().length && Data.state.stock.length === Data.defaultStock().length && Number(Data.state.settings.menuVer) === Data.MENU_VER, null, { timeout: 40000 });
   });
   await step('shared database: sign-in, order number, token and counter', async () => {
     await go('table-5');
