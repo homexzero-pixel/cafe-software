@@ -1,11 +1,11 @@
 'use strict';
 /* Boot and hash router.
-   Customer app: #welcome, #table-N (a table's QR code), #order (online ordering, takeaway by default), #home, #menu, #cart, #orders, #account, #saved.
+   Customer app: #welcome, #table-N (a table's QR code), #order (online ordering: takeaway or delivery), #home, #search, #menu, #cart, #orders, #account, #saved.
    Billing software: #staff (online and QR orders), #staff-pos (counter billing), #staff-bills, #staff-menu, #staff-stock, #staff-customers,
    #staff-reports, #staff-tables, #staff-setup, #staff-today. */
 (() => {
   const { $, esc, icon, toast } = UI;
-  const CUST = ['home', 'menu', 'cart', 'orders', 'account', 'saved'];
+  const CUST = ['home', 'menu', 'cart', 'orders', 'account', 'saved', 'search'];
   let app = null, current = '';
 
   function welcome() {
@@ -18,11 +18,11 @@
     app.onclick = null; app.oninput = null; app.onchange = null; app.onkeydown = null; app.onsubmit = null;
     app.innerHTML = `<div class="welcome"><div class="w-in">
       <div class="w-brand"><span class="mark">${icon('cup')}</span><b class="wm"><span>${esc(s.name)}</span>${s.tagline ? ` <em>${esc(s.tagline)}</em>` : ''}</b></div>
-      <h1>Order at the table, ahead for <em>takeaway</em>, and bill at the counter</h1>
+      <h1>Order at the table, ahead for <em>takeaway</em> or delivery, and bill at the counter</h1>
       <p class="lead">One link for the whole café. Guests scan the QR code on their table or open the online app, look at every dish in 3D and VR, order, follow their token live and get the bill on their phone. Staff run the order queue, counter billing, stock and GST reports.</p>
       <div class="doors">
         <a class="door" href="#table-3"><span class="door-ic">${icon('qr', 'lg')}</span><h2>Table QR menu</h2><p>What guests see after scanning the QR code on Table 3. Orders reach the counter with a token and a live timer.</p><span class="go">Open as Table 3 ${icon('arrowR', 'sm')}</span></a>
-        <a class="door" href="#order"><span class="door-ic">${icon('takeaway', 'lg')}</span><h2>Online ordering app</h2><p>Takeaway by default. Guests sign in once with their phone number and a 4-digit PIN, earn points and can install the app.</p><span class="go">Open the app ${icon('arrowR', 'sm')}</span></a>
+        <a class="door" href="#order"><span class="door-ic">${icon('takeaway', 'lg')}</span><h2>Online ordering app</h2><p>Takeaway or delivery to the door, with the address found from the phone’s location, plus links to the café on Zomato and Swiggy. Guests sign in once with their phone number and a 4-digit PIN, earn points and can install the app.</p><span class="go">Open the app ${icon('arrowR', 'sm')}</span></a>
         <a class="door s" href="#staff"><span class="door-ic">${icon('register', 'lg')}</span><h2>Billing software</h2><p>Online and QR orders with live timers, counter billing, bills, stock switches, the menu, reports and table QR codes.</p><span class="go">Open billing ${icon('arrowR', 'sm')}</span></a>
       </div>
       <div class="w-tables">Jump to a table ${Array.from({ length: Math.min(8, s.tables || 12) }, (_, i) => `<a href="#table-${i + 1}">${i + 1}</a>`).join('')}</div>

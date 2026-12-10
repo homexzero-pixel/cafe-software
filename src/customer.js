@@ -4,12 +4,14 @@
 const Cust = (() => {
   const { $, $$, esc, icon, vmark, toast, modal } = UI;
   const D = Data;
-  const CK = 'km.cart.v3', IDK = 'km.cid', MEK = 'km.me', SVK = 'km.saved', IHK = 'km.install.hide';
+  const CK = 'km.cart.v3', IDK = 'km.cid', MEK = 'km.me', SVK = 'km.saved', IHK = 'km.install.hide', RSK = 'km.recent', MDK = 'km.mode.asked';
   let root = null, view = 'home', cat = 'All', q = '', vegOnly = false, sortBy = 'menu', payMethod = 'counter';
-  let cart = { lines: [], table: null, tableAt: 0, scan: null, type: 'takeaway', pickup: 0, usePts: true, useReward: false };
+  // type: dine-in, takeaway or delivery; addr: the delivery address on this device
+  let cart = { lines: [], table: null, tableAt: 0, scan: null, type: 'takeaway', pickup: 0, usePts: true, useReward: false, addr: null };
   let meAdj = []; // stamps the staff added or took off by hand, from the guest's account
   let signStay = false; // the sign-in sheet was opened from the cart or the account page
   let me = null, saved = [], phoneOrders = [], unwatch = null, openSheet = null, ticker = 0, installEvt = null, lastView = '', lastLayout = '';
+  let recent = [], searchFrom = ''; // recent searches on this device; the page the search screen was opened from
   const lastSeen = {};
 
   /* ---------- this device: cart, account, saved dishes ---------- */
@@ -17,6 +19,12 @@ const Cust = (() => {
   const c0 = readJSON(CK, null); if (c0 && Array.isArray(c0.lines)) cart = Object.assign(cart, c0);
   me = readJSON(MEK, null); if (!me || !D.cleanPhone(me.phone)) me = null;
   saved = readJSON(SVK, []); if (!Array.isArray(saved)) saved = [];
+  recent = readJSON(RSK, []); if (!Array.isArray(recent)) recent = [];
+  function remember(t) {
+    t = String(t || '').trim().replace(/\s+/g, ' ').slice(0, 40); if (t.length < 2) return;
+    recent = [t, ...recent.filter((x) => x.toLowerCase() !== t.toLowerCase())].slice(0, 6); D.safeLS.set(RSK, JSON.stringify(recent));
+  }
+  function forget(t) { recent = t == null ? [] : recent.filter((x) => x !== t); D.safeLS.set(RSK, JSON.stringify(recent)); }
   const saveCart = () => D.safeLS.set(CK, JSON.stringify(cart));
   const saveMe = () => (me ? D.safeLS.set(MEK, JSON.stringify(me)) : D.safeLS.del(MEK));
   const saveSaved = () => D.safeLS.set(SVK, JSON.stringify(saved));
@@ -37,8 +45,13 @@ const Cust = (() => {
   const items = (o) => (o.items || []).reduce((s, l) => s + l.qty, 0);
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
   const when = (t) => (D.startOfDay() === D.startOfDay(t) ? `Today ${D.time12(t)}` : `${D.dateShort(t)}, ${D.time12(t)}`);
-  const whereOf = (o) => (o.table ? `Table ${o.table}` : 'Takeaway');
-  const whereLabel = () => (cart.type === 'dine-in' ? (cart.table ? `Table ${cart.table} · Dine-in` : 'Dine-in · choose your table') : 'Takeaway · order ahead');
+  const whereOf = (o) => (o.type === 'delivery' ? 'Delivery' : o.table ? `Table ${o.table}` : 'Takeaway');
+  // delivery: offered by the café; the address in a few words
+  const delOn = () => set().delivery !== false;
+  const addrShort = (a) => (a && (a.flat || a.line) ? [a.flat, a.line].filter(Boolean).join(', ') : '');
+  const doneWord = (o) => (o.type === 'takeaway' ? 'Collected' : o.type === 'delivery' ? 'Delivered' : 'Served');
+  const whereLabel = () => (cart.type === 'dine-in' ? (cart.table ? `Table ${cart.table} · Dine-in` : 'Dine-in · choose your table')
+    : cart.type === 'delivery' ? `Delivery · ${addrShort(cart.addr) || 'add your address'}` : 'Takeaway · order ahead');
   const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
   // the café's name set as a wordmark with an italic word after it, and the greeting under it
   const wordmark = (acc, tag = 'h1') => `<${tag} class="wm"><span>${esc(set().name)}</span>${acc ? ` <em>${esc(acc)}</em>` : ''}</${tag}>`;
@@ -81,8 +94,9 @@ const Cust = (() => {
     const sub = lines.reduce((a, l) => a + Math.round(l.price * 100) * l.qty, 0);
     const redeem = me && cart.usePts ? D.redeemable(pts().balance, sub, s) : 0;
     const c = me && cart.useReward && D.stampOn(s) ? stc() : null, rew = c && c.ready > 0 ? D.rewardOff(sub - redeem * 100, s) : 0;
-    const b = D.bill(lines, { rate: s.gstRate, incl: s.taxInclusive, disc: redeem * 100 + rew });
-    b.redeem = redeem; b.stampOff = rew; b.stampUse = rew ? 1 : 0;
+    const del = cart.type === 'delivery' && delOn(), fee = del ? D.deliveryFee(sub, s) : 0;
+    const b = D.bill(lines, { rate: s.gstRate, incl: s.taxInclusive, disc: redeem * 100 + rew, fee });
+    b.redeem = redeem; b.stampOff = rew; b.stampUse = rew ? 1 : 0; b.freeDel = del && !fee;
     return b;
   }
   const paidish = (o) => !!o.pay && (o.pay.status === 'paid' || o.pay.status === 'refunded');
@@ -93,8 +107,8 @@ const Cust = (() => {
   function stText(o) {
     const p = o.pay || {};
     if (o.status === 'cancelled') return ['bad', 'Cancelled'];
-    if (o.status === 'ready') return ['ok', o.type === 'takeaway' ? 'Ready to collect' : 'Ready'];
-    if (o.status === 'served') return paidish(o) || p.status === 'pending' ? ['', o.type === 'takeaway' ? 'Collected' : 'Served'] : ['warn', 'Pay at the counter'];
+    if (o.status === 'ready') return ['ok', o.type === 'takeaway' ? 'Ready to collect' : o.type === 'delivery' ? 'On the way' : 'Ready'];
+    if (o.status === 'served') return paidish(o) || p.status === 'pending' ? ['', doneWord(o)] : ['warn', o.type === 'delivery' ? 'Payment due' : 'Pay at the counter'];
     if (o.status === 'preparing') return ['info', 'Preparing'];
     return ['new', 'Order received'];
   }
@@ -103,6 +117,11 @@ const Cust = (() => {
     if (o.status === 'cancelled') return 'This order was cancelled. Please ask the staff if you need help.';
     if (p.status === 'refunded') return 'This order was refunded.';
     if (p.status === 'pending' && o.status !== 'ready') return 'Your UPI payment is being confirmed by the staff.';
+    if (o.type === 'delivery') {
+      if (o.status === 'new' || o.status === 'preparing') return done ? 'We’ll let you know when it’s on the way.' : 'We’ll let you know when it’s on the way. Pay with cash or UPI when it arrives.';
+      if (o.status === 'ready') return done ? 'It’s on the way to you.' : `It’s on the way to you. Please keep ${D.money(o.total)} ready, in cash or UPI.`;
+      return done ? 'Delivered and paid. Thank you! Your bill is in this order.' : 'Please pay for your order. Your bill appears here as soon as it’s paid.';
+    }
     if (o.status === 'new' || o.status === 'preparing') return ta ? (done ? 'We’ll let you know the moment it’s ready to collect.' : 'We’ll let you know when it’s ready. Pay at the counter when you collect it.') : (done ? `We’ll bring it to Table ${o.table}.` : `We’ll bring it to Table ${o.table}. Pay at the counter before you leave.`);
     if (o.status === 'ready') return ta ? (done ? `It’s ready. Show token ${o.token} at the counter to collect it.` : `It’s ready. Show token ${o.token} at the counter, pay and collect it.`) : (done ? 'It’s ready and on its way to your table.' : 'It’s ready and on its way to your table. Pay at the counter before you leave.');
     if (!done) return 'Please pay at the counter. Your bill appears here as soon as it’s paid.';
@@ -172,8 +191,6 @@ const Cust = (() => {
   }
   // category chips: grey text pills, the chosen one black
   const chips = (cls = '') => `<div class="chips ${cls}" role="toolbar" aria-label="Categories">${['All', ...cats()].map((c) => `<button class="chip-c" data-cat="${esc(c)}" aria-pressed="${cat === c && !q.trim()}">${esc(c)}</button>`).join('')}</div>`;
-  // search, the saved dishes and the filters, at the top of the white menu panel
-  const savedBtn = () => `<a class="c-ibtn heart" href="#saved" aria-label="Saved dishes${saved.length ? `, ${saved.length}` : ''}" title="Saved dishes">${icon('heart', 'fill')}</a>`;
   function filtered() {
     const ql = q.trim().toLowerCase();
     const list = shown().filter((d) => (ql || cat === 'All' || d.category === cat) && (!vegOnly || d.veg)
@@ -186,30 +203,14 @@ const Cust = (() => {
   }
   const acctBtn = (cls = '') => (me ? `<button class="c-avatar ${cls}" data-act="account" aria-label="Your account">${esc(UI.initials(me.name)) || icon('user')}</button>`
     : `<button class="c-signin ${cls}" data-act="signin">${icon('user', 'sm')}Sign in</button>`);
-  function promos() {
-    const s = set(), cards = [];
-    for (const d of shown().filter((x) => x.was > x.price && status(x).ok).slice(0, 2)) {
-      cards.push(`<button class="promo" data-open="${esc(d.id)}"><span class="promo-t"><span class="tagp">Offer</span><b>${esc(d.name)} for ${D.rupees(d.price)}</b><small>Usually ${D.rupees(d.was)}</small></span><span class="promo-img">${Viewer.pic(d)}</span></button>`);
-    }
-    if (D.stampOn(s)) {
-      const c = stc();
-      const t = !c ? ['Collect stamps, get a treat', `${D.stampRule(s)} Sign in to start your card.`]
-        : c.ready ? ['Your reward is ready', `${s.stampReward || 'Money off your order'}. Use it in your cart.`]
-          : [`${c.stamps} of ${c.goal} stamps`, `${plural(c.goal - c.stamps, 'more stamp')} for ${s.stampReward ? lcFirst(s.stampReward) : 'a reward'}.`];
-      // a ready reward leads; otherwise the card follows the first offer
-      cards.splice(c && c.ready ? 0 : Math.min(1, cards.length), 0, `<button class="promo alt st-promo" data-act="${me ? 'account' : 'signin'}"><span class="promo-t"><span class="tagp">Stamp card</span><b>${esc(t[0])}</b><small>${esc(t[1])}</small></span><span class="promo-ic">${c ? stampDots(c.ready ? c.goal : c.stamps, c.goal, 'promo') : icon('stamp')}</span></button>`);
-    }
-    if (s.loyalty !== false) {
-      cards.push(`<button class="promo alt" data-act="${me ? 'account' : 'signin'}"><span class="promo-t"><span class="tagp">Points</span><b>${me ? `You have ${pts().balance} points` : 'Earn points on every order'}</b><small>1 point for every ₹${esc(s.earnPer)} you pay. ${me ? 'Use them for money off.' : 'Sign in with your phone.'}</small></span><span class="promo-ic">${icon('ticket')}</span></button>`);
-    }
-    return cards.length ? `<div class="promos">${cards.join('')}</div>` : '';
-  }
   // takeaway paused or closed comes first; a guest who was just at a table gets a one-tap switch to dine-in
   function modeNote() {
-    if (cart.type !== 'takeaway') return '';
+    if (cart.type === 'dine-in') return '';
     const s = set(), near = cart.table && Date.now() - (cart.tableAt || 0) < 3 * 36e5, dine = near ? '<button class="btn xs" data-act="dinein">Dine-in</button>' : '';
-    if (s.takeaway === false) return `<div class="mode-note warn">${icon('info')}<span class="grow">Takeaway orders are paused right now. You can still order at a table.</span>${dine}</div>`;
-    if (!D.openState(s).open) return `<div class="mode-note warn">${icon('clock')}<span class="grow">${esc(D.openLabel(s))}. Takeaway orders open again then.</span>${dine}</div>`;
+    const what = cart.type === 'delivery' ? 'Delivery' : 'Takeaway';
+    if (cart.type === 'delivery' && !delOn()) return `<div class="mode-note warn">${icon('info')}<span class="grow">We are not delivering right now. You can order takeaway instead.</span><button class="btn xs" data-act="mode">Change</button></div>`;
+    if (s.takeaway === false) return `<div class="mode-note warn">${icon('info')}<span class="grow">${what} orders are paused right now. You can still order at a table.</span>${dine}</div>`;
+    if (!D.openState(s).open) return `<div class="mode-note warn">${icon('clock')}<span class="grow">${esc(D.openLabel(s))}. ${what} orders open again then.</span>${dine}</div>`;
     if (near) return `<div class="mode-note">${icon('table')}<span class="grow">At Table ${esc(cart.table)}? Order to your table instead.</span>${dine}</div>`;
     return '';
   }
@@ -241,46 +242,140 @@ const Cust = (() => {
   /* ---------- views ---------- */
   // the guest's initials, with their stamps (or points) under them like the reference's star count
   const meBtn = (cls = '') => { const n = starCount(); return `<button class="c-me ${cls}" data-act="account" aria-label="Your account${n != null ? `, ${starLabel(n)}` : ''}"><span class="c-avatar">${esc(UI.initials(me.name)) || icon('user')}</span>${n != null ? `<small class="c-star">${icon('star', 'fill')}${n}</small>` : ''}</button>`; };
-  // phone home: order type and account on the grey ground, the wordmark and greeting, offers, then the white menu panel
-  function heroHead() {
-    const where = cart.type === 'dine-in' ? (cart.table ? `Table ${cart.table}` : 'Dine-in') : 'Takeaway';
-    return `<header class="c-hero">
-      <div class="c-hero-top">
-        <button class="c-round" data-act="mode" aria-label="Order type: ${esc(whereLabel())}. Change">${icon(cart.type === 'dine-in' ? 'dine' : 'takeaway', 'sm')}<span>${esc(where)}</span>${icon('chevD', 'sm')}</button>
-        ${callBtn('c-round')}
-        <span class="grow"></span>
-        ${me ? meBtn() : `<button class="c-round" data-act="signin" aria-label="Sign in" title="Sign in">${icon('user')}</button>`}
-      </div>
-      <div class="c-hi">${wordmark('Menu')}<p class="c-greet">${hello()}</p></div>
-      ${promos()}
+  /* home, after the reference coffee app: a warm hero with the guest, the order type, orders and a call button,
+     a banner and the search pill; category chips with a photo, then a row of dishes for every category */
+  const HERO = ['overnight-oats', 'mousse', 'yogurt-bowl']; // three glasses on a board, like the reference's drinks
+  // the dishes for the home and the search: the vegetarian filter and the sort applied, available dishes first
+  function pool() {
+    const list = shown().filter((d) => !vegOnly || d.veg);
+    if (sortBy === 'low') list.sort((a, b) => a.price - b.price);
+    else if (sortBy === 'high') list.sort((a, b) => b.price - a.price);
+    else if (sortBy === 'fast') list.sort((a, b) => (a.prep || 99) - (b.prep || 99));
+    const ok = (d) => (status(d).ok ? 0 : 1);
+    return list.sort((a, b) => ok(a) - ok(b));
+  }
+  const best = (d) => (d.tags || []).includes('Bestseller');
+  const hay = (d) => `${d.name} ${d.desc} ${d.category} ${(d.tags || []).join(' ')} ${d.inside || ''}${best(d) ? ' best seller' : ''}${d.was > d.price ? ' offer deal' : ''}`.toLowerCase();
+  // every word typed has to appear in the dish's name, details, category or labels
+  function findIn(text) { const words = String(text).toLowerCase().split(/\s+/).filter(Boolean); return pool().filter((d) => { const h = hay(d); return words.every((w) => h.includes(w)); }); }
+  const pctOff = (d) => Math.round((1 - d.price / d.was) * 100);
+  // a dish card: the photo on a white tile with a badge and the heart, then the name, size, price and a round plus
+  function hcard(d) {
+    const s = status(d), n = qty(d.id), fav = saved.includes(d.id), offer = d.was > d.price;
+    const act = !s.ok ? `<span class="hc-off">${esc(s.short || s.label)}</span>` : n ? stepper(d.id, n, 'hc-step') : `<button class="hc-add" data-inc="${esc(d.id)}" aria-label="Add ${esc(d.name)}">${icon('plus')}</button>`;
+    return `<article class="hc${s.ok ? '' : ' off'}">
+      <div class="hc-box"><button class="hc-img" data-open="${esc(d.id)}" aria-label="${esc(d.name)}, see details">${Viewer.pic(d)}</button>
+        ${best(d) ? '<span class="hc-badge best">Best seller</span>' : offer ? `<span class="hc-badge deal">${pctOff(d)}% off</span>` : ''}
+        <button class="hc-fav" data-fav="${esc(d.id)}" aria-pressed="${fav}" aria-label="${fav ? 'Remove' : 'Save'} ${esc(d.name)}">${icon('heart', fav ? 'fill' : '')}</button></div>
+      <button class="hc-n" data-open="${esc(d.id)}" tabindex="-1">${vmark(d.veg, D.isEgg(d))}<span>${esc(d.name)}</span></button>
+      <div class="hc-s">${esc(d.size || d.category)}${s.ok && s.low ? ` · <b>Only ${s.portions} left</b>` : ''}</div>
+      <div class="hc-f"><span class="hc-p"><b>${D.rupees(d.price)}</b>${offer ? `<s>${D.rupees(d.was)}</s>` : ''}</span>${act}</div>
+    </article>`;
+  }
+  // a titled row of cards that scrolls sideways; "See all" opens the whole list
+  const hsec = (title, list, see, key) => `<section class="h-sec"><div class="h-sec-h"><h2>${esc(title)}</h2>${see ? `<button class="h-see" ${see}>See all</button>` : ''}</div>
+      <div class="h-row" data-hs="${esc(key || title)}">${list.map(hcard).join('')}</div></section>`;
+  const homeCats = (list) => cats().filter((c) => list.some((d) => d.category === c));
+  // category chips with a small photo of a dish from each; tapping the chosen one again shows every category
+  function catChips() {
+    const list = pool();
+    return `<div class="h-cats" role="toolbar" aria-label="Categories" data-hs="cats">${homeCats(list).map((c) => {
+      const ds = list.filter((d) => d.category === c), d = ds.find((x) => x.photo && best(x)) || ds.find((x) => x.photo) || ds[0];
+      return `<button class="h-cat" data-cat="${esc(c)}" aria-pressed="${cat === c}"><span class="h-cat-i">${d ? Viewer.pic(d) : ''}</span><span>${esc(c)}</span></button>`;
+    }).join('')}</div>`;
+  }
+  function homeList() {
+    const list = pool();
+    if (!list.length) return noMatch();
+    if (cat !== 'All' && list.some((d) => d.category === cat)) {
+      const ds = list.filter((d) => d.category === cat);
+      return `<section class="h-sec"><div class="h-sec-h"><h2>${esc(cat)}</h2><button class="h-see" data-cat="All">All dishes</button></div><div class="h-grid">${ds.map(hcard).join('')}</div></section>`;
+    }
+    const groups = {};
+    for (const d of list) (groups[d.category] = groups[d.category] || []).push(d);
+    return homeCats(list).map((c) => hsec(c, groups[c].slice(0, 10), groups[c].length > 1 ? `data-cat="${esc(c)}"` : '', 'row-' + c)).join('');
+  }
+  // the order type, short, for the line over the guest's name
+  const modeText = () => (cart.type === 'dine-in' ? (cart.table ? `Table ${cart.table}` : 'Dine-in') : cart.type === 'delivery' ? 'Delivery' : 'Takeaway');
+  const callNo = () => String(set().phone || '').replace(/[^\d+]/g, '');
+  // the hero's top row, as in the reference: the guest's picture, a greeting over their name, then orders and a call button
+  function homeHead() {
+    const dot = myOrders().some(isActive) || !!(me && D.stampOn(set()) && stc().ready);
+    const av = me ? `<button class="h-av" data-act="account" aria-label="Your account">${esc(UI.initials(me.name)) || icon('user')}</button>`
+      : `<button class="h-av out" data-act="signin" aria-label="Sign in">${icon('user')}</button>`;
+    const call = atTable() ? `<button class="h-btn" data-act="call" aria-label="${tableCalls().length ? 'Staff are on the way. See your requests' : `Call staff to Table ${esc(cart.table)}`}" title="Call staff">${icon('phone')}${tableCalls().length ? '<i class="h-dot"></i>' : ''}</button>`
+      : callNo() ? `<a class="h-btn" href="tel:${esc(callNo())}" aria-label="Call ${esc(set().name)}" title="Call us">${icon('phone')}</a>` : '';
+    return `<header class="h-head">${av}
+      <div class="h-who"><button class="h-mode" data-act="mode" aria-label="Order type: ${esc(whereLabel())}. Change"><span>${esc(greeting())} · ${esc(modeText())}</span>${icon('chevD', 'sm')}</button>
+        <b class="h-name"><span>${esc(me ? me.name : set().name)}</span>${me ? `<i class="h-tick" title="Signed in">${icon('check')}</i>` : ''}</b></div>
+      <a class="h-btn" href="#orders" aria-label="Your orders${dot ? ', something new' : ''}" title="Your orders">${icon('bell')}${dot ? '<i class="h-dot"></i>' : ''}</a>${call}
     </header>`;
   }
-  const searchBar = () => `<div class="c-searchbar"><label class="c-sb-in">${icon('search')}<input type="search" placeholder="Search coffee, food and more" value="${esc(q)}" data-in="q" aria-label="Search the menu" enterkeyhint="search"></label>
-      ${savedBtn()}<button class="c-ibtn c-filter" data-act="filter" aria-label="Filters" title="Filters" ${vegOnly || sortBy !== 'menu' ? 'data-on="1"' : ''}>${icon('sliders')}</button></div>`;
+  function heroDishes() {
+    const vis = shown().filter((d) => d.photo), pick = HERO.map((id) => vis.find((d) => d.id === id)).filter(Boolean);
+    for (const d of vis) { if (pick.length >= 3) break; if (!pick.includes(d)) pick.push(d); }
+    return pick;
+  }
+  // the banner: the café's line over three dishes on a board, then the stamp card and today's offer when there are any
+  function heroBanner() {
+    const s = set(), slides = [];
+    slides.push(`<div class="h-slide"><span class="h-art">${heroDishes().map((d, i) => `<span class="h-dish d${i + 1}">${Viewer.pic(d, true)}</span>`).join('')}<i class="h-board"></i></span>
+      <span class="h-copy"><span class="h-slogan"><span>Savour</span><em>the</em><span>moment</span></span></span></div>`);
+    if (D.stampOn(s)) {
+      const c = stc(), goal = c ? c.goal : D.stampGoal(s);
+      const cap = !c ? `${D.stampRule(s)} Sign in to start your card.` : c.ready ? `Your reward is ready: ${lcFirst(s.stampReward || 'money off your order')}. Use it in your cart.`
+        : `${c.stamps} of ${goal}. ${plural(goal - c.stamps, 'more stamp')} for ${s.stampReward ? lcFirst(s.stampReward) : 'a reward'}.`;
+      slides.push(`<button class="h-slide" data-act="${me ? 'account' : 'signin'}"><span class="h-art"><span class="h-card">${stampDots(c ? (c.ready ? goal : c.stamps) : 0, goal, 'hero')}</span></span>
+        <span class="h-copy"><span class="h-slogan"><span>Collect</span><em>your</em><span>stamps</span></span><small>${esc(cap)}</small></span></button>`);
+    } else if (s.loyalty !== false) {
+      slides.push(`<button class="h-slide" data-act="${me ? 'account' : 'signin'}"><span class="h-art"><span class="h-card pts"><b>${me ? pts().balance : '₹1'}</b><small>${me ? 'points' : 'off per point'}</small></span></span>
+        <span class="h-copy"><span class="h-slogan"><span>Earn</span><em>your</em><span>points</span></span><small>1 point for every ₹${esc(s.earnPer)} you pay. ${me ? 'Use them for money off.' : 'Sign in with your phone.'}</small></span></button>`);
+    }
+    const deal = shown().find((d) => d.was > d.price && d.photo && status(d).ok);
+    if (deal) {
+      slides.push(`<button class="h-slide" data-open="${esc(deal.id)}"><span class="h-art"><span class="h-dish solo">${Viewer.pic(deal, true)}</span></span>
+        <span class="h-copy"><span class="h-slogan"><span>Deal</span><em>of the</em><span>day</span></span><small>${esc(deal.name)} for ${D.rupees(deal.price)}, usually ${D.rupees(deal.was)}</small></span></button>`);
+    }
+    return `<div class="h-banner"><div class="h-slides" data-hs="hero">${slides.join('')}</div>${slides.length > 1 ? `<div class="h-dots" aria-hidden="true">${slides.map((x, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}</div>`;
+  }
+  // the search pill suggests a dish people order a lot
+  const searchHint = () => { const d = shown().find(best) || shown()[0]; return d ? `Search for ${d.name}…` : 'Search the menu'; };
   function homeView() {
-    return `${heroHead()}<div class="c-wrap c-sheet">${searchBar()}${modeNote()}${activeStrip()}${installCard()}${chips()}<div id="c-list">${listHtml()}</div></div>`;
+    return `<div class="h-top">${homeHead()}${heroBanner()}</div>
+      <div class="h-search"><button class="h-sb" data-act="search">${icon('search')}<span>${esc(searchHint())}</span></button><button class="h-filter" data-act="filter" aria-label="Filters" title="Filters"${vegOnly || sortBy !== 'menu' ? ' data-on="1"' : ''}>${icon('sliders')}</button></div>
+      <div class="h-body">${modeNote()}${activeStrip()}${installCard()}${catChips()}<div id="c-list">${listHtml()}</div></div>`;
+  }
+  // the search screen: the field and Cancel, recent searches, then best sellers and offers; results as you type
+  function searchView() {
+    return `<div class="sx"><div class="sx-top"><label class="sx-in">${icon('search')}<input type="search" placeholder="Search..." value="${esc(q)}" data-in="q" aria-label="Search the menu" enterkeyhint="search" autocomplete="off"></label><button class="sx-cancel" data-act="search-cancel">Cancel</button></div>
+      <div id="c-list" class="sx-body">${listHtml()}</div></div>`;
+  }
+  function searchList() {
+    const t = q.trim();
+    if (t) {
+      const res = findIn(t);
+      if (!res.length) return emptyBox('search', 'No dishes match', `Nothing on the menu matches “${t}”. Try another word.`);
+      return `<div class="h-sec-h sx-res"><h2>${plural(res.length, 'dish', 'dishes')}</h2></div><div class="h-grid">${res.map(hcard).join('')}</div>`;
+    }
+    const rec = recent.length ? `<div class="sx-h"><h2>Recent searches</h2><button class="sx-clear" data-act="recent-clear">Clear all</button></div>
+      <ul class="sx-rec">${recent.map((r) => `<li><button class="sx-r" data-recent="${esc(r)}">${icon('history')}<span>${esc(r)}</span></button><button class="sx-x" data-recent-x="${esc(r)}" aria-label="Remove ${esc(r)}">${icon('x')}</button></li>`).join('')}</ul>` : '';
+    const list = pool(), top = list.filter(best), deals = list.filter((d) => d.was > d.price);
+    const first = homeCats(list)[0], firstList = first ? list.filter((d) => d.category === first) : [];
+    return rec + (top.length ? hsec('Best sellers', top, 'data-find="best seller"', 'sx-best') : '') + (deals.length ? hsec('On offer', deals, 'data-find="offer"', 'sx-deal') : '')
+      + (!top.length && !deals.length && first ? hsec(first, firstList.slice(0, 10), `data-find="${esc(first)}"`, 'sx-first') : '');
   }
   function listHtml() {
     if (!S().ready) return loading();
     if (!shown().length) return emptyBox('utensils', 'The menu is being set up', 'Please ask the staff, or check back in a minute.');
-    const L = layout();
-    if (L !== 'phone') return gridSections();
-    const list = filtered();
-    if (!list.length) return noMatch();
-    if (view === 'menu') {
+    if (view === 'search') return searchList();
+    if (view === 'menu' && layout() === 'phone') {
+      const list = filtered();
+      if (!list.length) return noMatch();
       const groups = {};
       for (const d of list) (groups[d.category] = groups[d.category] || []).push(d);
       return cats().filter((c) => groups[c]).map((c) => `<section class="msec"><div class="sec-h"><h2>${esc(c)}</h2><span>${groups[c].filter((d) => status(d).ok).length} of ${groups[c].length} available</span></div><div class="mlist">${groups[c].map(mrow).join('')}</div></section>`).join('');
     }
-    return `<div class="sec-h"><h2>${q.trim() ? 'Results' : cat === 'All' ? 'Today’s menu' : esc(cat)}</h2><span>${plural(list.length, 'dish', 'dishes')}</span></div><div class="pgrid">${list.map(card).join('')}</div>`;
-  }
-  function gridSections() {
-    const list = filtered();
-    if (!list.length) return noMatch();
-    if (cat !== 'All' || q.trim()) return `<div class="sec-h"><h2>${q.trim() ? `Results for “${esc(q.trim())}”` : esc(cat)}</h2><span>${plural(list.length, 'dish', 'dishes')}</span></div><div class="pgrid">${list.map(card).join('')}</div>`;
-    const groups = {};
-    for (const d of list) (groups[d.category] = groups[d.category] || []).push(d);
-    return cats().filter((c) => groups[c]).map((c) => `<section class="gsec"><div class="sec-h"><h2>${esc(c)}</h2><span>${plural(groups[c].length, 'dish', 'dishes')}</span></div><div class="pgrid">${groups[c].map(card).join('')}</div></section>`).join('');
+    return homeList();
   }
   function menuView() {
     return `<header class="c-ph">${wordmark('Menu')}${me ? meBtn('sm') : acctBtn('sm')}</header>
@@ -306,20 +401,6 @@ const Cust = (() => {
       <nav class="r-dock" aria-label="Your account">${btn('orders', 'bell', 'Your orders', act ? '<i class="nd"></i>' : '')}${you}${btn('saved', 'heart', 'Saved dishes')}${installState() !== 'installed' ? `<button class="r-btn" data-act="install" aria-label="Install the app" title="Install the app">${icon('install')}</button>` : ''}${btn('home', 'home', 'Menu')}</nav>
     </aside>`;
   }
-  function topbar() {
-    return `<header class="t-top">
-      <div class="t-hi">${wordmark('Menu')}<p class="t-greet">${hello()}</p></div>
-      <div class="t-tools">${callBtn('t-chip')}<button class="t-chip" data-act="veg" aria-pressed="${vegOnly}">${vmark(true)}Veg only</button>
-        <button class="t-chip where" data-act="mode">${icon(cart.type === 'dine-in' ? 'dine' : 'takeaway', 'sm')}<span>${esc(cart.type === 'dine-in' ? (cart.table ? `Table ${cart.table}` : 'Dine-in') : 'Takeaway')}</span>${icon('chevD', 'sm')}</button></div>
-    </header>`;
-  }
-  function tabHome() {
-    return `${topbar()}<div class="t-body">${modeNote()}${activeStrip()}${installCard()}${promos()}
-      <section class="t-panel" aria-label="Menu">
-        <div class="t-bar"><label class="t-search" title="Search the menu">${icon('search')}<input type="search" placeholder="Search coffee, food and more" value="${esc(q)}" data-in="q" aria-label="Search the menu" enterkeyhint="search"></label>${savedBtn()}${chips('t-chips')}</div>
-        <div id="c-list">${listHtml()}</div>
-      </section></div>`;
-  }
   // what this order earns, for the grey band under the bill; a guest who is not signed in taps it to sign in
   function earnLine(b) {
     const s = set(), parts = []; let gap = '';
@@ -328,11 +409,13 @@ const Cust = (() => {
     if (!parts.length) return gap ? { text: gap } : null;
     return me ? { text: `You’ll earn ${parts.join(' and ')}` } : { text: `Sign in to earn ${parts.join(' and ')}`, signin: true };
   }
-  const whereShort = () => (cart.type === 'dine-in' ? (cart.table ? `Table ${cart.table} · Dine-in` : 'Dine-in · choose your table') : `Takeaway · ${+cart.pickup ? `pick up in ${cart.pickup} min` : 'pick up when ready'}`);
+  const whereShort = () => (cart.type === 'dine-in' ? (cart.table ? `Table ${cart.table} · Dine-in` : 'Dine-in · choose your table')
+    : cart.type === 'delivery' ? `Delivery · ${addrShort(cart.addr) || 'add your address'}` : `Takeaway · ${+cart.pickup ? `pick up in ${cart.pickup} min` : 'pick up when ready'}`);
+  const modeIc = () => (cart.type === 'dine-in' ? 'dine' : cart.type === 'delivery' ? 'scooter' : 'takeaway');
   // the order panel: the order on a paper receipt, the bill card with payment, and what the order earns under it
   function panel() {
     const lines = cartLines(), act = myOrders().filter(isActive);
-    const head = `<div class="op-h"><div class="grow"><h2>${lines.length ? 'Current order' : 'Your order'}</h2><button class="op-where" data-act="mode" aria-label="Order type: ${esc(whereShort())}. Change">${icon(cart.type === 'dine-in' ? 'dine' : 'takeaway', 'sm')}<span>${esc(whereShort())}</span>${icon('chevD', 'sm')}</button></div>${lines.length ? `<span class="op-n">${plural(count(), 'item')}</span><button class="btn xs ghost" data-act="clear-cart">Clear</button>` : ''}</div>`;
+    const head = `<div class="op-h"><div class="grow"><h2>${lines.length ? 'Current order' : 'Your order'}</h2><button class="op-where" data-act="mode" aria-label="Order type: ${esc(whereShort())}. Change">${icon(modeIc(), 'sm')}<span>${esc(whereShort())}</span>${icon('chevD', 'sm')}</button></div>${lines.length ? `<span class="op-n">${plural(count(), 'item')}</span><button class="btn xs ghost" data-act="clear-cart">Clear</button>` : ''}</div>`;
     if (!lines.length) return `${head}${act.length ? `<div class="op-act">${act.map(activeO).join('')}</div>` : ''}<div class="op-empty"><span class="op-ill">${icon('bag')}</span><b>No dishes yet</b><span>Tap a dish to add it to your order.</span></div>`;
     const p = cartParts(), e = earnLine(cartBill());
     const foot = !e ? '' : e.signin ? `<button class="op-earn" data-act="signin">${icon('star', 'fill sm')}<span>${esc(e.text)}</span>${icon('chevR', 'sm')}</button>` : `<p class="op-earn">${icon('star', 'fill sm')}<span>${esc(e.text)}</span></p>`;
@@ -379,24 +462,46 @@ const Cust = (() => {
   }
   const sumRows = (b) => `<div><span>Item total</span><span>${D.money(b.sub, true)}</span></div>
     ${D.discParts(b).map(([t, v]) => `<div class="good"><span>${esc(t)}</span><span>−${D.money(v, true)}</span></div>`).join('')}
+    ${b.fee ? `<div><span>Delivery charge</span><span>${D.money(b.fee, true)}</span></div>` : b.freeDel ? '<div class="good"><span>Delivery</span><span>Free</span></div>' : ''}
     ${b.incl ? `<div class="sub"><span>Includes GST ${b.rate}%</span><span>${D.money(b.cgst + b.sgst, true)}</span></div>` : `<div class="sub"><span>CGST ${b.rate / 2}%</span><span>${D.money(b.cgst, true)}</span></div><div class="sub"><span>SGST ${b.rate / 2}%</span><span>${D.money(b.sgst, true)}</span></div>`}
     ${b.round ? `<div class="sub"><span>Round off</span><span>${b.round > 0 ? '+' : '−'}${D.money(Math.abs(b.round), true)}</span></div>` : ''}
     <div class="tot"><span>To pay</span><span>${D.money(b.total)}</span></div>`;
-  const PAYNOTE = { counter: 'Pay with cash, UPI or card at the counter when your order is ready.', upi: 'Pay now with any UPI app. The staff confirm it.', card: 'Card payments run in test mode for now.' };
+  const PAYNOTE = { counter: 'Pay with cash, UPI or card at the counter when your order is ready.', upi: 'Pay now with any UPI app. The staff confirm it.', card: 'Card payments run in test mode for now.', delivery: 'Pay with cash or UPI when your order arrives.' };
   const pm = (k, ic, t) => `<button class="pm" role="radio" aria-checked="${payMethod === k}" data-pm="${k}">${icon(ic)}<span>${t}</span></button>`;
+  const fmtKm = (km) => `${km < 10 ? (Math.round(km * 10) / 10).toFixed(1) : Math.round(km)} km`;
+  // the line under the delivery address: how far, the charge and when it is free
+  function delLine(b, r) {
+    const s = set(), free = Number(s.deliveryFree) || 0, parts = [];
+    if (r && r.km != null) parts.push(`About ${fmtKm(r.km)} away`);
+    parts.push(b.fee ? `Delivery ${D.money(b.fee)}${free ? `, free from ${D.rupees(free)}` : ''}` : 'Free delivery');
+    return parts.join(' · ');
+  }
+  // the café's pages on the delivery apps, for guests who prefer them
+  function platformLinks(cls = '') {
+    const s = set(), list = [['zomatoUrl', 'Zomato', 'zo'], ['swiggyUrl', 'Swiggy', 'sw']].filter(([k]) => /^https?:\/\//i.test(String(s[k] || '').trim()));
+    if (!list.length) return '';
+    return `<div class="plat ${cls}"><span class="plat-t">Or order on a delivery app</span><div class="plat-row">${list.map(([k, n, c]) => `<a class="plat-b ${c}" href="${esc(String(s[k]).trim())}" target="_blank" rel="noopener"><i></i>${n}${icon('ext', 'sm')}</a>`).join('')}</div></div>`;
+  }
   function cartParts() {
     const lines = cartLines(), b = cartBill(), s = set();
     const bad = lines.filter((l) => { const d = X().menuById[l.id]; return !d || !status(d).ok; }).length;
-    const closed = cart.type === 'takeaway' && s.takeaway !== false && !D.openState(s).open, paused = (s.takeaway === false && cart.type === 'takeaway') || closed;
-    const top = `<div class="seg full" role="group" aria-label="Order type"><button data-type="dine-in" aria-pressed="${cart.type === 'dine-in'}">${icon('dine', 'sm')}Dine-in</button><button data-type="takeaway" aria-pressed="${cart.type === 'takeaway'}">${icon('takeaway', 'sm')}Takeaway</button></div>
+    const online = cart.type !== 'dine-in', del = cart.type === 'delivery', what = del ? 'Delivery' : 'Takeaway';
+    const closed = online && s.takeaway !== false && !D.openState(s).open, paused = (s.takeaway === false && online) || closed;
+    const noDel = del && !delOn(), r = del ? D.reach(s, cart.addr) : null, far = !!(r && !r.ok);
+    const min = del ? D.deliveryMin(s) : 0, short = del && b.sub < min;
+    const top = `<div class="seg full" role="group" aria-label="Order type"><button data-type="dine-in" aria-pressed="${cart.type === 'dine-in'}">${icon('dine', 'sm')}Dine-in</button><button data-type="takeaway" aria-pressed="${cart.type === 'takeaway'}">${icon('takeaway', 'sm')}Takeaway</button>${delOn() || del ? `<button data-type="delivery" aria-pressed="${del}">${icon('scooter', 'sm')}Delivery</button>` : ''}</div>
       ${cart.type === 'dine-in' ? `<button class="where-row" data-act="table">${icon('table')}<span class="grow"><b>${cart.table ? `Table ${esc(cart.table)}` : 'Choose your table'}</b><small>We bring the order to your table</small></span><span class="link">Change</span></button>`
+        : del ? `<button class="where-row" data-act="addr">${icon('pin')}<span class="grow"><b>${D.addrOk(cart.addr) ? esc(addrShort(cart.addr)) : 'Add your delivery address'}</b><small>${esc(delLine(b, r))}</small></span><span class="link">${D.addrOk(cart.addr) ? 'Change' : 'Add'}</span></button>${far ? platformLinks('in-cart') : ''}`
         : `<label class="where-row">${icon('clock')}<span class="grow"><b>Pick up at the counter</b><small>We alert you when it’s ready</small></span><select class="in sm" data-pickup aria-label="Pick-up time">${[0, 15, 30, 45, 60].map((m) => `<option value="${m}" ${+cart.pickup === m ? 'selected' : ''}>${m ? `In ${m} min` : 'When ready'}</option>`).join('')}</select></label>`}`;
     const loyal = `${stampRow(b)}${pointsRow(b)}`, bill = `<div class="sum">${sumRows(b)}</div>
       <p class="fine">${b.incl ? 'Prices include GST.' : `GST ${b.rate}% is added to menu prices.`} No service charge is added.</p>
-      <div class="paym" role="radiogroup" aria-label="Payment">${pm('counter', 'store', 'At counter')}${pm('upi', 'upi', 'UPI')}${pm('card', 'card', 'Card')}</div>
-      <p class="fine pay-note">${PAYNOTE[payMethod]}</p>
-      ${paused ? `<p class="cl-bad">${closed ? `${esc(D.openLabel(s))}. Takeaway orders open again then.` : 'Takeaway orders are paused right now.'}</p>` : ''}
-      <button class="btn lg block place" data-act="place" ${bad || paused ? 'disabled' : ''}>${bad ? 'Remove unavailable dishes' : `<span>Place order</span><b>${D.money(b.total)}</b>`}</button>`;
+      <div class="paym${del ? ' del' : ''}" role="radiogroup" aria-label="Payment">${del ? pm('counter', 'cash', 'On delivery') : pm('counter', 'store', 'At counter')}${pm('upi', 'upi', 'UPI')}${pm('card', 'card', 'Card')}</div>
+      <p class="fine pay-note">${PAYNOTE[del && payMethod === 'counter' ? 'delivery' : payMethod]}</p>
+      ${paused ? `<p class="cl-bad">${closed ? `${esc(D.openLabel(s))}. ${what} orders open again then.` : `${what} orders are paused right now.`}</p>` : ''}
+      ${noDel ? '<p class="cl-bad">We are not delivering right now. Choose takeaway instead.</p>' : ''}
+      ${short && !noDel ? `<p class="cl-bad">Delivery starts at ${D.money(min)} of dishes. Add ${D.money(min - b.sub)} more.</p>` : ''}
+      ${far && !noDel ? `<p class="cl-bad">You are about ${fmtKm(r.km)} away. We deliver within ${fmtKm(r.max)}.</p>` : ''}
+      <button class="btn lg block place" data-act="place" ${bad || paused || noDel || short || far ? 'disabled' : ''}>${bad ? 'Remove unavailable dishes' : `<span>Place order</span><b>${D.money(b.total)}</b>`}</button>`;
     return { top, list: lines.map(cline).join(''), loyal, bill, bottom: loyal + bill };
   }
   function cartView() {
@@ -411,7 +516,7 @@ const Cust = (() => {
   function trackCard(o, inSheet) {
     const [k, t] = stText(o);
     const idx = o.status === 'cancelled' ? -1 : Math.max(0, STEPS.findIndex((s) => s[0] === o.status));
-    const label = (s) => (s[0] === 'served' ? (o.type === 'takeaway' ? 'Collected' : 'Served') : s[1]);
+    const label = (s) => (s[0] === 'served' ? doneWord(o) : s[0] === 'ready' && o.type === 'delivery' ? 'On the way' : s[1]);
     const running = !untilOf(o);
     return `<article class="track ${k}"${inSheet ? '' : ` data-order="${esc(o.id)}" role="button" tabindex="0" aria-label="Order ${esc(o.id)}, token ${esc(o.token || '')}"`}>
       <div class="tk">
@@ -453,7 +558,7 @@ const Cust = (() => {
     return `<div class="rows">
       ${row('href="#orders"', 'receipt', 'Your orders', 'Tokens, live status and bills')}
       ${row('href="#saved"', 'heart', 'Saved dishes', saved.length ? plural(saved.length, 'dish', 'dishes') : 'Tap the heart on any dish')}
-      ${row('data-act="mode"', cart.type === 'dine-in' ? 'dine' : 'takeaway', 'Order type', esc(whereLabel()))}
+      ${row('data-act="mode"', modeIc(), 'Order type', esc(whereLabel()))}
       ${inst !== 'installed' ? row('data-act="install"', 'install', 'Install the app', 'Order ahead from your home screen') : ''}
       ${ns !== 'unsupported' ? row('data-act="notify"', 'bell', 'Order alerts', ns === 'granted' ? 'On for this phone' : ns === 'denied' ? 'Blocked in your browser settings' : 'Get an alert when your order is ready') : ''}
       ${row('data-act="about"', 'store', 'About the café', esc(set().address))}
@@ -484,12 +589,12 @@ const Cust = (() => {
   /* ---------- render ---------- */
   function bnav(v) {
     const n = count(), act = myOrders().some(isActive);
-    const it = (k, ic, l, extra = '') => `<a href="#${k}" class="${v === k ? 'on' : ''}" ${v === k ? 'aria-current="page"' : ''}>${icon(ic)}<span>${l}</span>${extra}</a>`;
+    const it = (k, ic, l, extra = '') => `<a href="#${k}" class="${v === k ? 'on' : ''}" ${v === k ? 'aria-current="page"' : ''}>${icon(ic, v === k && k === 'home' ? 'fill' : '')}<span>${l}</span>${extra}</a>`;
     return `<nav class="c-bnav" aria-label="Main">${it('home', 'home', 'Home')}${it('menu', 'explore', 'Menu')}${it('cart', 'bag', 'Cart', n ? `<b class="nb">${n}</b>` : '')}${it('orders', 'receipt', 'Orders', act ? '<i class="nd"></i>' : '')}${it('account', 'user', me ? 'Account' : 'Sign in')}</nav>`;
   }
   function cartbar(v, L) {
     const n = count();
-    if (!n || L === 'wide' || (L === 'phone' && !['home', 'menu', 'saved'].includes(v)) || (L === 'tab' && v === 'cart')) return '';
+    if (!n || L === 'wide' || (L === 'phone' && !['home', 'menu', 'saved', 'search'].includes(v)) || (L === 'tab' && v === 'cart')) return '';
     const b = cartBill();
     return `<a class="c-cartbar" href="#cart"><span class="cb-n">${n}</span><span class="grow"><b>View cart</b><small>${D.money(b.sub)}${b.incl ? ', GST included' : ' plus GST'}</small></span>${icon('arrowR')}</a>`;
   }
@@ -501,17 +606,26 @@ const Cust = (() => {
     if (L !== 'phone' && v === 'menu') v = 'home';
     const y = window.scrollY, same = keep || (v === lastView && L === lastLayout);
     lastView = v; lastLayout = L;
-    const views = { home: L === 'phone' ? homeView : tabHome, menu: menuView, cart: cartView, orders: ordersView, account: accountView, saved: savedView };
+    const views = { home: homeView, menu: menuView, cart: cartView, orders: ordersView, account: accountView, saved: savedView, search: searchView };
     const body = (views[v] || views.home)();
+    const hs = {}; for (const el of $$('[data-hs]', root)) hs[el.dataset.hs] = el.scrollLeft;
     root.innerHTML = `<div class="capp ${L}" data-view="${v}"><div class="c-main">${body}</div>${L === 'wide' ? `<aside class="c-order${view === 'cart' ? ' focus' : ''}" aria-label="Your order">${panel()}</aside>` : ''}${L === 'phone' ? '' : rail(v)}${cartbar(v, L)}${L === 'phone' ? bnav(v) : ''}</div>`;
+    if (same) for (const el of $$('[data-hs]', root)) if (hs[el.dataset.hs]) el.scrollLeft = hs[el.dataset.hs];
+    heroDots();
     window.scrollTo(0, same ? y : 0);
+  }
+  // the banner's dots follow the slide in view
+  function heroDots() {
+    const sl = $('.h-slides', root), dots = $$('.h-dots i', root); if (!sl || !dots.length) return;
+    const i = Math.round(sl.scrollLeft / Math.max(1, sl.clientWidth));
+    dots.forEach((d, k) => d.classList.toggle('on', k === i));
   }
   // keep typing smooth: while the search box has focus only the list and counters change
   function refresh() {
     if (!root || !document.body.classList.contains('c-mode')) return;
     const a = document.activeElement;
     if (a && root.contains(a) && a.matches('[data-in=q]')) {
-      const list = $('#c-list', root); if (list) list.innerHTML = listHtml();
+      const list = $('#c-list', root); if (list) { const hs = {}; for (const el of $$('[data-hs]', list)) hs[el.dataset.hs] = el.scrollLeft; list.innerHTML = listHtml(); for (const el of $$('[data-hs]', list)) if (hs[el.dataset.hs]) el.scrollLeft = hs[el.dataset.hs]; }
       const op = $('.c-order', root); if (op) op.innerHTML = panel();
       const nav = $('.c-bnav', root); if (nav) nav.outerHTML = bnav(lastView);
       const cb = $('.c-cartbar', root), nb = cartbar(lastView, lastLayout);
@@ -585,21 +699,99 @@ const Cust = (() => {
   function openVR(startId, after) {
     VR.open({ dishes: shown().filter((x) => x.model), startId, status, getQty: qty, onAdd: (dd, k) => { if (add(dd, k) && k > 0) toast(`${dd.name} added`, 'ok', 1400); }, onClose: () => { if (after) after(); } });
   }
+  // the delivery address in the order type sheet
+  const delBox = () => { const a = cart.addr, ok = D.addrOk(a), r = D.reach(set(), a); return `<button class="where-row" data-addr>${icon('pin')}<span class="grow"><b>${ok ? esc(addrShort(a)) : 'Add your delivery address'}</b><small>${esc(ok ? delLine(cartBill(), r) : 'Detect your location or type it in')}</small></span><span class="link">${ok ? 'Change' : 'Add'}</span></button>${r.ok ? '' : `<p class="cl-bad">You are about ${fmtKm(r.km)} away. We deliver within ${fmtKm(r.max)}.</p>`}`; };
   function modeSheet() {
-    const n = set().tables || 12;
+    const n = set().tables || 12, dOn = delOn() || cart.type === 'delivery', mc = (k, ic, t, sub) => `<button class="mode-c" data-mt="${k}" aria-pressed="${cart.type === k}">${icon(ic, 'lg')}<b>${t}</b><small>${sub}</small></button>`;
     const m = modal({
       title: 'How would you like your order?', sheet: sheetish(), back: true, foot: false, cls: 'mode-sheet',
-      body: `<div class="mode-cards"><button class="mode-c" data-mt="dine-in" aria-pressed="${cart.type === 'dine-in'}">${icon('dine', 'lg')}<b>Dine-in</b><small>We bring it to your table</small></button><button class="mode-c" data-mt="takeaway" aria-pressed="${cart.type === 'takeaway'}">${icon('takeaway', 'lg')}<b>Takeaway</b><small>Collect it at the counter</small></button></div>
+      body: `<div class="mode-cards${dOn ? ' three' : ''}">${mc('dine-in', 'dine', 'Dine-in', 'We bring it to your table')}${mc('takeaway', 'takeaway', 'Takeaway', 'Collect it at the counter')}${dOn ? mc('delivery', 'scooter', 'Delivery', 'We bring it to your door') : ''}</div>
         <div data-tables ${cart.type === 'dine-in' ? '' : 'hidden'}><h3 class="sheet-sub">Your table</h3><div class="tgrid">${Array.from({ length: n }, (_, i) => `<button data-t="${i + 1}" aria-pressed="${+cart.table === i + 1}">${i + 1}</button>`).join('')}</div><p class="fine">The number is on the QR card on your table.</p></div>
-        <div data-pick ${cart.type === 'takeaway' ? '' : 'hidden'}><h3 class="sheet-sub">Pick up</h3><div class="pills">${[0, 15, 30, 45, 60].map((mm) => `<button class="pill" data-pk="${mm}" aria-pressed="${+cart.pickup === mm}">${mm ? `In ${mm} min` : 'When ready'}</button>`).join('')}</div><button class="btn block" data-done style="margin-top:18px">Done</button></div>`,
+        <div data-pick ${cart.type === 'takeaway' ? '' : 'hidden'}><h3 class="sheet-sub">Pick up</h3><div class="pills">${[0, 15, 30, 45, 60].map((mm) => `<button class="pill" data-pk="${mm}" aria-pressed="${+cart.pickup === mm}">${mm ? `In ${mm} min` : 'When ready'}</button>`).join('')}</div><button class="btn block" data-done style="margin-top:18px">Done</button></div>
+        <div data-del ${cart.type === 'delivery' ? '' : 'hidden'}><h3 class="sheet-sub">Deliver to</h3><div data-delbox>${delBox()}</div><button class="btn block" data-done style="margin-top:18px">Done</button></div>
+        ${platformLinks('in-sheet')}`,
     });
     m.el.addEventListener('click', (e) => {
       const mt = e.target.closest('[data-mt]'), t = e.target.closest('[data-t]'), pk = e.target.closest('[data-pk]');
-      if (mt) { cart.type = mt.dataset.mt; saveCart(); $$('[data-mt]', m.el).forEach((b) => b.setAttribute('aria-pressed', b === mt)); $('[data-tables]', m.el).hidden = cart.type !== 'dine-in'; $('[data-pick]', m.el).hidden = cart.type !== 'takeaway'; refresh(); }
+      if (e.target.closest('[data-addr]')) { addrSheet(() => { const bx = $('[data-delbox]', m.el); if (bx) bx.innerHTML = delBox(); }); return; }
+      if (mt) {
+        cart.type = mt.dataset.mt; saveCart(); $$('[data-mt]', m.el).forEach((b) => b.setAttribute('aria-pressed', b === mt));
+        $('[data-tables]', m.el).hidden = cart.type !== 'dine-in'; $('[data-pick]', m.el).hidden = cart.type !== 'takeaway'; $('[data-del]', m.el).hidden = cart.type !== 'delivery';
+        if (cart.type === 'delivery') { const bx = $('[data-delbox]', m.el); if (bx) bx.innerHTML = delBox(); if (!D.addrOk(cart.addr)) addrSheet(() => { const b2 = $('[data-delbox]', m.el); if (b2) b2.innerHTML = delBox(); }); }
+        refresh();
+      }
       if (t) { cart.table = +t.dataset.t; cart.type = 'dine-in'; cart.tableAt = Date.now(); saveCart(); m.close(); refresh(); toast(`Ordering to Table ${cart.table}`); }
       if (pk) { cart.pickup = +pk.dataset.pk; saveCart(); $$('[data-pk]', m.el).forEach((b) => b.setAttribute('aria-pressed', b === pk)); refresh(); }
       if (e.target.closest('[data-done]')) m.close();
     });
+  }
+  // a street address from an OpenStreetMap reverse lookup
+  function osmLine(j) {
+    const a = (j && j.address) || {}, road = a.road || a.pedestrian || a.residential || '';
+    const parts = [a.house_number && road ? `${a.house_number} ${road}` : road, a.neighbourhood || a.quarter || '', a.suburb || '', a.city || a.town || a.village || a.county || '', a.postcode || ''];
+    const out = [...new Set(parts.map((x) => String(x).trim()).filter(Boolean))].join(', ');
+    return out || (j && j.display_name ? String(j.display_name).split(',').slice(0, 5).map((x) => x.trim()).join(', ') : '');
+  }
+  function addrSheet(then) {
+    const a = Object.assign({}, cart.addr || {}), s = set();
+    if (!a.name && me) a.name = me.name || '';
+    if (!a.phone && me) a.phone = me.phone;
+    let pt = D.hasPoint(a) ? { lat: a.lat, lng: a.lng, acc: a.acc } : null, src = a.src || '', busy = false;
+    const reachTxt = () => { const r = D.reach(s, pt); return r.km == null ? '' : r.ok ? `About ${fmtKm(r.km)} from us.` : `About ${fmtKm(r.km)} from us. We deliver within ${fmtKm(r.max)}.`; };
+    const m = modal({
+      title: 'Delivery address', sheet: sheetish(), back: true, foot: false, cls: 'addr-sheet',
+      body: `<button type="button" class="loc-btn" data-locate>${icon('locate')}<span class="grow"><b>Detect my location</b><small data-locst role="status">${pt ? `Location saved${pt.acc ? `, within about ${esc(pt.acc)} m` : ''}` : 'Fills in the street for you'}</small></span>${icon('chevR', 'sm')}</button>
+        <form class="addr-f" data-addrf novalidate>
+          <label class="field"><span>House, flat or floor</span><input class="in" name="flat" maxlength="80" autocomplete="address-line1" placeholder="Flat 4B, 2nd floor, Rose Apartments" value="${esc(a.flat || '')}"></label>
+          <label class="field"><span>Street and area</span><textarea class="in" name="line" rows="2" maxlength="160" autocomplete="street-address" placeholder="Street, area, city and PIN code">${esc(a.line || '')}</textarea></label>
+          <label class="field"><span>Landmark (optional)</span><input class="in" name="landmark" maxlength="80" placeholder="Opposite the park gate" value="${esc(a.landmark || '')}"></label>
+          <div class="field-2"><label class="field"><span>Your name</span><input class="in" name="name" maxlength="40" autocomplete="name" value="${esc(a.name || '')}"></label>
+          <label class="field"><span>Mobile number</span><span class="in-pre"><b>+91</b><input class="in" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="14" placeholder="98765 43210" value="${esc(a.phone || '')}"></span></label></div>
+          <p class="fine" data-reach>${esc(reachTxt())}</p>
+          <p class="field-err" data-err role="alert"></p>
+          <button class="btn lg block" type="submit">Save address</button>
+          <p class="fine osm" data-osm ${src === 'osm' ? '' : 'hidden'}>Street from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Check it before you save.</p>
+        </form>`,
+    });
+    const f = $('form', m.el), st = $('[data-locst]', m.el), lb = $('[data-locate]', m.el);
+    const say = (t) => { st.textContent = t; };
+    lb.addEventListener('click', async () => {
+      if (busy) return;
+      if (!navigator.geolocation) { say('This browser can’t share your location. Type the address below.'); return; }
+      if (window.isSecureContext === false) { say('Location needs a secure (https) page. Type the address below.'); return; }
+      busy = true; lb.classList.add('busy'); say('Finding you…');
+      let pos = null;
+      try { pos = await new Promise((ok, no) => navigator.geolocation.getCurrentPosition(ok, no, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 })); }
+      catch (e) { busy = false; lb.classList.remove('busy'); say(e && e.code === 1 ? 'Location is off for this site. Allow it in your browser, or type the address below.' : 'Couldn’t find your location. Type the address below.'); return; }
+      pt = { lat: pos.coords.latitude, lng: pos.coords.longitude, acc: Math.round(pos.coords.accuracy || 0) };
+      $('[data-reach]', m.el).textContent = reachTxt();
+      say(`Found you${pt.acc ? `, within about ${pt.acc} m` : ''}. Looking up the street…`);
+      try {
+        const ctl = typeof AbortController === 'function' ? new AbortController() : null, tm = setTimeout(() => ctl && ctl.abort(), 9000);
+        const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=18&accept-language=en&lat=${pt.lat.toFixed(6)}&lon=${pt.lng.toFixed(6)}`, ctl ? { signal: ctl.signal } : {});
+        clearTimeout(tm);
+        const line = r.ok ? osmLine(await r.json()) : '';
+        if (line) { f.line.value = line; src = 'osm'; $('[data-osm]', m.el).hidden = false; say(`Found you${pt.acc ? `, within about ${pt.acc} m` : ''}. Add your house or flat number.`); if (!f.flat.value) f.flat.focus(); }
+        else say('Found you. Type the street below.');
+      } catch (e) { say('Found you, but couldn’t look up the street. Type it below.'); }
+      busy = false; lb.classList.remove('busy');
+    });
+    f.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const err = $('[data-err]', f), v = (k) => String(f[k].value || '').trim();
+      $$('.in', f).forEach((i) => i.classList.remove('err'));
+      const bad = (k, t) => { err.textContent = t; f[k].classList.add('err'); f[k].focus(); };
+      if (!v('flat')) return bad('flat', 'Add your house, flat or floor.');
+      if (v('line').length < 3) return bad('line', 'Add your street and area.');
+      if (v('name').length < 2) return bad('name', 'Add the name to ask for at the door.');
+      if (!D.cleanPhone(v('phone'))) return bad('phone', 'Enter a 10-digit mobile number, so the rider can call.');
+      cart.addr = Object.assign(D.cleanAddr(Object.assign({ flat: v('flat'), line: v('line'), landmark: v('landmark'), name: v('name'), phone: v('phone') }, pt || {})), src ? { src } : {});
+      saveCart(); m.close(); refresh();
+      const r = D.reach(s, cart.addr);
+      if (!r.ok) toast(`You are about ${fmtKm(r.km)} away. We deliver within ${fmtKm(r.max)}.`, 'warn', 5000);
+      else if (then) then();
+    });
+    setTimeout(() => { const i = f[a.flat ? 'line' : 'flat']; if (i && !a.flat) i.focus({ preventScroll: true }); }, 80);
   }
   function filterSheet() {
     const m = modal({
@@ -677,14 +869,15 @@ const Cust = (() => {
   async function createOrder(pay) {
     const s = set(), lines = cartLines(), b = cartBill();
     const { no, token } = await D.api.nextNo();
-    const now = Date.now(), ids = D.orderIds(no, s.prefix || 'VC', now), takeaway = cart.type === 'takeaway';
+    const now = Date.now(), ids = D.orderIds(no, s.prefix || 'VC', now), takeaway = cart.type === 'takeaway', addr = cart.type === 'delivery' ? D.cleanAddr(cart.addr) : null;
     const order = Object.assign({
-      id: ids.id, no, inv: ids.inv, token, createdAt: now, table: takeaway ? null : cart.table, type: cart.type,
-      source: 'portal', customer: who(), phone: me ? me.phone : null, custName: me ? me.name || '' : '',
+      id: ids.id, no, inv: ids.inv, token, createdAt: now, table: cart.type === 'dine-in' ? cart.table : null, type: cart.type,
+      source: 'portal', customer: who(), phone: me ? me.phone : addr ? addr.phone || null : null, custName: me ? me.name || '' : addr ? addr.name : '',
       items: lines.map((l) => ({ id: l.id, name: l.name, price: l.price, base: l.base, qty: l.qty, note: l.note, veg: l.veg, model: l.model, ex: l.ex })),
       status: 'new', log: [{ s: 'new', at: now }], use: D.consumption(cart.lines, X().menuById), pay, note: '',
       pickupAt: takeaway && +cart.pickup ? now + cart.pickup * 60000 : null,
     }, b);
+    if (addr) order.addr = addr;
     if (me) {
       order.earn = D.earnFor(b.total, s); order.stamps = D.stampsFor(b.total, s);
       if (b.stampUse) { order.stampUse = 1; order.stampOff = b.stampOff; }
@@ -698,8 +891,14 @@ const Cust = (() => {
     const lines = cartLines();
     if (!lines.length) return false;
     if (cart.type === 'dine-in' && !cart.table) { toast('Choose your table first', 'warn'); modeSheet(); return false; }
-    if (cart.type === 'takeaway' && set().takeaway === false) { toast('Takeaway orders are paused right now', 'warn'); return false; }
-    if (cart.type === 'takeaway' && !D.openState(set()).open) { toast(D.openLabel(set()), 'warn'); return false; }
+    if (cart.type !== 'dine-in' && set().takeaway === false) { toast(`${cart.type === 'delivery' ? 'Delivery' : 'Takeaway'} orders are paused right now`, 'warn'); return false; }
+    if (cart.type !== 'dine-in' && !D.openState(set()).open) { toast(D.openLabel(set()), 'warn'); return false; }
+    if (cart.type === 'delivery') {
+      if (!delOn()) { toast('We are not delivering right now', 'warn'); return false; }
+      if (!D.addrOk(cart.addr)) { addrSheet(() => place()); return false; }
+      const min = D.deliveryMin(set()); if (cartBill().sub < min) { toast(`Delivery starts at ${D.money(min)} of dishes`, 'warn'); return false; }
+      const r = D.reach(set(), cart.addr); if (!r.ok) { toast(`We deliver within ${fmtKm(r.max)}`, 'warn'); return false; }
+    }
     for (const l of lines) { const st = status(X().menuById[l.id]); if (!st.ok) { toast(`${l.name}: ${st.label}`, 'warn'); refresh(); return false; } }
     const need = D.consumption(cart.lines, X().menuById), sm = X().stockMap;
     for (const ing in need) if (sm[ing] && sm[ing].qty < need[ing] - 1e-9) { toast('Some dishes just ran out. Please check your cart.', 'warn'); refresh(); return false; }
@@ -791,9 +990,9 @@ const Cust = (() => {
         <h3 class="sheet-sub">${plural(items(o), 'item')}</h3>
         <div class="o-items">${(o.items || []).map((l) => `<div class="oi"><span class="oi-q">${l.qty}×</span><span class="grow"><b>${esc(l.name)}</b>${(l.ex || []).length ? `<small>${esc(l.ex.map((x) => x.name).join(', '))}</small>` : ''}${l.note ? `<small class="note">${esc(l.note)}</small>` : ''}</span><b class="money">${D.money(Math.round(l.price * 100) * l.qty)}</b></div>`).join('')}</div>
         ${done ? `<h3 class="sheet-sub">Your bill</h3>${Invoice.lines(o, set())}` : `<div class="sum">${sumRows(o)}</div><p class="fine">Your GST bill appears here once the order is paid.</p>`}
-        <p class="fine">${esc(o.id)} · ${esc(when(o.createdAt))} · ${esc(whereOf(o))}${o.pickupAt ? ` · pick up around ${D.time12(o.pickupAt)}` : ''}</p>`;
+        <p class="fine">${esc(o.id)} · ${esc(when(o.createdAt))} · ${esc(whereOf(o))}${o.pickupAt ? ` · pick up around ${D.time12(o.pickupAt)}` : ''}${o.type === 'delivery' && o.addr ? ` · to ${esc(D.addrText(o.addr))}` : ''}</p>`;
       const unpaid = o.status !== 'cancelled' && (p.status === 'unpaid' || (p.status === 'pending' && !p.claimed));
-      m.foot.innerHTML = `<button class="btn ghost sm" data-o="counter">${icon('qr', 'sm')}Show at counter</button>
+      m.foot.innerHTML = `${o.type === 'delivery' ? '' : `<button class="btn ghost sm" data-o="counter">${icon('qr', 'sm')}Show at counter</button>`}
         ${done ? `<button class="btn ghost sm" data-o="bill">${icon('download', 'sm')}Bill</button>` : ''}
         <button class="btn ghost sm" data-o="again">${icon('refresh', 'sm')}Order again</button>
         ${unpaid ? `<button class="btn sm" data-o="pay">Pay now</button>` : ''}`;
@@ -825,8 +1024,8 @@ const Cust = (() => {
   }
   function readyAlert(o) {
     modal({
-      title: `Token ${o.token || ''} is ready`, cls: 'ready-alert',
-      body: `<div class="ra"><span class="ra-ic">${icon('done')}</span><small>Token</small><div class="big-tok">${esc(o.token || '')}</div><h3>${o.type === 'takeaway' ? 'Your order is ready to collect' : 'Your order is ready'}</h3><p>${esc(msgOf(o))}</p></div>`,
+      title: o.type === 'delivery' ? `Token ${o.token || ''} is on the way` : `Token ${o.token || ''} is ready`, cls: 'ready-alert',
+      body: `<div class="ra"><span class="ra-ic">${icon('done')}</span><small>Token</small><div class="big-tok">${esc(o.token || '')}</div><h3>${o.type === 'takeaway' ? 'Your order is ready to collect' : o.type === 'delivery' ? 'Your order is on the way' : 'Your order is ready'}</h3><p>${esc(msgOf(o))}</p></div>`,
       actions: [{ label: 'View order', cls: 'ghost', onClick: () => { setTimeout(() => orderSheet(o.id), 30); } }, { label: 'OK', cls: '' }],
     });
   }
@@ -886,7 +1085,7 @@ const Cust = (() => {
     });
   }
   function onReady(o) {
-    const title = `Token ${o.token || ''} is ready`;
+    const title = o.type === 'delivery' ? `Token ${o.token || ''} is on the way` : `Token ${o.token || ''} is ready`;
     UI.chime('ready'); UI.vibrate([220, 90, 220, 90, 420]);
     UI.sysNotify(title, msgOf(o), 'ready-' + o.id);
     UI.flashTitle(title);
@@ -908,7 +1107,7 @@ const Cust = (() => {
         if (prev !== o.status) {
           if (o.status === 'ready') onReady(o);
           else if (o.status === 'preparing') toast(`Token ${o.token}: the kitchen is preparing your order`, 'info', 3200);
-          else if (o.status === 'served') toast(o.type === 'takeaway' ? 'Collected. Enjoy!' : 'Served. Enjoy your meal!', 'ok', 3000);
+          else if (o.status === 'served') toast(o.type === 'takeaway' ? 'Collected. Enjoy!' : o.type === 'delivery' ? 'Delivered. Enjoy!' : 'Served. Enjoy your meal!', 'ok', 3000);
           else if (o.status === 'cancelled') { toast(`Order ${o.id} was cancelled. Please ask the staff.`, 'warn', 5000); UI.vibrate(200); }
         }
         if (prevPay !== pay && pay === 'paid') onPaid(o);
@@ -941,6 +1140,7 @@ const Cust = (() => {
   function onClick(e) {
     const t = e.target, g = (s) => t.closest(s);
     let el;
+    if (view === 'search' && q.trim() && g('[data-inc],[data-open]')) remember(q);
     if ((el = g('[data-inc]'))) { add(X().menuById[el.dataset.inc], 1); return; }
     if ((el = g('[data-dec]'))) { add(X().menuById[el.dataset.dec], -1); return; }
     if ((el = g('[data-linc]'))) return bumpLine(el.dataset.linc, 1);
@@ -950,6 +1150,15 @@ const Cust = (() => {
     if ((el = g('[data-rate]'))) { const [rid, k] = el.dataset.rate.split(':'); return rateSheet(rid, +k); }
     if ((el = g('[data-order]'))) return orderSheet(el.dataset.order);
     if ((el = g('[data-note]'))) return noteSheet(el.dataset.note);
+    if ((el = g('[data-recent]'))) return setQuery(el.dataset.recent);
+    if ((el = g('[data-recent-x]'))) { forget(el.dataset.recentX); return setQuery(q); }
+    if ((el = g('[data-find]'))) return setQuery(el.dataset.find);
+    if ((el = g('[data-cat]')) && view === 'home') {
+      cat = el.dataset.cat === cat ? 'All' : el.dataset.cat;
+      render(true);
+      const ch = $('.h-cats', root); if (ch && cat !== 'All') window.scrollTo({ top: Math.max(0, ch.getBoundingClientRect().top + window.scrollY - 12), behavior: UI.reduceMotion() ? 'auto' : 'smooth' });
+      return;
+    }
     if ((el = g('[data-cat]'))) {
       cat = el.dataset.cat; q = '';
       if (view !== 'home' && view !== 'menu') { location.hash = 'home'; return; }
@@ -957,11 +1166,15 @@ const Cust = (() => {
       const list = $('#c-list', root); if (list && layout() !== 'phone') window.scrollTo({ top: Math.max(0, list.getBoundingClientRect().top + window.scrollY - 90), behavior: UI.reduceMotion() ? 'auto' : 'smooth' });
       return;
     }
-    if ((el = g('[data-type]'))) { cart.type = el.dataset.type; if (cart.type === 'dine-in') cart.tableAt = Date.now(); saveCart(); refresh(); return; }
+    if ((el = g('[data-type]'))) { cart.type = el.dataset.type; if (cart.type === 'dine-in') cart.tableAt = Date.now(); saveCart(); refresh(); if (cart.type === 'delivery' && !D.addrOk(cart.addr)) addrSheet(); return; }
     if ((el = g('[data-pm]')) && root.contains(el)) { payMethod = el.dataset.pm; refresh(); return; }
     if (!(el = g('[data-act]'))) return;
     const a = el.dataset.act;
-    if (a === 'mode' || a === 'table') modeSheet();
+    if (a === 'search') { searchFrom = location.hash || '#home'; location.hash = 'search'; }
+    else if (a === 'search-cancel') leaveSearch();
+    else if (a === 'recent-clear') { forget(); setQuery(q); }
+    else if (a === 'mode' || a === 'table') modeSheet();
+    else if (a === 'addr') addrSheet();
     else if (a === 'filter') filterSheet();
     else if (a === 'veg') { vegOnly = !vegOnly; refresh(); }
     else if (a === 'clear') { q = ''; cat = 'All'; vegOnly = false; sortBy = 'menu'; render(true); }
@@ -977,6 +1190,16 @@ const Cust = (() => {
     else if (a === 'place') place(el);
     else if (a === 'call') callSheet();
   }
+  // the search field and the list under it change together; typing keeps the cursor where it is
+  function setQuery(t) {
+    q = String(t || '');
+    const inp = $('[data-in=q]', root); if (inp && inp.value !== q) inp.value = q;
+    const list = $('#c-list', root); if (list) list.innerHTML = listHtml();
+  }
+  function leaveSearch() {
+    q = '';
+    if (searchFrom) { searchFrom = ''; history.back(); } else location.replace('#home');
+  }
   function onInput(e) {
     if (e.target.matches('[data-in=q]')) { q = e.target.value; const list = $('#c-list', root); if (list) list.innerHTML = listHtml(); $$('[data-cat]', root).forEach((b) => b.setAttribute('aria-pressed', b.dataset.cat === cat && !q.trim())); }
   }
@@ -987,7 +1210,12 @@ const Cust = (() => {
     if (t.matches('[data-usereward]')) { cart.useReward = t.checked; saveCart(); refresh(); }
   }
   function onSubmit(e) { const f = e.target.closest('[data-signin]'); if (f) { e.preventDefault(); doSignIn(f); } }
-  function onKey(e) { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.track[data-order]')) { e.preventDefault(); orderSheet(e.target.dataset.order); } }
+  function onKey(e) {
+    if (e.key === 'Enter' && e.target.matches('.sx [data-in=q]')) { e.preventDefault(); remember(q); e.target.blur(); return; }
+    if (e.key === 'Escape' && view === 'search') { leaveSearch(); return; }
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.track[data-order]')) { e.preventDefault(); orderSheet(e.target.dataset.order); }
+  }
+  function onScroll(e) { if (e.target && e.target.classList && e.target.classList.contains('h-slides')) heroDots(); }
 
   /* ---------- public ---------- */
   function mount(el) { root = el; }
@@ -995,13 +1223,18 @@ const Cust = (() => {
   function show(v, opts = {}) {
     document.body.classList.add('c-mode');
     root.onclick = onClick; root.oninput = onInput; root.onchange = onChange; root.onsubmit = onSubmit; root.onkeydown = onKey;
+    if (!root.dataset.hsOn) { root.dataset.hsOn = '1'; root.addEventListener('scroll', onScroll, true); }
     if (opts.table) { cart.table = opts.table; cart.type = 'dine-in'; cart.tableAt = Date.now(); cart.scan = { table: opts.table, at: Date.now() }; saveCart(); }
-    if (opts.online) { cart.type = 'takeaway'; saveCart(); }
+    if (opts.online && (cart.type === 'dine-in' || (cart.type === 'delivery' && !delOn()))) { cart.type = 'takeaway'; saveCart(); }
     if (VR.isOpen()) VR.close();
-    view = ['home', 'menu', 'cart', 'orders', 'account', 'saved'].includes(v) ? v : 'home';
+    const was = view;
+    view = ['home', 'menu', 'cart', 'orders', 'account', 'saved', 'search'].includes(v) ? v : 'home';
+    if (view !== 'search') { if (was === 'search') q = ''; searchFrom = view === was ? searchFrom : ''; }
     // stamps the staff added by hand live on the guest's account: fetch them again when the card is on screen
     if (me && (view === 'account' || view === 'cart' || view === 'home')) loadMe();
     render();
+    if (opts.online && !D.safeLS.get(MDK)) { D.safeLS.set(MDK, '1'); setTimeout(() => { if (view === 'home' && document.body.classList.contains('c-mode') && !UI.isOpen()) modeSheet(); }, 400); }
+    if (view === 'search' && was !== 'search') setTimeout(() => { const i = $('.sx [data-in=q]', root); if (i) i.focus({ preventScroll: true }); }, 60);
     startTicker();
   }
   function onData() {
@@ -1039,13 +1272,15 @@ const Invoice = (() => {
       <table><tbody><tr><td>Invoice</td><td class="r">${esc(o.inv || o.id)}</td></tr><tr><td>Order</td><td class="r">${esc(o.id)}</td></tr>
       ${o.token ? `<tr><td>Token</td><td class="r"><b>${esc(o.token)}</b></td></tr>` : ''}
       <tr><td>Date</td><td class="r">${new Date(o.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}</td></tr>
-      <tr><td>${o.type === 'takeaway' ? 'Takeaway' : 'Table'}</td><td class="r">${esc(o.table || '-')}</td></tr>
-      ${cust ? `<tr><td>Customer</td><td class="r">${cust}</td></tr>` : ''}</tbody></table>
+      <tr><td>${o.type === 'takeaway' ? 'Takeaway' : o.type === 'delivery' ? 'Delivery' : 'Table'}</td><td class="r">${o.type === 'delivery' ? '' : esc(o.table || '-')}</td></tr>
+      ${cust ? `<tr><td>Customer</td><td class="r">${cust}</td></tr>` : ''}
+      ${o.type === 'delivery' && o.addr ? `<tr><td colspan="2" class="small">Deliver to ${esc(o.addr.name || o.custName || 'the guest')}: ${esc(D.addrText(o.addr))}</td></tr>` : ''}</tbody></table>
       <div class="hr"></div>
       <table><tbody>${(o.items || []).map((l) => `<tr><td>${esc(l.name)}${(l.ex || []).map((x) => `<br><span class="small">+ ${esc(x.name)}</span>`).join('')}<br><span class="small">${l.qty} x ${(+l.price).toFixed(2)}</span></td><td class="r">${r2(Math.round(l.price * 100) * l.qty)}</td></tr>`).join('')}</tbody></table>
       <div class="hr"></div>
       <table><tbody><tr><td>Sub total</td><td class="r">${r2(o.sub)}</td></tr>
       ${D.discParts(o).map(([t, v]) => `<tr><td>${esc(t)}</td><td class="r">-${r2(v)}</td></tr>`).join('')}
+      ${o.fee ? `<tr><td>Delivery charge</td><td class="r">${r2(o.fee)}</td></tr>` : ''}
       <tr><td>Taxable value</td><td class="r">${r2(o.taxable)}</td></tr>
       <tr><td>CGST @${o.rate / 2}%</td><td class="r">${r2(o.cgst)}</td></tr><tr><td>SGST @${o.rate / 2}%</td><td class="r">${r2(o.sgst)}</td></tr>
       ${o.round ? `<tr><td>Round off</td><td class="r">${r2(o.round)}</td></tr>` : ''}

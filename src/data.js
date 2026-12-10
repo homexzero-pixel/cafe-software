@@ -15,18 +15,21 @@ const Data = (() => {
     opensAt: '', closesAt: '', closedOn: [],
     // stamp card: a stamp for every stampMin (₹) on the bill (0 = every order), at most stampMax per order;
     // stampGoal stamps win a reward of up to stampValue (₹) off; stampDays without a stamp clears a part-filled card (0 = never)
-    stamps: true, stampMin: 200, stampMax: 1, stampGoal: 8, stampValue: 150, stampReward: 'A free coffee or dessert, up to ₹150', stampDays: 0,
+    stamps: true, stampMin: 200, stampMax: 1, stampGoal: 8, stampValue: 150, stampReward: 'A free dessert or snack, up to ₹150', stampDays: 0,
     loyalty: false, earnPer: 20, minRedeem: 50, // points (off by default): 1 point for every ₹20 paid, 1 point = ₹1 off
     waitAlert: 15, // minutes before a waiting ticket turns red
     suppliers: [], // [{ name, phone }]: the WhatsApp number a supplier's purchase orders go to
+    // delivery from the online app: a charge (₹, before GST) unless the item total reaches deliveryFree (₹, 0 = always
+    // charged), a minimum item total (₹), and how far the café delivers (km from lat, lng; no limit without a location or at 0)
+    delivery: true, deliveryFee: 40, deliveryFree: 499, deliveryMin: 199, deliveryKm: 5, lat: null, lng: null,
+    // the café's pages on the delivery apps, shown to online guests (empty hides a button); replace them with your own pages
+    zomatoUrl: 'https://www.zomato.com/', swiggyUrl: 'https://www.swiggy.com/',
   };
   const CATEGORIES = ['Coffee', 'Tea & coolers', 'Breakfast', 'Healthy bowls', 'South Indian', 'Indian classics', 'Sandwiches & wraps', 'Mains', 'Soups & salads', 'Street food', 'Snacks', 'Bakery', 'Desserts'];
   const ALLERGENS = ['Milk', 'Gluten', 'Egg', 'Nuts', 'Peanuts', 'Soy', 'Sesame', 'Fish'];
   // shared add-ons: [name, price (₹), recipe per serving]
   const EX = {
-    shot: ['Extra espresso shot', 40, { beans: 9 }], oat: ['Oat milk', 50, { oatmilk: 150 }], vanilla: ['Vanilla syrup', 30, { syrup: 15 }],
-    hazel: ['Hazelnut syrup', 30, { syrup: 15 }], decoction: ['Extra decoction', 20, { filter: 7 }], jaggery: ['Jaggery instead of sugar', 10, {}],
-    bunmaska: ['Bun maska on the side', 60, { bread: 2, butter: 15 }], mango: ['Extra mango pulp', 40, { mango: 40 }],
+    oat: ['Oat milk', 50, { oatmilk: 150 }],
     jam: ['Butter and jam', 30, { butter: 10 }], chocfill: ['Chocolate filling', 40, { choc: 20 }], scoop: ['Scoop of ice cream', 60, { icecream: 60 }],
     maple: ['Extra maple syrup', 30, { maple: 20 }], avo: ['Extra avocado', 70, { avocado: 0.5 }], cheese: ['Extra cheese slice', 30, { cheese: 1 }],
     fries: ['Side of fries', 90, { potato: 150, oil: 30 }], mozz: ['Extra cheese', 60, { mozzarella: 40 }], garlic: ['Garlic bread', 70, { bread: 2, butter: 10 }],
@@ -43,18 +46,10 @@ const Data = (() => {
   // dishes: name, category, price (₹ before GST), was (₹ before the offer, optional), veg, 3D model (optional), photo (a file in dishes/, optional),
   // kcal, prep (min), size, serving hours, desc, inside (what guests read), allergens, recipe per serving (ingredient units), labels, add-ons
   const M = [
-    // Coffee
-    { id: 'cappuccino', name: 'Cappuccino', category: 'Coffee', price: 180, veg: true, model: 'cappuccino', kcal: 120, prep: 5, size: '220 ml', desc: 'Double ristretto, velvety milk and heart latte art.', inside: 'Double ristretto, steamed milk, cocoa dust', allergens: ['Milk'], recipe: { beans: 18, milk: 150, sugar: 8 }, tags: ['Bestseller'], extras: ['shot', 'oat', 'vanilla', 'hazel'] },
-    { id: 'filter-kaapi', name: 'Filter Kaapi', category: 'Coffee', price: 90, veg: true, model: 'filterCoffee', kcal: 90, prep: 4, size: '150 ml', desc: 'Chicory decoction and boiled milk, poured high in a steel davara.', inside: 'Filter decoction with chicory, boiled milk, sugar', allergens: ['Milk'], recipe: { filter: 14, milk: 120, sugar: 10 }, tags: [], extras: ['decoction', 'jaggery'] },
-    { id: 'cold-coffee', name: 'Cold Coffee', category: 'Coffee', price: 210, was: 240, veg: true, model: 'coldCoffee', kcal: 290, prep: 5, size: '350 ml', desc: 'Blended espresso and milk, whipped cream, chocolate drizzle.', inside: 'Espresso, chilled milk, vanilla ice cream, whipped cream, chocolate sauce', allergens: ['Milk'], recipe: { beans: 18, milk: 220, sugar: 20, cream: 30, choc: 15, icecream: 40 }, tags: [], extras: ['shot', 'scoop', 'cream'] },
-    // Tea & coolers
-    { id: 'kulhad-chai', name: 'Masala Kulhad Chai', category: 'Tea & coolers', price: 60, veg: true, model: 'masalaChai', kcal: 110, prep: 6, size: '150 ml', desc: 'Ginger, cardamom and clove, brewed strong. Rusk on the side.', inside: 'Assam CTC tea, milk, ginger, cardamom, clove', allergens: ['Milk', 'Gluten'], recipe: { tea: 8, milk: 120, sugar: 10 }, tags: ['Bestseller'], extras: ['jaggery', 'bunmaska'] },
-    { id: 'mango-lassi', name: 'Mango Lassi', category: 'Tea & coolers', price: 150, veg: true, model: 'mangoLassi', kcal: 260, prep: 4, size: '300 ml', desc: 'Alphonso pulp and thick curd, saffron and pistachio on top.', inside: 'Alphonso mango pulp, thick curd, saffron, pistachio', allergens: ['Milk', 'Nuts'], recipe: { mango: 120, curd: 150, sugar: 15 }, tags: [], extras: ['mango'] },
     // Breakfast (served all day)
     { id: 'pancakes', name: 'Blueberry Pancakes', category: 'Breakfast', price: 240, veg: false, model: 'pancakes', photo: 'blueberry-pancakes', kcal: 560, prep: 10, size: '3 pieces', desc: 'Fluffy buttermilk stack with blueberry compote, whipped cream and lemon zest.', inside: 'Buttermilk batter with egg, blueberry compote, whipped cream, maple syrup, butter, lemon zest', allergens: ['Gluten', 'Milk', 'Egg'], recipe: { 'pancake-mix': 150, eggs: 2, milk: 120, butter: 15, maple: 30, blueberry: 15, cream: 20 }, tags: ['Contains egg'], extras: ['maple', 'scoop'] },
     { id: 'french-toast', name: 'Brioche French Toast', category: 'Breakfast', price: 230, veg: false, model: '', photo: 'french-toast', kcal: 540, prep: 10, size: '2 slices', desc: 'Thick brioche soaked in vanilla custard and pan-fried golden, with berries and maple syrup.', inside: 'Brioche, egg and milk custard, strawberries, blueberries, whipped cream, maple syrup', allergens: ['Gluten', 'Milk', 'Egg'], recipe: { bread: 2, eggs: 2, milk: 60, fruit: 60, cream: 25, maple: 20, butter: 10 }, tags: ['Contains egg'], extras: ['maple', 'scoop'] },
     { id: 'waffles', name: 'Belgian Waffles', category: 'Breakfast', price: 250, was: 280, veg: false, model: '', photo: 'waffles-with-maple-syrup', kcal: 560, prep: 12, size: '2 waffles', desc: 'Crisp outside and soft inside, with maple syrup, whipped cream and fresh berries.', inside: 'Waffle batter with egg, maple syrup, whipped cream, strawberries, blueberries, raspberries', allergens: ['Gluten', 'Milk', 'Egg'], recipe: { 'pancake-mix': 140, eggs: 1, milk: 100, butter: 15, maple: 25, fruit: 50, cream: 25 }, tags: ['Contains egg'], extras: ['maple', 'scoop', 'fruit'] },
-    { id: 'avocado-toast', name: 'Avocado Toast', category: 'Breakfast', price: 260, veg: true, model: 'avocadoToast', kcal: 380, prep: 8, size: '2 slices', desc: 'Sourdough, smashed avocado, cherry tomato and chilli flakes.', inside: 'Sourdough, smashed avocado, cherry tomato, chilli flakes, herbs', allergens: ['Gluten'], recipe: { bread: 2, avocado: 1, tomato: 40, herbs: 3 }, tags: [], extras: ['avo', 'cheese'] },
     { id: 'avo-egg-toast', name: 'Avocado Toast with Poached Egg', category: 'Breakfast', price: 310, veg: false, model: '', photo: 'avocado-toast', kcal: 460, prep: 10, size: '1 large slice', desc: 'Smashed avocado on toasted sourdough with a soft poached egg, chilli flakes and microgreens.', inside: 'Sourdough, avocado, poached egg, lemon, chilli flakes, microgreens', allergens: ['Gluten', 'Egg'], recipe: { bread: 2, avocado: 1, eggs: 1, herbs: 3 }, tags: ['Contains egg', 'High protein'], extras: ['poached', 'avo', 'cheese'] },
     { id: 'cheese-omelette', name: 'Cheese Omelette', category: 'Breakfast', price: 190, veg: false, model: '', photo: 'cheese-omelette', kcal: 420, prep: 8, size: '3 eggs', desc: 'Fluffy three-egg omelette folded over melted cheddar, with chives.', inside: 'Eggs, cheddar, butter, chives, black pepper', allergens: ['Egg', 'Milk'], recipe: { eggs: 3, cheese: 1, butter: 10, herbs: 1 }, tags: ['Contains egg', 'High protein'], extras: ['toast', 'cheese', 'sausage'] },
     { id: 'masala-omelette', name: 'Masala Omelette', category: 'Breakfast', price: 170, veg: false, model: '', photo: 'masala-omelette', kcal: 360, prep: 8, size: '3 eggs', desc: 'Three eggs whisked with onion, tomato, green chilli and coriander, cooked thin and folded.', inside: 'Eggs, onion, tomato, green chilli, coriander, turmeric', allergens: ['Egg'], recipe: { eggs: 3, onion: 40, tomato: 30, herbs: 2, oil: 10 }, tags: ['Contains egg', 'Spicy'], extras: ['toast', 'cheese'] },
@@ -85,7 +80,6 @@ const Data = (() => {
     { id: 'chole-bhature', name: 'Chole Bhature', category: 'Indian classics', price: 190, veg: true, model: '', photo: 'chole-bhature', kcal: 760, prep: 12, size: '2 bhature', desc: 'Spicy Punjabi chickpea curry with two puffed bhature, onion, lemon and green chilli.', inside: 'Chickpeas, onion, tomato, chole masala, bhature, onion, lemon, green chilli', allergens: ['Gluten', 'Milk'], recipe: { chana: 180, maida: 150, curd: 30, oil: 60, onion: 30 }, tags: ['Spicy'], extras: ['bhatura', 'curd'] },
     { id: 'puri-bhaji', name: 'Puri Bhaji', category: 'Indian classics', price: 150, veg: true, model: '', photo: 'puri-bhaji', kcal: 620, prep: 10, size: '4 puris', from: '07:00', to: '12:00', desc: 'Four puffed whole-wheat puris with a mild potato bhaji.', inside: 'Wheat flour puris, potato bhaji with turmeric, mustard seeds and curry leaves', allergens: ['Gluten'], recipe: { atta: 120, potato: 180, oil: 60, onion: 20 }, tags: [], extras: ['puri', 'curd'] },
     // Sandwiches & wraps
-    { id: 'club-sandwich', name: 'Veg Club Sandwich', category: 'Sandwiches & wraps', price: 220, veg: true, model: 'vegClub', kcal: 450, prep: 10, size: '3 layers', desc: 'Triple-decker with paneer, cheese, cucumber, tomato and lettuce.', inside: 'White bread, paneer, cheese, cucumber, tomato, lettuce', allergens: ['Gluten', 'Milk'], recipe: { bread: 3, paneer: 60, cheese: 1, tomato: 50, lettuce: 25, butter: 10 }, tags: [], extras: ['fries', 'cheese'] },
     { id: 'chicken-club', name: 'Chicken Club Sandwich', category: 'Sandwiches & wraps', price: 290, veg: false, model: '', photo: 'club-sandwich', kcal: 640, prep: 12, size: '3 layers', desc: 'Toasted triple-decker with grilled chicken, chicken ham, egg, cheese, lettuce and tomato.', inside: 'White bread, grilled chicken, chicken ham, egg, cheese, lettuce, tomato, mayonnaise', allergens: ['Gluten', 'Egg', 'Milk'], recipe: { bread: 3, chicken: 100, ham: 30, eggs: 1, cheese: 1, lettuce: 20, tomato: 40, butter: 10 }, tags: ['High protein'], extras: ['fries', 'cheese'] },
     { id: 'grilled-cheese', name: 'Grilled Cheese Sandwich', category: 'Sandwiches & wraps', price: 190, veg: true, model: '', photo: 'grilled-cheese-sandwich', kcal: 520, prep: 8, size: '2 halves', desc: 'Golden buttered sourdough with molten cheddar and mozzarella.', inside: 'Sourdough, cheddar, mozzarella, butter', allergens: ['Gluten', 'Milk'], recipe: { bread: 2, cheese: 2, mozzarella: 40, butter: 15 }, tags: [], extras: ['fries', 'cheese'] },
     { id: 'panini', name: 'Tomato and Mozzarella Panini', category: 'Sandwiches & wraps', price: 240, veg: true, model: '', photo: 'tomato-and-mozzarella-panini', kcal: 480, prep: 9, size: '1 panini', desc: 'Pressed ciabatta with fresh mozzarella, tomato, basil and a swipe of pesto.', inside: 'Ciabatta, fresh mozzarella, tomato, basil, pesto', allergens: ['Gluten', 'Milk', 'Nuts'], recipe: { ciabatta: 1, mozzarella: 60, tomato: 60, pesto: 15 }, tags: [], extras: ['fries', 'mozz'] },
@@ -99,10 +93,8 @@ const Data = (() => {
     { id: 'egg-roll', name: 'Egg Kathi Roll', category: 'Sandwiches & wraps', price: 170, veg: false, model: '', photo: 'egg-kathi-roll', kcal: 480, prep: 9, size: '1 roll', desc: 'Flaky paratha cooked with egg and rolled with onion, peppers and green chutney.', inside: 'Paratha, egg, onion, capsicum, green chutney, chaat masala', allergens: ['Gluten', 'Egg'], recipe: { atta: 100, eggs: 2, onion: 40, veg: 30, chutney: 20, oil: 15 }, tags: ['Contains egg'], extras: ['cheese', 'chicken'] },
     { id: 'frankie', name: 'Vegetable Frankie', category: 'Sandwiches & wraps', price: 150, veg: true, model: '', photo: 'vegetable-frankie', kcal: 430, prep: 8, size: '1 roll', desc: 'Mumbai-style roll with spiced potato, vegetables, onion and frankie masala.', inside: 'Wheat roti, spiced potato and vegetables, cabbage, onion, frankie masala, green chutney', allergens: ['Gluten'], recipe: { atta: 100, potato: 100, veg: 60, onion: 30, chutney: 20, oil: 15 }, tags: [], extras: ['cheese', 'paneer'] },
     { id: 'quesadilla', name: 'Chicken Quesadilla', category: 'Sandwiches & wraps', price: 290, veg: false, model: '', photo: 'chicken-quesadilla', kcal: 610, prep: 11, size: '4 wedges', desc: 'Grilled tortilla with spiced chicken, peppers and melted cheese, with salsa and sour cream.', inside: 'Wheat tortillas, chicken, peppers, cheddar, mozzarella, tomato salsa, sour cream', allergens: ['Gluten', 'Milk'], recipe: { tortilla: 2, chicken: 100, veg: 50, cheese: 1, mozzarella: 40, curd: 30, tomato: 40 }, tags: ['High protein'], extras: ['mozz', 'fries'] },
-    { id: 'chicken-burger', name: 'Smoky Chicken Burger', category: 'Sandwiches & wraps', price: 290, veg: false, model: 'chickenBurger', kcal: 610, prep: 14, size: '1 burger', from: '11:00', to: '23:00', desc: 'Grilled chicken thigh, cheddar, red onion and a brioche bun.', inside: 'Grilled chicken thigh, cheddar, red onion, lettuce, brioche bun', allergens: ['Gluten', 'Milk', 'Egg'], recipe: { buns: 1, chicken: 150, cheese: 1, lettuce: 20, tomato: 30, oil: 15 }, tags: [], extras: ['fries', 'cheese'] },
     // Mains
     { id: 'margherita', name: 'Margherita Pizza', category: 'Mains', price: 340, veg: true, model: 'margherita', photo: 'margherita-pizza', kcal: 780, prep: 16, size: '10 inch', from: '12:00', to: '23:00', desc: 'Hand-stretched base, slow-cooked tomato sauce, mozzarella, basil.', inside: 'Hand-stretched dough, tomato sauce, mozzarella, basil', allergens: ['Gluten', 'Milk'], recipe: { 'pizza-dough': 1, mozzarella: 120, tomato: 120, herbs: 3 }, tags: [], extras: ['mozz', 'chilli'] },
-    { id: 'penne', name: 'Penne Arrabbiata', category: 'Mains', price: 320, veg: true, model: 'penne', kcal: 560, prep: 14, size: '1 bowl', from: '12:00', to: '23:00', desc: 'Spicy tomato, garlic and chilli, finished with parmesan and basil.', inside: 'Penne, spicy tomato sauce, garlic, chilli, parmesan, basil', allergens: ['Gluten', 'Milk'], recipe: { pasta: 120, tomato: 150, oil: 20, herbs: 4, mozzarella: 10 }, tags: ['Spicy'], extras: ['mozz', 'garlic'] },
     { id: 'pesto-pasta', name: 'Basil Pesto Spaghetti', category: 'Mains', price: 340, veg: true, model: '', photo: 'pesto-pasta', kcal: 610, prep: 14, size: '1 bowl', from: '12:00', to: '23:00', desc: 'Spaghetti tossed in basil pesto with roasted cherry tomatoes and parmesan.', inside: 'Spaghetti, basil pesto (basil, cashew, garlic, olive oil), cherry tomatoes, parmesan', allergens: ['Gluten', 'Milk', 'Nuts'], recipe: { pasta: 120, pesto: 40, tomato: 40, mozzarella: 10 }, tags: [], extras: ['mozz', 'garlic'] },
     { id: 'mac-cheese', name: 'Baked Mac and Cheese', category: 'Mains', price: 300, veg: true, model: '', photo: 'macaroni-and-cheese', kcal: 720, prep: 14, size: '1 bowl', from: '12:00', to: '23:00', desc: 'Macaroni in a rich three-cheese sauce, baked with a crisp golden crumb.', inside: 'Macaroni, cheddar, mozzarella, milk, butter, breadcrumbs', allergens: ['Gluten', 'Milk'], recipe: { pasta: 120, cheese: 2, mozzarella: 50, milk: 150, butter: 15 }, tags: [], extras: ['garlic'] },
     { id: 'lasagne', name: 'Spinach and Ricotta Lasagne', category: 'Mains', price: 380, veg: true, model: '', photo: 'spinach-and-ricotta-lasagne', kcal: 680, prep: 12, size: '1 portion', from: '12:00', to: '23:00', desc: 'Layers of pasta, spinach, ricotta and tomato sauce under bubbling mozzarella.', inside: 'Lasagne sheets, spinach, ricotta, tomato sauce, mozzarella, basil', allergens: ['Gluten', 'Milk'], recipe: { lasagne: 1 }, tags: [], extras: ['garlic'] },
@@ -118,7 +110,6 @@ const Data = (() => {
     { id: 'pav-bhaji', name: 'Pav Bhaji', category: 'Street food', price: 180, was: 200, veg: true, model: '', photo: 'pav-bhaji', kcal: 610, prep: 10, size: '2 pav', desc: 'Buttery mashed vegetable bhaji with two toasted pav, onion and lemon.', inside: 'Potato, tomato, peas, capsicum, cauliflower, pav bhaji masala, butter, pav, onion, lemon', allergens: ['Gluten', 'Milk'], recipe: { veg: 200, potato: 100, butter: 30, pav: 2, onion: 30 }, tags: ['Bestseller'], extras: ['pav', 'butter', 'cheese'] },
     { id: 'kheema-pav', name: 'Kheema Pav', category: 'Street food', price: 260, veg: false, model: '', photo: 'kheema-pav', kcal: 640, prep: 10, size: '2 pav', desc: 'Irani café-style mutton kheema with green peas, two buttered pav, onion and lemon.', inside: 'Mutton mince, green peas, onion, tomato, ginger, garlic, garam masala, pav, butter', allergens: ['Gluten', 'Milk'], recipe: { mince: 110, onion: 40, tomato: 50, pav: 2, butter: 15, oil: 10 }, tags: ['Spicy'], extras: ['pav', 'egg'] },
     { id: 'bun-maska', name: 'Bun Maska', category: 'Street food', price: 80, veg: true, model: '', photo: 'bun-maska', kcal: 330, prep: 3, size: '1 bun', desc: 'Soft Irani bun with a thick layer of salted butter. Best with a cutting chai.', inside: 'Soft milk bun, salted butter', allergens: ['Gluten', 'Milk'], recipe: { buns: 1, butter: 25 }, tags: [], extras: ['jamside'] },
-    { id: 'samosa', name: 'Punjabi Samosa, 2 pc', category: 'Street food', price: 70, veg: true, model: 'samosa', kcal: 310, prep: 6, size: '2 pieces', desc: 'Spiced potato and peas with mint and tamarind chutneys.', inside: 'Potato and peas in crisp pastry, mint and tamarind chutneys', allergens: ['Gluten'], recipe: { samosa: 2, oil: 40, herbs: 2 }, tags: [], extras: [] },
     { id: 'samosa-chaat', name: 'Samosa Chaat', category: 'Street food', price: 120, veg: true, model: '', photo: 'samosa-chaat', kcal: 520, prep: 6, size: '1 bowl', desc: 'Crushed samosa topped with chole, curd, tamarind and mint chutneys, onion and sev.', inside: 'Samosa, chickpea curry, curd, tamarind chutney, mint chutney, onion, tomato, sev, coriander', allergens: ['Gluten', 'Milk'], recipe: { samosa: 2, chana: 80, curd: 60, chutney: 40, chaat: 15, onion: 20 }, tags: ['Spicy'], extras: ['curd'] },
     { id: 'papdi-chaat', name: 'Papdi Chaat', category: 'Street food', price: 110, veg: true, model: '', photo: 'papdi-chaat', kcal: 380, prep: 6, size: '1 plate', desc: 'Crisp papdi with potato, chickpeas, sweet curd and chutneys, finished with sev.', inside: 'Papdi, potato, chickpeas, sweet curd, tamarind chutney, mint chutney, sev, pomegranate, chaat masala', allergens: ['Gluten', 'Milk'], recipe: { chaat: 60, potato: 50, chana: 40, curd: 80, chutney: 40 }, tags: [], extras: [] },
     { id: 'bhel', name: 'Bhel Puri', category: 'Street food', price: 90, veg: true, model: '', photo: 'bhel-puri', kcal: 300, prep: 5, size: '1 bowl', desc: 'Puffed rice tossed with onion, tomato, potato, chutneys and sev, with a crisp puri.', inside: 'Puffed rice, sev, onion, tomato, potato, peanuts, tamarind and green chutneys, coriander, puri', allergens: ['Gluten', 'Peanuts'], recipe: { chaat: 80, onion: 30, tomato: 30, potato: 40, peanuts: 10, chutney: 30 }, tags: ['Dairy free'], extras: [] },
@@ -144,11 +135,8 @@ const Data = (() => {
     { id: 'biscotti', name: 'Almond Biscotti', category: 'Bakery', price: 120, veg: false, model: '', photo: 'almond-biscotti', kcal: 280, prep: 1, size: '3 pieces', desc: 'Twice-baked almond biscuits, crisp and made for dunking in coffee.', inside: 'Flour, almonds, sugar, egg, vanilla', allergens: ['Gluten', 'Nuts', 'Egg'], recipe: { biscotti: 3 }, tags: ['Contains egg'], extras: [] },
     { id: 'macaroons', name: 'Coconut Macaroons', category: 'Bakery', price: 120, veg: false, model: '', photo: 'coconut-macaroon', kcal: 300, prep: 1, size: '3 pieces', desc: 'Golden toasted coconut macaroons, crisp outside and chewy inside.', inside: 'Desiccated coconut, egg white, sugar, vanilla', allergens: ['Egg'], recipe: { macaroon: 3 }, tags: ['Contains egg', 'Gluten free'], extras: [] },
     { id: 'scone', name: 'Scone with Jam and Cream', category: 'Bakery', price: 160, veg: true, model: '', photo: 'scone-with-jam-and-cream', kcal: 450, prep: 3, size: '1 scone', desc: 'Warm raisin scone, split and filled with strawberry jam and thick cream.', inside: 'Eggless scone with raisins, strawberry jam, whipped cream', allergens: ['Gluten', 'Milk'], recipe: { scone: 1, cream: 30, fruit: 20 }, tags: ['Eggless'], extras: [] },
-    { id: 'donut', name: 'Strawberry Donut', category: 'Bakery', price: 110, veg: true, model: 'glazedDonut', kcal: 280, prep: 2, size: '1 piece', desc: 'Eggless yeast-raised donut, strawberry glaze and sprinkles.', inside: 'Eggless yeast dough, strawberry glaze, sprinkles', allergens: ['Gluten', 'Milk'], recipe: { donut: 1, sugar: 10 }, tags: ['Eggless'], extras: [] },
     { id: 'quiche', name: 'Spinach and Cheese Quiche', category: 'Bakery', price: 190, veg: false, model: '', photo: 'spinach-and-cheese-quiche', kcal: 420, prep: 4, size: '1 slice', desc: 'Buttery shortcrust filled with spinach, cheese and a silky egg custard.', inside: 'Shortcrust pastry, eggs, cream, spinach, cheddar', allergens: ['Gluten', 'Milk', 'Egg'], recipe: { quiche: 1 }, tags: ['Contains egg'], extras: [] },
     // Desserts
-    { id: 'truffle-cake', name: 'Chocolate Truffle Cake', category: 'Desserts', price: 190, was: 220, veg: true, model: 'chocoCake', kcal: 420, prep: 2, size: '1 slice', desc: 'Eggless dark chocolate sponge, ganache layers, a cherry on top.', inside: 'Eggless chocolate sponge, dark ganache, cherry', allergens: ['Gluten', 'Milk'], recipe: { cake: 1 }, tags: ['Eggless'], extras: ['scoop'] },
-    { id: 'sizzling-brownie', name: 'Sizzling Brownie', category: 'Desserts', price: 230, veg: true, model: 'sizzler', kcal: 640, prep: 7, size: '1 plate', desc: 'Hot walnut brownie on an iron plate, vanilla ice cream, chocolate sauce.', inside: 'Walnut brownie, vanilla ice cream, hot chocolate sauce', allergens: ['Gluten', 'Milk', 'Nuts'], recipe: { brownie: 1, icecream: 80, choc: 30 }, tags: ['Eggless', 'Bestseller'], extras: ['scoop', 'chocsauce'] },
     { id: 'cheesecake', name: 'Baked New York Cheesecake', category: 'Desserts', price: 280, veg: false, model: '', photo: 'baked-cheesecake', kcal: 460, prep: 2, size: '1 slice', desc: 'Rich, creamy baked cheesecake on a buttery biscuit base.', inside: 'Cream cheese, eggs, sugar, cream, vanilla, biscuit base', allergens: ['Milk', 'Egg', 'Gluten'], recipe: { cheesecake: 1 }, tags: ['Contains egg'], extras: [] },
     { id: 'tiramisu', name: 'Tiramisu', category: 'Desserts', price: 320, was: 350, veg: false, model: '', photo: 'tiramisu', kcal: 450, prep: 2, size: '1 portion', desc: 'Espresso-soaked sponge fingers layered with mascarpone cream and cocoa. No alcohol.', inside: 'Sponge fingers, espresso, mascarpone, egg, sugar, cocoa', allergens: ['Gluten', 'Milk', 'Egg'], recipe: { tiramisu: 1 }, tags: ['Contains egg', 'Bestseller'], extras: [] },
     { id: 'carrot-cake', name: 'Carrot Walnut Cake', category: 'Desserts', price: 220, veg: true, model: '', photo: 'carrot-cake', kcal: 450, prep: 2, size: '1 slice', desc: 'Spiced carrot and walnut sponge with cream cheese frosting.', inside: 'Eggless carrot sponge, walnuts, cinnamon, cream cheese frosting', allergens: ['Gluten', 'Milk', 'Nuts'], recipe: { 'carrot-cake': 1 }, tags: ['Eggless'], extras: [] },
@@ -162,13 +150,12 @@ const Data = (() => {
   ];
   // [id, name, unit, stock, reorder, cost per unit (₹), supplier]
   const S = [
-    ['beans', 'Espresso beans', 'g', 2400, 1000, 1.6, 'Hill Estate Roasters'], ['filter', 'Filter coffee powder', 'g', 1800, 800, 0.9, 'Hill Estate Roasters'],
-    ['tea', 'CTC tea and masala', 'g', 1500, 500, 0.6, 'Assam Leaf Co.'], ['milk', 'Milk', 'ml', 18000, 8000, 0.065, 'Local dairy'],
+    ['milk', 'Milk', 'ml', 18000, 8000, 0.065, 'Local dairy'],
     ['sugar', 'Sugar', 'g', 6000, 2000, 0.045, 'Wholesale market'], ['cream', 'Whipping cream', 'ml', 900, 1000, 0.32, 'Local dairy'],
-    ['choc', 'Chocolate sauce', 'ml', 1400, 500, 0.4, 'Bakers supply'], ['mango', 'Mango pulp', 'ml', 0, 2000, 0.18, 'Fruit supplier'],
+    ['choc', 'Chocolate sauce', 'ml', 1400, 500, 0.4, 'Bakers supply'],
     ['curd', 'Curd', 'g', 4000, 1500, 0.08, 'Local dairy'], ['croissant-dough', 'Croissant, frozen', 'pc', 24, 12, 38, 'Bakers supply'],
     ['muffin-mix', 'Eggless muffin batter', 'g', 3000, 1200, 0.22, 'In-house'], ['blueberry', 'Blueberries', 'g', 180, 400, 1.2, 'Fruit supplier'],
-    ['donut', 'Donut base', 'pc', 30, 12, 22, 'Bakers supply'], ['pancake-mix', 'Pancake mix', 'g', 4000, 1500, 0.12, 'In-house'],
+    ['pancake-mix', 'Pancake mix', 'g', 4000, 1500, 0.12, 'In-house'],
     ['eggs', 'Eggs', 'pc', 60, 30, 7, 'Poultry farm'], ['maple', 'Maple syrup', 'ml', 700, 300, 1.1, 'Importer'],
     ['butter', 'Butter', 'g', 3000, 1000, 0.55, 'Local dairy'], ['bread', 'Bread, sliced', 'slice', 70, 30, 9, 'Bakers supply'],
     ['avocado', 'Avocado', 'pc', 9, 10, 75, 'Fruit supplier'], ['tomato', 'Tomatoes', 'g', 5000, 2000, 0.04, 'Vegetable market'],
@@ -177,10 +164,10 @@ const Data = (() => {
     ['buns', 'Brioche buns', 'pc', 40, 20, 14, 'Bakers supply'], ['pizza-dough', 'Pizza dough ball', 'pc', 28, 12, 25, 'In-house'],
     ['mozzarella', 'Mozzarella', 'g', 4000, 1500, 0.55, 'Local dairy'], ['pasta', 'Pasta, dry', 'g', 5000, 2000, 0.16, 'Importer'],
     ['potato', 'Potatoes', 'g', 12000, 5000, 0.03, 'Vegetable market'], ['samosa', 'Samosa, handmade', 'pc', 60, 30, 9, 'In-house'],
-    ['oil', 'Cooking oil', 'ml', 15000, 5000, 0.14, 'Wholesale market'], ['cake', 'Truffle cake slice', 'pc', 14, 6, 65, 'In-house'],
+    ['oil', 'Cooking oil', 'ml', 15000, 5000, 0.14, 'Wholesale market'],
     ['brownie', 'Brownie', 'pc', 18, 8, 45, 'In-house'], ['icecream', 'Vanilla ice cream', 'g', 4000, 1500, 0.28, 'Local dairy'],
     ['herbs', 'Seasoning and herbs', 'g', 2000, 600, 0.3, 'Wholesale market'], ['cups', 'Takeaway cups and lids', 'pc', 300, 150, 4, 'Packaging supplier'],
-    ['oatmilk', 'Oat milk', 'ml', 4000, 1500, 0.28, 'Importer'], ['syrup', 'Flavour syrups', 'ml', 2000, 600, 0.6, 'Bakers supply'],
+    ['oatmilk', 'Oat milk', 'ml', 4000, 1500, 0.28, 'Importer'],
     // breads and bases
     ['engmuffin', 'English muffins', 'pc', 24, 10, 18, 'Bakers supply'], ['bagel', 'Bagels', 'pc', 24, 10, 28, 'Bakers supply'],
     ['tortilla', 'Wheat tortillas', 'pc', 40, 16, 12, 'Bakers supply'], ['pita', 'Pita bread', 'pc', 40, 16, 12, 'Bakers supply'],
@@ -217,7 +204,7 @@ const Data = (() => {
     ['puff', 'Vegetable puffs', 'pc', 24, 10, 14, 'In-house'], ['empanada', 'Chicken empanadas', 'pc', 16, 6, 42, 'In-house'],
     ['cutlet', 'Vegetable cutlets', 'pc', 30, 12, 12, 'In-house'],
   ];
-  const MENU_VER = 2; // 2: photo dishes and their ingredients
+  const MENU_VER = 3; // 2: photo dishes and their ingredients; 3: the starter dishes without a photo leave the menu
   const recipeList = (r) => Object.entries(r || {}).map(([ing, qty]) => ({ ing, qty }));
   function defaultMenu() {
     return M.map((d, i) => ({
@@ -336,7 +323,7 @@ const Data = (() => {
     for (const o of taken) pay[['cash', 'upi', 'card'].includes(o.pay.method) ? o.pay.method : 'other'] += Number(o.total) || 0;
     const src = { counter: 0, table: 0, online: 0 }, items = new Map();
     for (const o of live) {
-      src[o.source === 'pos' ? 'counter' : o.type === 'takeaway' ? 'online' : 'table'] += Number(o.total) || 0;
+      src[srcKey(o)] += Number(o.total) || 0;
       for (const l of o.items || []) { const it = items.get(l.name) || { name: l.name, qty: 0, value: 0 }; it.qty += l.qty; it.value += Math.round(l.price * 100) * l.qty; items.set(l.name, it); }
     }
     const exp = spend(expenses, a, b), fl = Math.max(0, Math.round(Number(float) || 0));
@@ -345,7 +332,7 @@ const Data = (() => {
     return {
       day, from: a, to: b, bills: live.length, cancelled: all.length - live.length,
       first: first ? first.inv || first.id : '', last: last ? last.inv || last.id : '',
-      sub: sum(live, (o) => o.sub), disc: sum(live, (o) => o.disc), taxable: sum(live, (o) => o.taxable), cgst: sum(live, (o) => o.cgst), sgst: sum(live, (o) => o.sgst), round: sum(live, (o) => o.round), gross: sum(live, (o) => o.total),
+      sub: sum(live, (o) => o.sub), disc: sum(live, (o) => o.disc), fee: sum(live, (o) => o.fee), taxable: sum(live, (o) => o.taxable), cgst: sum(live, (o) => o.cgst), sgst: sum(live, (o) => o.sgst), round: sum(live, (o) => o.round), gross: sum(live, (o) => o.total),
       pay, refunds: sum(back, (o) => o.total), unpaid: sum(live.filter((o) => o.pay && (o.pay.status === 'unpaid' || o.pay.status === 'pending')), (o) => o.total),
       owing: live.filter((o) => o.pay && (o.pay.status === 'unpaid' || o.pay.status === 'pending')).length,
       src, items: [...items.values()].sort((x, y) => y.value - x.value || y.qty - x.qty), exp,
@@ -366,19 +353,56 @@ const Data = (() => {
   }
 
   /* ---------------- billing (integer paise) ---------------- */
+  // o.fee: a delivery charge in paise. It is part of the restaurant service, so it is taxed at the same rate as the food.
   function bill(lines, o = {}) {
     const rate = o.rate == null ? 5 : Number(o.rate), incl = !!o.incl;
     const sub = lines.reduce((s, l) => s + Math.round(Number(l.price) * 100) * l.qty, 0);
     let disc = o.discPct ? Math.round((sub * Number(o.discPct)) / 100) : Math.round(Number(o.disc || 0));
     disc = Math.max(0, Math.min(disc, sub));
-    const net = sub - disc;
+    const fee = Math.max(0, Math.round(Number(o.fee) || 0));
+    const net = sub - disc + fee;
     let taxable, cgst, sgst;
     if (incl) { taxable = Math.round((net * 100) / (100 + rate)); const tax = net - taxable; cgst = Math.round(tax / 2); sgst = tax - cgst; }
     else { taxable = net; cgst = Math.round((taxable * rate) / 200); sgst = cgst; }
     const gross = taxable + cgst + sgst;
     const total = Math.round(gross / 100) * 100;
-    return { sub, disc, taxable, cgst, sgst, round: total - gross, total, rate, incl };
+    return { sub, disc, fee, taxable, cgst, sgst, round: total - gross, total, rate, incl };
   }
+
+  /* ---------------- delivery ---------------- */
+  // the delivery charge in paise for an item total in paise: free once the item total reaches deliveryFree
+  function deliveryFee(subPaise, st) {
+    const fee = Math.max(0, Number(st && st.deliveryFee) || 0), free = Math.max(0, Number(st && st.deliveryFree) || 0);
+    return free && (subPaise || 0) >= free * 100 ? 0 : Math.round(fee * 100);
+  }
+  const deliveryMin = (st) => Math.round(Math.max(0, Number(st && st.deliveryMin) || 0) * 100);
+  const isLat = (v) => v != null && v !== '' && Number.isFinite(Number(v)) && Math.abs(Number(v)) <= 90;
+  const isLng = (v) => v != null && v !== '' && Number.isFinite(Number(v)) && Math.abs(Number(v)) <= 180;
+  const hasPoint = (p) => !!p && isLat(p.lat) && isLng(p.lng);
+  // the distance between two points in km, along the earth's surface
+  function distKm(a, b) {
+    if (!hasPoint(a) || !hasPoint(b)) return null;
+    const R = 6371, rad = (x) => (Number(x) * Math.PI) / 180, dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+  // how far a delivery point is from the café, and whether that is inside the delivery radius (ok when either is unknown)
+  function reach(st, p) {
+    const km = distKm(st, p), max = Math.max(0, Number(st && st.deliveryKm) || 0);
+    return { km, max, ok: km == null || !max || km <= max + 0.05 };
+  }
+  // a delivery address as stored on the order: who and where, plus the point the guest's phone found (when it did)
+  const s80 = (v, n = 80) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n);
+  function cleanAddr(a) {
+    a = a || {};
+    const out = { name: s80(a.name, 40), phone: cleanPhone(a.phone) || '', flat: s80(a.flat), line: s80(a.line, 160), landmark: s80(a.landmark) };
+    if (hasPoint(a)) { out.lat = Math.round(Number(a.lat) * 1e6) / 1e6; out.lng = Math.round(Number(a.lng) * 1e6) / 1e6; out.acc = Math.max(0, Math.round(Number(a.acc) || 0)); }
+    return out;
+  }
+  const addrOk = (a) => !!a && s80(a.name).length >= 2 && !!cleanPhone(a.phone) && !!s80(a.flat) && s80(a.line, 160).length >= 3;
+  const addrText = (a) => (a ? [a.flat, a.line].map((x) => s80(x, 160)).filter(Boolean).join(', ') + (s80(a.landmark) ? ` (${s80(a.landmark)})` : '') : '');
+  // where an order came from: the counter, a table's QR code, or the online app (takeaway and delivery)
+  const srcKey = (o) => (o.source === 'pos' ? 'counter' : o.type === 'dine-in' || (!o.type && o.table) ? 'table' : 'online');
   // add-ons: a line keeps the ids of its extras; the unit price includes them (₹)
   const exIds = (ex) => (ex || []).map((x) => (typeof x === 'string' ? x : x && x.id)).filter(Boolean);
   function pickExtras(d, ex) { const ids = exIds(ex); return (d && d.extras ? d.extras : []).filter((x) => ids.includes(x.id)); }
@@ -596,7 +620,7 @@ const Data = (() => {
   // sample guests for the customers page. Their numbers (900000 1xxx) are kept for samples, and the billing software
   // offers no call or WhatsApp buttons for them. A few have a birthday this month.
   const SAMPLE_NAMES = [['Priya Sharma', 'Oat milk in her coffee'], ['Arjun Mehta', ''], ['Kavya Iyer', 'Allergic to peanuts'], ['Rohan Das', ''],
-    ['Ananya Reddy', 'Less sugar'], ['Vikram Singh', ''], ['Meera Nair', ''], ['Siddharth Rao', 'Extra hot cappuccino'], ['Isha Kapoor', ''],
+    ['Ananya Reddy', 'Less sugar'], ['Vikram Singh', ''], ['Meera Nair', ''], ['Siddharth Rao', 'Less oil, extra chutney'], ['Isha Kapoor', ''],
     ['Aditya Joshi', ''], ['Neha Gupta', 'Vegan, no dairy'], ['Karan Malhotra', ''], ['Pooja Menon', ''], ['Rahul Verma', '']];
   function sampleGuestList(now = Date.now()) {
     const m = new Date(now).getMonth();
@@ -928,32 +952,40 @@ const Data = (() => {
     putExpenses: (l) => adapter.putExpenses(l), delExpenses: (ids) => adapter.delExpenses(ids), putClose: (c) => adapter.putClose(c), watchBooks: () => adapter.watchBooks(),
   };
 
-  /* A menu saved by an older version gets the new dishes, photos and ingredients once (settings.menuVer). */
+  /* A menu saved by an older version is brought up to date once (settings.menuVer): version 2 adds the photo dishes,
+     photos and ingredients; version 3 takes the starter dishes that never had a product photo off the menu. */
   // the first starter menu in its order, and the fields this version changed on those dishes when the café never edited them
   const V1_ORDER = ['cappuccino', 'filter-kaapi', 'cold-coffee', 'kulhad-chai', 'mango-lassi', 'croissant', 'muffin', 'donut', 'pancakes', 'avocado-toast', 'club-sandwich', 'chicken-burger', 'margherita', 'penne', 'samosa', 'fries', 'truffle-cake', 'sizzling-brownie'];
   const V1 = {
     pancakes: { name: 'Buttermilk Pancakes', from: '07:00', to: '12:00' }, 'avocado-toast': { from: '07:00', to: '12:00' }, fries: { name: 'Peri Peri Fries' },
     'club-sandwich': { category: 'Mains' }, 'chicken-burger': { category: 'Mains' }, samosa: { category: 'Snacks' },
   };
+  // the starter dishes that only ever had a 3D render, no product photo
+  const NO_PHOTO = ['cappuccino', 'filter-kaapi', 'cold-coffee', 'kulhad-chai', 'mango-lassi', 'avocado-toast', 'club-sandwich', 'chicken-burger', 'penne', 'samosa', 'donut', 'truffle-cake', 'sizzling-brownie'];
   let upgrading = false;
   async function upgrade() {
-    if (upgrading || !state.ready || !state.synced || !state.canEdit || !state.menu.length || (Number(state.settings.menuVer) || 1) >= MENU_VER) return false;
+    const ver = Number(state.settings.menuVer) || 1;
+    if (upgrading || !state.ready || !state.synced || !state.canEdit || !state.menu.length || ver >= MENU_VER) return false;
     upgrading = true;
     try {
-      const have = new Map(state.menu.map((d) => [d.id, d])), add = [];
-      for (const d of defaultMenu()) {
-        const cur = have.get(d.id);
-        if (!cur) { if (!V1_ORDER.includes(d.id)) add.push(d); continue; } // a starter dish the café deleted stays deleted
-        const old = V1[d.id] || {}, patch = {};
-        if (d.photo && !cur.photo) patch.photo = d.photo;
-        if (cur.sort === V1_ORDER.indexOf(d.id) && cur.sort !== d.sort) patch.sort = d.sort;
-        for (const k in old) if (cur[k] === old[k]) patch[k] = d[k];
-        if (old.name && cur.name === old.name) Object.assign(patch, { desc: d.desc, inside: d.inside, tags: d.tags });
-        if (Object.keys(patch).length) await api.patchDish(d.id, patch);
+      if (ver < 2) {
+        const have = new Map(state.menu.map((d) => [d.id, d])), add = [];
+        for (const d of defaultMenu()) {
+          const cur = have.get(d.id);
+          if (!cur) { if (!V1_ORDER.includes(d.id)) add.push(d); continue; } // a starter dish the café deleted stays deleted
+          const old = V1[d.id] || {}, patch = {};
+          if (d.photo && !cur.photo) patch.photo = d.photo;
+          if (cur.sort === V1_ORDER.indexOf(d.id) && cur.sort !== d.sort) patch.sort = d.sort;
+          for (const k in old) if (cur[k] === old[k]) patch[k] = d[k];
+          if (old.name && cur.name === old.name) Object.assign(patch, { desc: d.desc, inside: d.inside, tags: d.tags });
+          if (Object.keys(patch).length) await api.patchDish(d.id, patch);
+        }
+        if (add.length) await api.putMany('menu', add);
+        const haveS = new Set(state.stock.map((x) => x.id)), addS = defaultStock().filter((x) => !haveS.has(x.id));
+        if (addS.length) await api.putMany('stock', addS);
       }
-      if (add.length) await api.putMany('menu', add);
-      const haveS = new Set(state.stock.map((x) => x.id)), addS = defaultStock().filter((x) => !haveS.has(x.id));
-      if (addS.length) await api.putMany('stock', addS);
+      // only the dishes with a product photo stay; a starter dish the café has since given a photo keeps its place
+      for (const id of NO_PHOTO) { const cur = state.menu.find((d) => d.id === id); if (cur && !cur.photo) await api.delDish(id); }
       await api.setSettings({ menuVer: MENU_VER });
       return true;
     } catch (e) { console.warn('menu upgrade stopped', e); return false; } finally { upgrading = false; }
@@ -973,7 +1005,7 @@ const Data = (() => {
 
   return {
     SETTINGS, CATEGORIES, ALLERGENS, defaultMenu, defaultStock, money, rupees, compact, NUM, toMin, pad2, fy, dayKey, startOfDay, time12, dateShort, dateLong, hm,
-    bill, lineUnit, lineKey, pickExtras, exIds, computeStock, consumption, dishStatus, extraOk, visible, inWindow, foodCost, rid, orderIds, maxTokenToday, sampleOrders, sampleGuests,
+    bill, deliveryFee, deliveryMin, distKm, reach, hasPoint, cleanAddr, addrOk, addrText, srcKey, lineUnit, lineKey, pickExtras, exIds, computeStock, consumption, dishStatus, extraOk, visible, inWindow, foodCost, rid, orderIds, maxTokenToday, sampleOrders, sampleGuests,
     cleanPhone, fmtPhone, sha256, pinHash, signIn, earnFor, points, redeemable, isEgg, MENU_VER, upgrade,
     stampOn, stampGoal, stampsFor, stampGap, stampRule, card, rewardOff, discParts,
     WEEKDAYS, openState, openLabel, feedback, cleanRating, CALLS, openCalls,

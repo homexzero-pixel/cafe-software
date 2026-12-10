@@ -30,8 +30,16 @@ const Staff = (() => {
   const sales = (o) => o.status !== 'cancelled' && (!o.pay || o.pay.status !== 'refunded');
   const owing = (o) => o.status !== 'cancelled' && !!o.pay && (o.pay.status === 'unpaid' || o.pay.status === 'pending');
   const unpaidOrders = () => S().orders.filter(owing);
-  const whereOf = (o) => (o.type === 'takeaway' ? 'Takeaway' : o.table ? `Table ${o.table}` : 'Dine-in');
-  const srcKey = (o) => (o.source === 'pos' ? 'counter' : o.type === 'takeaway' ? 'online' : 'table');
+  const whereOf = (o) => (o.type === 'takeaway' ? 'Takeaway' : o.type === 'delivery' ? 'Delivery' : o.table ? `Table ${o.table}` : 'Dine-in');
+  const srcKey = (o) => D.srcKey(o);
+  const doneWord = (o) => (o.type === 'takeaway' ? 'Collected' : o.type === 'delivery' ? 'Delivered' : 'Served');
+  // a delivery ticket: who and where, with a call button and the address on a map
+  function addrBlock(o) {
+    const a = o.addr || {}, ph = D.cleanPhone(a.phone || o.phone), txt = D.addrText(a);
+    const map = D.hasPoint(a) ? `https://www.google.com/maps?q=${a.lat},${a.lng}` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(txt)}`;
+    return `<div class="tkt-addr">${icon('pin', 'sm')}<span class="grow"><b>${esc(a.name || o.custName || 'Guest')}</b><span>${esc(txt || 'No address given')}</span></span>
+      ${ph ? `<a class="icon-b" href="tel:+91${ph}" aria-label="Call ${esc(a.name || 'the guest')}" title="Call">${icon('phone', 'sm')}</a>` : ''}${txt ? `<a class="icon-b" href="${esc(map)}" target="_blank" rel="noopener" aria-label="Open the address on a map" title="Map">${icon('ext', 'sm')}</a>` : ''}</div>`;
+  }
   const srcOf = (o) => ({ counter: 'Counter', online: 'Online app', table: 'Table QR' }[srcKey(o)]);
   const readyAt = (o) => { const l = (o.log || []).find((x) => x.s === 'ready'); return l ? l.at : 0; };
   const doneAt = (o) => readyAt(o) || (o.status === 'served' || o.status === 'cancelled' ? ((o.log || []).slice(-1)[0] || {}).at || 0 : 0);
@@ -251,7 +259,7 @@ const Staff = (() => {
     const done = S().orders.filter((o) => o.createdAt >= sod && o.status === 'served' && paid(o)).slice(0, 12);
     const alertsBtn = UI.canNotify() && Notification.permission === 'default' ? `<button class="btn ghost sm" data-a="alerts">${icon('bell', 'sm')}Desktop alerts</button>` : '';
     const tw = set().takeaway !== false, twOpen = D.openState(set()).open;
-    const twBtn = `<button class="btn ghost sm tw-btn${tw && twOpen ? '' : ' off'}" data-a="takeaway" aria-pressed="${tw}" title="${tw ? 'Pause online takeaway orders' : 'Take online takeaway orders again'}"><i></i>${tw ? (twOpen ? 'Takeaway on' : 'Takeaway closed now') : 'Takeaway paused'}</button>`;
+    const twBtn = `<button class="btn ghost sm tw-btn${tw && twOpen ? '' : ' off'}" data-a="takeaway" aria-pressed="${tw}" title="${tw ? 'Pause online takeaway and delivery orders' : 'Take online orders again'}"><i></i>${tw ? (twOpen ? 'Online orders on' : 'Online orders closed now') : 'Online orders paused'}</button>`;
     return head('Online &amp; QR orders', `Oldest first. Timers turn amber, then red after ${esc(set().waitAlert || 15)} minutes. Ready alerts the guest’s phone; Paid sends the bill to their app.`,
         `<div class="seg" role="group" aria-label="Show orders from">${[['all', 'All'], ['table', 'Table QR'], ['online', 'Online'], ['counter', 'Counter']].map(([k, l]) => `<button data-qf="${k}" aria-pressed="${qf.src === k}">${l}<small>${cnt(k)}</small></button>`).join('')}</div>${twBtn}${alertsBtn}`) +
       `${callStrip()}<div class="q-stats">
@@ -268,10 +276,10 @@ const Staff = (() => {
     const flag = running ? (age >= wm ? ' late' : age >= wm * 0.66 ? ' warn' : '') : '';
     const fresh = o.status === 'new' && age < 90000 ? ' fresh' : '';
     const payChip = paid(o) ? chip('ok', `${icon('check', 'sm')}Paid · ${PAY[p.method] || ''}`) : p.status === 'pending' ? chip('warn', `${icon('upi', 'sm')}UPI to confirm`) : chip('bad', 'Not paid');
-    const id = esc(o.id), ta = o.type === 'takeaway', acts = [];
+    const id = esc(o.id), del = o.type === 'delivery', acts = [];
     if (o.status === 'new') acts.push(`<button class="btn sm ghost" data-next="${id}" data-to="preparing">Start</button>`);
-    if (o.status === 'new' || o.status === 'preparing') acts.push(`<button class="btn sm" data-next="${id}" data-to="ready">${icon('bell', 'sm')}Ready</button>`);
-    if (o.status === 'ready') acts.push(`<button class="btn sm ${paid(o) ? '' : 'ghost'}" data-next="${id}" data-to="served">${ta ? 'Collected' : 'Served'}</button>`);
+    if (o.status === 'new' || o.status === 'preparing') acts.push(`<button class="btn sm" data-next="${id}" data-to="ready">${icon(del ? 'scooter' : 'bell', 'sm')}${del ? 'Send out' : 'Ready'}</button>`);
+    if (o.status === 'ready') acts.push(`<button class="btn sm ${paid(o) ? '' : 'ghost'}" data-next="${id}" data-to="served">${doneWord(o)}</button>`);
     if (!paid(o)) acts.push(`<button class="btn sm ${p.status === 'pending' ? 'warn' : 'ok'}" data-collect="${id}">${p.status === 'pending' ? 'Confirm UPI' : `${icon('check', 'sm')}Paid`}</button>`);
     return `<article class="tkt s-${o.status}${flag}${fresh}" data-tkt="${id}">
       <button class="tkt-h" data-bill="${id}" aria-label="Token ${esc(o.token || '')}, ${esc(whereOf(o))}, order ${id}. Details">
@@ -281,6 +289,7 @@ const Staff = (() => {
       </button>
       <ul class="tkt-items">${(o.items || []).map((l) => `<li><b>${l.qty}×</b><span>${esc(l.name)}${(l.ex || []).length ? `<small>+ ${esc(l.ex.map((x) => x.name).join(', '))}</small>` : ''}${l.note ? `<small class="note">${esc(l.note)}</small>` : ''}</span></li>`).join('')}</ul>
       ${o.pickupAt && o.status !== 'served' ? `<div class="tkt-pick">${icon('clock', 'sm')}Pick up around ${esc(D.time12(o.pickupAt))}</div>` : ''}
+      ${del ? addrBlock(o) : ''}
       ${prefOf(o.phone) ? `<div class="tkt-pick pref">${icon('info', 'sm')}${esc(prefOf(o.phone))}</div>` : ''}
       ${o.stampUse ? `<div class="tkt-pick">${icon('gift', 'sm')}Stamp card reward, ${D.money(o.stampOff || 0)} off</div>` : ''}
       <div class="tkt-pay"><b class="money">${D.money(o.total)}</b>${payChip}<span class="tkt-tools">
@@ -295,8 +304,8 @@ const Staff = (() => {
     try {
       await D.api.patchOrder(id, { status: to, log: [...(o.log || []), { s: to, at: Date.now() }] });
       if (to === 'preparing') toast(`${t}: preparing`, 'ok', 2200);
-      else if (to === 'ready') toast(guest ? `${t} is ready. The guest’s phone has been alerted.` : `${t} is ready. Call it out at the counter.`, 'ok', 3600);
-      else toast(`${t} ${o.type === 'takeaway' ? 'collected' : 'served'}${paid(o) ? '' : '. Payment is still due under To pay.'}`, paid(o) ? 'ok' : 'warn', 3600);
+      else if (to === 'ready') toast(o.type === 'delivery' ? `${t} is out for delivery.${guest ? ' The guest’s phone has been alerted.' : ''}` : guest ? `${t} is ready. The guest’s phone has been alerted.` : `${t} is ready. Call it out at the counter.`, 'ok', 3600);
+      else toast(`${t} ${doneWord(o).toLowerCase()}${paid(o) ? '' : '. Payment is still due under To pay.'}`, paid(o) ? 'ok' : 'warn', 3600);
     } catch (e) { /* handled globally */ }
   }
   async function cancelOrder(id) {
@@ -392,7 +401,7 @@ const Staff = (() => {
     const serve = o.status === 'ready';
     payDialog({
       amount: o.total, ref: o.id, title: `Token ${o.token || '–'} · ${whereOf(o)}`,
-      extra: serve ? `<label class="row-sw"><span>${o.type === 'takeaway' ? 'Also mark as collected' : 'Also mark as served'}</span><span class="switch"><input type="checkbox" data-alsoserve checked></span></label>` : '',
+      extra: serve ? `<label class="row-sw"><span>Also mark as ${doneWord(o).toLowerCase()}</span><span class="switch"><input type="checkbox" data-alsoserve checked></span></label>` : '',
       onDone: (pay, mm) => { const cb = $('[data-alsoserve]', mm.el); return markPaid(o, pay, serve && cb && cb.checked); },
     });
   }
@@ -652,7 +661,7 @@ const Staff = (() => {
     if (o.status === 'cancelled') return chip('', p.status === 'refunded' ? 'Refunded' : 'Cancelled');
     return p.status === 'paid' ? chip('ok', PAY[p.method] || 'Paid') : p.status === 'pending' ? chip('warn', 'UPI to confirm') : p.status === 'refunded' ? chip('', 'Refunded') : chip('bad', 'Not paid');
   }
-  const stChip = (o) => { const m = { new: ['new', 'New'], preparing: ['info', 'Preparing'], ready: ['ok', 'Ready'], served: ['', o.type === 'takeaway' ? 'Collected' : 'Served'], cancelled: ['bad', 'Cancelled'] }[o.status] || ['', o.status]; return chip(m[0], m[1]); };
+  const stChip = (o) => { const m = { new: ['new', 'New'], preparing: ['info', 'Preparing'], ready: ['ok', o.type === 'delivery' ? 'On the way' : 'Ready'], served: ['', doneWord(o)], cancelled: ['bad', 'Cancelled'] }[o.status] || ['', o.status]; return chip(m[0], m[1]); };
   function bills() {
     const list = billsFiltered(), tot = sumBy(list.filter(sales), (o) => o.total);
     const pills = (key, opts) => `<div class="pills">${opts.map(([k, l]) => `<button class="pill" data-${key}="${k}" aria-pressed="${bf[{ br: 'range', bs: 'status', bsrc: 'src' }[key]] === k}">${l}</button>`).join('')}</div>`;
@@ -676,7 +685,7 @@ const Staff = (() => {
     acts.push({ label: 'Kitchen ticket', icon: UI.canPrint() ? 'print' : 'download', cls: 'ghost', close: false, onClick: () => kot(o) });
     acts.push({ label: UI.canPrint() ? 'Print bill' : 'Download bill', icon: UI.canPrint() ? 'print' : 'download', cls: 'ghost', close: false, onClick: () => printBill(o) });
     if (canCollect) acts.push({ label: p.status === 'pending' ? 'Confirm UPI' : 'Collect payment', cls: 'ok', onClick: () => { setTimeout(() => collect(o.id), 30); } });
-    const LOG = { new: 'Placed', preparing: 'Preparing', ready: 'Ready', served: o.type === 'takeaway' ? 'Collected' : 'Served', cancelled: 'Cancelled' };
+    const LOG = { new: 'Placed', preparing: 'Preparing', ready: o.type === 'delivery' ? 'Sent out' : 'Ready', served: doneWord(o), cancelled: 'Cancelled' };
     modal({
       title: `Token ${o.token || '–'} · ${o.id}`, wide: true, cls: 'bill-dialog',
       body: `<div class="bd"><div class="bd-side">
@@ -813,6 +822,7 @@ const Staff = (() => {
       <div><span>Bills</span><b class="num">${rep.bills}${rep.cancelled ? ` <span class="faint">and ${rep.cancelled} cancelled</span>` : ''}</b></div>
       <div><span>Item total</span><b class="money">${m(rep.sub)}</b></div>
       ${rep.disc ? `<div><span>Discounts and rewards</span><b class="money">− ${m(rep.disc)}</b></div>` : ''}
+      ${rep.fee ? `<div><span>Delivery charges</span><b class="money">${m(rep.fee)}</b></div>` : ''}
       <div><span>Taxable value</span><b class="money">${m(rep.taxable)}</b></div>
       <div><span>CGST</span><b class="money">${m(rep.cgst)}</b></div><div><span>SGST</span><b class="money">${m(rep.sgst)}</b></div>
       ${rep.round ? `<div><span>Round off</span><b class="money">${m(rep.round)}</b></div>` : ''}
@@ -863,7 +873,7 @@ const Staff = (() => {
       <div class="c"><h3>${esc(st.name)}</h3>${st.tagline ? `<div class="tg">${esc(st.tagline)}</div>` : ''}<div class="small">${esc(st.address)}<br>GSTIN ${esc(st.gstin)}<br>FSSAI Lic. No. ${esc(st.fssai)}</div></div>
       <div class="hr"></div><div class="c"><b>Day-end report (Z report)</b><br>${esc(new Date(t0).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</div>
       ${tb(row('Printed', esc(when(Date.now()))) + row('Closed', c ? esc(when(c.at)) : 'Not closed yet') + (rep.first ? row('Invoices', `${esc(rep.first)}<br>to ${esc(rep.last)}`) : '') + row('Bills', rep.bills) + (rep.cancelled ? row('Cancelled', rep.cancelled) : ''))}
-      ${sec('Sales')}${tb(row('Item total', m(rep.sub)) + (rep.disc ? row('Discounts and rewards', '-' + m(rep.disc)) : '') + row('Taxable value', m(rep.taxable)) + row('CGST', m(rep.cgst)) + row('SGST', m(rep.sgst)) + (rep.round ? row('Round off', m(rep.round)) : '') + row('Gross sales', m(rep.gross), 'tot'))}
+      ${sec('Sales')}${tb(row('Item total', m(rep.sub)) + (rep.disc ? row('Discounts and rewards', '-' + m(rep.disc)) : '') + (rep.fee ? row('Delivery charges', m(rep.fee)) : '') + row('Taxable value', m(rep.taxable)) + row('CGST', m(rep.cgst)) + row('SGST', m(rep.sgst)) + (rep.round ? row('Round off', m(rep.round)) : '') + row('Gross sales', m(rep.gross), 'tot'))}
       ${sec('Payments')}${tb(row('Cash', m(rep.pay.cash)) + row('UPI', m(rep.pay.upi)) + row('Card', m(rep.pay.card)) + (rep.pay.other ? row('Other', m(rep.pay.other)) : '') + (rep.refunds ? row('Refunds', '-' + m(rep.refunds)) : '') + row('Not yet paid', m(rep.unpaid)))}
       ${sec('Cash drawer')}${tb(row('Opening cash', m(dr.float)) + row('Cash sales', '+' + m(dr.cashIn)) + (dr.cashBack ? row('Cash refunds', '-' + m(dr.cashBack)) : '') + row('Cash expenses', '-' + m(dr.cashExp)) + row('Expected', m(dr.expected), 'tot') +
         (c ? row('Counted', m(c.counted)) + row(c.diff < 0 ? 'Short' : c.diff > 0 ? 'Over' : 'Difference', m(Math.abs(c.diff))) + row('Kept for tomorrow', m(c.keep)) + row('Deposited', m(c.counted - c.keep)) : ''))}
@@ -1463,7 +1473,7 @@ const Staff = (() => {
   function portalBase() { const s = set(); if (s.portalUrl) return s.portalUrl.replace(/#.*$/, ''); return location.href.replace(/#.*$/, ''); }
   function tables() {
     const s = set(), n = s.tables || 12, base = portalBase();
-    return head('Tables &amp; QR', 'Print a QR card for each table. Guests scan it to open the menu with their table already set. The online app QR opens takeaway ordering.', `<button class="btn" data-a="qrsheet">${icon('download')}Printable QR sheet</button>`) +
+    return head('Tables &amp; QR', 'Print a QR card for each table. Guests scan it to open the menu with their table already set. The online app QR opens online ordering, for takeaway or delivery.', `<button class="btn" data-a="qrsheet">${icon('download')}Printable QR sheet</button>`) +
       `<div class="s-box tq-set"><div class="grid2" style="grid-template-columns:170px 1fr"><label class="field"><span>Number of tables</span><input class="in" inputmode="numeric" value="${n}" data-tn></label>
         <label class="field"><span>Menu link the QR codes open</span><input class="in" value="${esc(s.portalUrl || '')}" placeholder="${esc(base)}" data-tu><small class="faint">Leave empty to use this page’s link. If you host the menu on your own website, paste its address here.</small></label></div>
         <div><button class="btn sm" data-a="tsave">Save</button></div></div>
@@ -1474,7 +1484,7 @@ const Staff = (() => {
     const s = set(), n = s.tables || 12, base = portalBase();
     const card = (title, sub, url) => `<div class="c"><div class="t">${esc(s.name)}</div><div class="q">${QR.svg(url, { margin: 1, dark: '#1C1A17' })}</div><div class="n">${esc(title)}</div><div class="s">${esc(sub)}</div></div>`;
     const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(s.name)} table QR codes</title><style>@page{size:A4;margin:12mm}body{font-family:system-ui,sans-serif;margin:0;color:#1C1A17}.g{display:grid;grid-template-columns:repeat(3,1fr);gap:8mm}.c{border:1.5px solid #C8B398;border-radius:4mm;padding:6mm;text-align:center;break-inside:avoid;background:#fff}.t{font-family:Georgia,serif;color:#8B7152;font-size:14pt}.q svg{width:42mm;height:42mm}.n{font-size:20pt;font-weight:700}.s{font-size:9pt;color:#6F6A64}</style></head><body><div class="g">
-      ${Array.from({ length: n }, (_, i) => card(`Table ${i + 1}`, 'Scan to see today’s dishes in 3D and order from your table', `${base}#table-${i + 1}`)).join('')}${card('Order online', 'Scan to order takeaway and follow your token', `${base}#order`)}</div></body></html>`;
+      ${Array.from({ length: n }, (_, i) => card(`Table ${i + 1}`, 'Scan to see today’s dishes in 3D and order from your table', `${base}#table-${i + 1}`)).join('')}${card('Order online', 'Scan to order takeaway or delivery and follow your token', `${base}#order`)}</div></body></html>`;
     UI.download('table-qr-codes.html', html, 'text/html');
   }
 
@@ -1503,6 +1513,14 @@ const Staff = (() => {
           ${sw('timeMenus', 'Serve dishes only in their set hours', s.timeMenus !== false)}
           ${f('waitAlert', 'Turn a waiting ticket red after (minutes)', 'inputmode="numeric" maxlength="3"')}
           ${f('pin', 'Staff PIN', 'inputmode="numeric" maxlength="4"')}</div>
+        <div class="s-box"><h2>Delivery</h2>${sw('delivery', 'Deliver online orders', s.delivery !== false)}
+          <div class="grid2">${f('deliveryFee', 'Delivery charge (₹)', 'inputmode="numeric"')}${f('deliveryFree', 'Free delivery from (₹ of dishes)', 'inputmode="numeric" placeholder="0 always charges"')}</div>
+          <div class="grid2">${f('deliveryMin', 'Smallest order for delivery (₹)', 'inputmode="numeric"')}${f('deliveryKm', 'Deliver within (km)', 'inputmode="decimal" placeholder="0 for no limit"')}</div>
+          <div class="grid2">${f('lat', 'Café latitude', 'inputmode="decimal" placeholder="12.971600"')}${f('lng', 'Café longitude', 'inputmode="decimal" placeholder="77.594600"')}</div>
+          <div class="row wrap"><button type="button" class="btn ghost sm" data-a="here">${icon('locate', 'sm')}Use this device’s location</button></div>
+          <small class="faint">The delivery charge is billed with GST, like the food. With the café’s location set, guests see how far away they are and orders beyond the distance can’t be placed; without it there is no limit. Delivery follows the opening hours and the pause button on the orders page.</small></div>
+        <div class="s-box"><h2>Delivery apps</h2>${f('zomatoUrl', 'Your Zomato page', 'type="url" placeholder="https://www.zomato.com/your-city/your-cafe"')}${f('swiggyUrl', 'Your Swiggy page', 'type="url" placeholder="https://www.swiggy.com/restaurants/your-cafe"')}
+          <small class="faint">Online guests get a button for each app, for anyone who prefers to order there. Paste the link to your café’s page; leave one empty to hide its button.</small></div>
         <div class="s-box"><h2>Stamp card</h2>${sw('stamps', 'Give guests a stamp card', s.stamps !== false)}
           <div class="grid2">${f('stampMin', 'Bill amount for 1 stamp (₹)', 'inputmode="numeric" placeholder="0 for every order"')}${f('stampMax', 'Most stamps on one bill', 'inputmode="numeric"')}</div>
           <div class="grid2">${f('stampGoal', 'Stamps for a reward', 'inputmode="numeric"')}${f('stampValue', 'Reward value (₹ off the bill)', 'inputmode="numeric"')}</div>
@@ -1523,6 +1541,7 @@ const Staff = (() => {
     const v = (n) => (fm.elements[n].type === 'checkbox' ? fm.elements[n].checked : fm.elements[n].value.trim());
     const int = (n, lo, hi, def) => Math.max(lo, Math.min(hi, parseInt(v(n), 10) || def));
     const num = (n, lo, hi, def) => { const x = parseInt(v(n), 10); return Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : def; };
+    const coord = (n, max) => { const t = v(n); if (t === '') return null; const x = parseFloat(t); return Number.isFinite(x) && Math.abs(x) <= max ? Math.round(x * 1e6) / 1e6 : null; };
     const patch = {
       name: v('name'), tagline: v('tagline'), address: v('address'), phone: v('phone'), gstin: v('gstin').toUpperCase(), fssai: v('fssai'), gstRate: +v('gstRate'), sac: v('sac'), taxInclusive: v('taxInclusive'),
       upiId: v('upiId'), upiName: v('upiName'), prefix: v('prefix').toUpperCase().replace(/[^A-Z]/g, '') || 'VC', tables: int('tables', 1, 99, 12), timeMenus: v('timeMenus'), pin: v('pin'),
@@ -1530,7 +1549,12 @@ const Staff = (() => {
       stamps: v('stamps'), stampMin: num('stampMin', 0, 100000, 200), stampMax: num('stampMax', 1, 20, 1), stampGoal: num('stampGoal', 2, 50, 8),
       stampValue: num('stampValue', 1, 100000, 150), stampReward: v('stampReward').replace(/\s+/g, ' ').slice(0, 60), stampDays: num('stampDays', 0, 3650, 0),
       opensAt: v('opensAt'), closesAt: v('closesAt'), closedOn: Array.from(fm.querySelectorAll('[name=closedOn]:checked')).map((x) => +x.value),
+      delivery: v('delivery'), deliveryFee: num('deliveryFee', 0, 10000, 40), deliveryFree: num('deliveryFree', 0, 100000, 0), deliveryMin: num('deliveryMin', 0, 100000, 0),
+      deliveryKm: Math.max(0, Math.min(100, Math.round((parseFloat(v('deliveryKm')) || 0) * 10) / 10)), lat: coord('lat', 90), lng: coord('lng', 180),
+      zomatoUrl: v('zomatoUrl'), swiggyUrl: v('swiggyUrl'),
     };
+    if ((patch.lat == null) !== (patch.lng == null)) return toast('Enter both the latitude and the longitude, or leave both empty', 'warn');
+    for (const k of ['zomatoUrl', 'swiggyUrl']) if (patch[k] && !/^https:\/\/[^\s]+\.[^\s]+$/i.test(patch[k])) return toast(`The ${k === 'zomatoUrl' ? 'Zomato' : 'Swiggy'} link should start with https://`, 'warn');
     if (!patch.opensAt !== !patch.closesAt) return toast('Set both the opening and the closing time, or leave both empty', 'warn');
     if (patch.closedOn.length === 7) return toast('Leave at least one day open', 'warn');
     if (!patch.name) return toast('Enter the café name', 'warn');
@@ -1546,7 +1570,14 @@ const Staff = (() => {
     if (a === 'lock') { unlocked = false; navOpen = false; kReset(); try { sessionStorage.removeItem('km.staff'); } catch (e) { /* ignore */ } if (custUnwatch) { custUnwatch(); custUnwatch = null; custAdapter = null; } UI.closeAll(); render(); }
     if (a === 'nav') { navOpen = !navOpen; const el = $('.sapp', root); if (el) el.classList.toggle('nav-open', navOpen); }
     if (a === 'sound') { soundOn = !soundOn; try { localStorage.setItem('km.staff.sound', soundOn ? '1' : '0'); } catch (e) { /* ignore */ } if (soundOn) { UI.unlockAudio(); UI.chime('new'); } const b = $('[data-a=sound]', root); if (b) { b.setAttribute('aria-pressed', soundOn); b.innerHTML = icon(soundOn ? 'sound' : 'mute', 'sm'); b.title = soundOn ? 'Order sounds on' : 'Order sounds off'; } toast(soundOn ? 'Order sounds on' : 'Order sounds off', 'info', 1600); }
-    if (a === 'takeaway') { const on = set().takeaway === false; try { await D.api.setSettings({ takeaway: on }); toast(on ? 'Online takeaway orders are on' : 'Online takeaway orders are paused. Table orders still come in.', on ? 'ok' : 'warn'); } catch (e) { /* handled globally */ } }
+    if (a === 'takeaway') { const on = set().takeaway === false; try { await D.api.setSettings({ takeaway: on }); toast(on ? 'Online takeaway and delivery orders are on' : 'Online takeaway and delivery orders are paused. Table orders still come in.', on ? 'ok' : 'warn'); } catch (e) { /* handled globally */ } }
+    if (a === 'here') {
+      const fm = $('[data-sform]', root); if (!fm) return;
+      if (!navigator.geolocation || window.isSecureContext === false) return toast('This browser can’t share its location here. Type the café’s latitude and longitude.', 'warn', 4000);
+      toast('Finding this device’s location…', 'info', 2500);
+      navigator.geolocation.getCurrentPosition((p) => { fm.elements.lat.value = p.coords.latitude.toFixed(6); fm.elements.lng.value = p.coords.longitude.toFixed(6); toast(`Location filled in${p.coords.accuracy ? `, within about ${Math.round(p.coords.accuracy)} m` : ''}. Save to keep it.`, 'ok', 4000); },
+        (e) => toast(e && e.code === 1 ? 'Location is blocked for this site. Allow it in the browser, or type the numbers.' : 'Couldn’t get the location. Type the numbers instead.', 'warn', 4000), { enableHighAccuracy: true, timeout: 15000 });
+    }
     if (a === 'alerts') { const r = await UI.askNotify(); toast(r === 'granted' ? 'Desktop alerts are on for new orders' : 'Alerts are blocked. Allow notifications for this site in the browser settings.', r === 'granted' ? 'ok' : 'warn', 3600); render(); }
     if (a === 'stock') stockDrawer();
     if (a === 'jump') { const t = $('[data-ticket]', root); if (t) t.scrollIntoView({ behavior: UI.reduceMotion() ? 'auto' : 'smooth', block: 'start' }); }

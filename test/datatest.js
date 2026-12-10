@@ -22,10 +22,11 @@ const ids = D.orderIds(1043, 'VC', new Date(2026,10,19).getTime()); assert(ids.i
 const menu = D.defaultMenu(), stock = D.defaultStock(1000);
 const sm = D.computeStock(stock, [{createdAt: 2000, status:'new', use:{milk: 500}}, {createdAt: 500, status:'new', use:{milk: 999}}, {createdAt: 3000, status:'cancelled', use:{milk: 400}}], [{at: 1500, ing:'milk', qty: 1000}]);
 assert(sm.milk.qty === 18000 + 1000 - 500, 'stock: base + purchase - used (ignoring pre-base and cancelled) = ' + sm.milk.qty);
-assert(sm.mango.state === 'out' && sm.blueberry.state === 'low' && sm.beans.state === 'ok', 'stock states');
+const smo = D.computeStock(stock.map((x) => (x.id === 'avocado' ? Object.assign({}, x, { base: 0 }) : x)), [], []);
+assert(smo.avocado.state === 'out' && sm.blueberry.state === 'low' && sm.milk.state === 'ok', 'stock states');
 const byId = {}; menu.forEach(d => byId[d.id] = d);
 const at = (h, m=0) => { const d = new Date(2026,10,19,h,m); return d; };
-assert(D.dishStatus(byId['mango-lassi'], sm, D.SETTINGS, at(9)).reason === 'stock', 'mango lassi sold out');
+assert(D.dishStatus(byId['avo-egg-toast'], smo, D.SETTINGS, at(9)).reason === 'stock', 'avocado toast sold out without avocados');
 assert(D.dishStatus(byId['margherita'], sm, D.SETTINGS, at(9)).reason === 'time', 'pizza not before noon');
 assert(D.dishStatus(byId['margherita'], sm, D.SETTINGS, at(13)).ok, 'pizza at 1pm');
 assert(D.dishStatus(byId['idli'], sm, D.SETTINGS, at(13)).reason === 'time' && D.dishStatus(byId['idli'], sm, D.SETTINGS, at(8)).ok, 'idli is a morning dish');
@@ -40,28 +41,28 @@ for (const d of menu) {
   if (!D.CATEGORIES.includes(d.category)) probs.push(d.id + ' category ' + d.category);
   if (d.photo && !fs.existsSync(path.join(__dirname, '..', 'src', 'dishes', d.photo + '.webp'))) probs.push(d.id + ' photo missing');
   if (d.photo && !fs.existsSync(path.join(__dirname, '..', 'src', 'dishes', 's', d.photo + '.webp'))) probs.push(d.id + ' thumbnail missing');
-  if (!d.photo && !d.model) probs.push(d.id + ' has no picture');
+  if (!d.photo) probs.push(d.id + ' has no product photo');
 }
-assert(menu.length === 103 && new Set(menu.map((d) => d.id)).size === menu.length && !probs.length, 'menu of ' + menu.length + ' dishes is consistent ' + probs.join(', '));
+assert(menu.length === 90 && new Set(menu.map((d) => d.id)).size === menu.length && !probs.length, 'menu of ' + menu.length + ' dishes is consistent ' + probs.join(', '));
 assert(menu.filter((d) => d.photo).length === 90 && D.isEgg(byId['cheese-omelette']) && !D.isEgg(byId['eggs-benedict']) && !D.isEgg(byId['masala-dosa']), 'photos and egg marks');
-const use = D.consumption([{id:'cappuccino', qty:2}], byId); assert(use.beans === 36 && use.milk === 300, 'consumption');
+const use = D.consumption([{id:'croissant', qty:2}], byId); assert(use['croissant-dough'] === 2 && use.butter === 10, 'consumption');
 const sbi = {}; stock.forEach(s => sbi[s.id] = s);
-console.log('food cost cappuccino paise', D.foodCost(byId['cappuccino'], sbi), 'pizza', D.foodCost(byId['margherita'], sbi));
+console.log('food cost croissant paise', D.foodCost(byId['croissant'], sbi), 'pizza', D.foodCost(byId['margherita'], sbi));
 const so = D.sampleOrders(menu, D.SETTINGS, 1000, 14); console.log('sample orders', so.length, so[0].id, so[so.length-1].id, new Date(so[so.length-1].createdAt).toString());
 assert(so.every((o) => o.token >= 1) && so.filter((o) => D.dayKey(o.createdAt) === D.dayKey(so[0].createdAt)).every((o, i) => o.token === i + 1), 'sample orders get daily tokens from 1');
 
 // manual stock switch hides a dish everywhere
-const off = Object.assign({}, byId['cappuccino'], { soldOut: true });
+const off = Object.assign({}, byId['croissant'], { soldOut: true });
 const so2 = D.dishStatus(off, sm, D.SETTINGS, at(9));
-assert(!so2.ok && so2.reason === 'out' && so2.hidden && !D.visible(off) && D.visible(byId['cappuccino']), 'out-of-stock switch hides the dish');
-assert(!D.visible(Object.assign({}, byId['cappuccino'], { active: false })), 'off-menu dish is hidden');
+assert(!so2.ok && so2.reason === 'out' && so2.hidden && !D.visible(off) && D.visible(byId['croissant']), 'out-of-stock switch hides the dish');
+assert(!D.visible(Object.assign({}, byId['croissant'], { active: false })), 'off-menu dish is hidden');
 
 // add-ons: unit price and stock use
-assert(D.lineUnit(byId['cappuccino'], ['shot', 'oat']) === 270 && D.lineUnit(byId['cappuccino'], []) === 180, 'add-ons raise the unit price: ' + D.lineUnit(byId['cappuccino'], ['shot', 'oat']));
-assert(D.lineUnit(byId['cappuccino'], [{ id: 'vanilla', name: 'Vanilla syrup', price: 30 }]) === 210, 'add-ons as objects');
-const use2 = D.consumption([{ id: 'cappuccino', qty: 2, ex: ['shot'] }], byId); assert(use2.beans === 54 && use2.milk === 300, 'add-on recipe uses stock: beans ' + use2.beans);
-assert(D.lineKey('cappuccino', ' less sugar ', ['oat', 'shot']) === D.lineKey('cappuccino', 'less sugar', ['shot', 'oat']), 'line key ignores add-on order');
-assert(D.extraOk({ recipe: [{ ing: 'mango', qty: 40 }] }, sm) === false && D.extraOk({ recipe: [{ ing: 'beans', qty: 9 }] }, sm) === true, 'add-on availability follows stock');
+assert(D.lineUnit(byId['croissant'], ['jam', 'chocfill']) === 210 && D.lineUnit(byId['croissant'], []) === 140, 'add-ons raise the unit price: ' + D.lineUnit(byId['croissant'], ['jam', 'chocfill']));
+assert(D.lineUnit(byId['croissant'], [{ id: 'jam', name: 'Butter and jam', price: 30 }]) === 170, 'add-ons as objects');
+const use2 = D.consumption([{ id: 'croissant', qty: 2, ex: ['jam'] }], byId); assert(use2.butter === 30 && use2['croissant-dough'] === 2, 'add-on recipe uses stock: butter ' + use2.butter);
+assert(D.lineKey('croissant', ' less sugar ', ['chocfill', 'jam']) === D.lineKey('croissant', 'less sugar', ['jam', 'chocfill']), 'line key ignores add-on order');
+assert(D.extraOk({ recipe: [{ ing: 'avocado', qty: 0.5 }] }, smo) === false && D.extraOk({ recipe: [{ ing: 'butter', qty: 10 }] }, sm) === true, 'add-on availability follows stock');
 
 // accounts: phone clean-up, sha-256, one-time PIN
 assert(D.sha256('abc') === 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad', 'sha-256 test vector');
@@ -173,22 +174,25 @@ assert(sx.length > 40 && sx.every((x) => x.demo && x.at < T(9, 0) && x.amount > 
   const t1 = await D.api.nextNo(), t2 = await D.api.nextNo();
   assert(t2.no === t1.no + 1 && t1.token >= 1 && t2.token === t1.token + 1, 'order numbers and daily tokens count up: ' + JSON.stringify([t1, t2]));
 
-  // a café saved with the first menu gets the photo dishes, photos and new ingredients once
+  // a café saved with the first menu gets the photo dishes, photos and new ingredients once, and the starter dishes
+  // that never had a product photo leave the menu; one the café gave its own photo stays
   const V1 = ['cappuccino', 'filter-kaapi', 'cold-coffee', 'kulhad-chai', 'mango-lassi', 'croissant', 'muffin', 'donut', 'pancakes', 'avocado-toast', 'club-sandwich', 'chicken-burger', 'margherita', 'penne', 'samosa', 'fries', 'truffle-cake', 'sizzling-brownie'];
-  const oldMenu = V1.filter((id) => id !== 'donut').map((id) => { const d = Object.assign({}, byId[id], { sort: V1.indexOf(id) }); delete d.photo; return d; });
+  const v1Dish = (id) => (byId[id] ? Object.assign({}, byId[id]) : { id, name: id, category: 'Coffee', price: 100, was: 0, veg: true, model: id, photo: '', kcal: 0, prep: 5, size: '', from: '', to: '', desc: '', inside: '', allergens: [], tags: [], active: true, soldOut: false, recipe: [], extras: [] });
+  const oldMenu = V1.filter((id) => id !== 'donut').map((id) => { const d = Object.assign(v1Dish(id), { sort: V1.indexOf(id) }); delete d.photo; return d; });
   const ob = (id) => oldMenu.find((d) => d.id === id);
   Object.assign(ob('pancakes'), { name: 'Buttermilk Pancakes', from: '07:00', to: '12:00' });
-  Object.assign(ob('club-sandwich'), { category: 'Mains' }); Object.assign(ob('chicken-burger'), { category: 'Mains' }); Object.assign(ob('samosa'), { category: 'Snacks' });
   Object.assign(ob('fries'), { name: 'Masala Fries' }); // renamed by the café: keeps its name
+  Object.assign(ob('cappuccino'), { photo: 'data:image/webp;base64,AAAA' }); // the café uploaded its own photo
+  const oldStock = stock.slice(0, 31).concat(['beans', 'tea'].map((id) => ({ id, name: id, unit: 'g', base: 500, baseAt: 1000, reorder: 100, cost: 1, supplier: '' })));
   const oldSettings = Object.assign({}, D.SETTINGS); delete oldSettings.menuVer;
-  localStorage.setItem('km.cafe.v1', JSON.stringify({ settings: oldSettings, menu: oldMenu, stock: stock.slice(0, 38), orders: [], ledger: [], customers: {}, counter: 1000 }));
+  localStorage.setItem('km.cafe.v1', JSON.stringify({ settings: oldSettings, menu: oldMenu, stock: oldStock, orders: [], ledger: [], customers: {}, counter: 1000 }));
   await D.init();
   assert(await D.upgrade(), 'old menu upgrades');
   const S = D.state, m2 = {}; S.menu.forEach((d) => (m2[d.id] = d));
-  assert(S.menu.length === 102 && !m2.donut && m2['masala-dosa'] && m2['masala-dosa'].photo === 'masala-dosa', 'new dishes added, a deleted starter dish stays deleted: ' + S.menu.length);
+  assert(S.menu.length === 91 && !m2.donut && !m2['filter-kaapi'] && !m2.samosa && !m2['truffle-cake'] && m2.cappuccino && m2['masala-dosa'] && m2['masala-dosa'].photo === 'masala-dosa', 'new dishes added; starter dishes without a photo leave, one with the café’s own photo stays: ' + S.menu.length);
   assert(m2.pancakes.name === 'Blueberry Pancakes' && m2.pancakes.from === '' && m2.pancakes.photo === 'blueberry-pancakes' && m2.fries.name === 'Masala Fries' && m2.fries.photo === 'french-fries', 'starter dishes get photos; names change only where the café never edited them');
-  assert(m2['club-sandwich'].category === 'Sandwiches & wraps' && m2.samosa.category === 'Street food' && m2.pancakes.sort === byId.pancakes.sort, 'categories and order follow the new menu');
-  assert(S.stock.length === 96 && Number(S.settings.menuVer) === D.MENU_VER && !(await D.upgrade()), 'ingredients added once');
+  assert(m2.pancakes.sort === byId.pancakes.sort && m2.margherita.sort === byId.margherita.sort, 'the order follows the new menu');
+  assert(S.stock.length === 91 && S.stock.some((x) => x.id === 'beans') && Number(S.settings.menuVer) === D.MENU_VER && !(await D.upgrade()), 'ingredients added once; the café’s own stock stays');
 
   // the expense book and the day closes on this device; data saved by an older version starts with empty books
   assert(Array.isArray(S.expenses) && !S.expenses.length && Array.isArray(S.closes) && S.books, 'older saved data opens with an empty expense book');
@@ -197,4 +201,30 @@ assert(sx.length > 40 && sx.every((x) => x.demo && x.at < T(9, 0) && x.amount > 
   assert(S.expenses.some((x) => x.id === 'ex_t') && S.closes.filter((c) => c.day === dk).length === 1 && S.closes[0].day === dk && S.closes[0].counted === 2, 'one close per day, newest first; counting again replaces it');
   await D.api.delExpenses(['ex_t']);
   assert(!D.state.expenses.some((x) => x.id === 'ex_t'), 'an expense can be deleted');
+
+  // a café already on version 2 that deleted a photo dish: it stays deleted, and only the dishes without a photo leave
+  const v2Menu = menu.filter((d) => d.id !== 'kheema-pav').concat(['cappuccino', 'samosa'].map((id) => Object.assign(v1Dish(id), { sort: 0 })));
+  localStorage.setItem('km.cafe.v1', JSON.stringify({ settings: Object.assign({}, D.SETTINGS, { menuVer: 2 }), menu: v2Menu, stock, orders: [], ledger: [], customers: {}, counter: 1000 }));
+  await D.init();
+  assert(await D.upgrade(), 'a version 2 menu upgrades');
+  const m3 = new Set(D.state.menu.map((d) => d.id));
+  assert(D.state.menu.length === 89 && !m3.has('kheema-pav') && !m3.has('cappuccino') && !m3.has('samosa') && Number(D.state.settings.menuVer) === 3 && !(await D.upgrade()), 'a deleted photo dish stays deleted; dishes without a photo leave once');
+  // delivery: the charge is taxed with the food and free from the café's threshold; the radius, the address, where an order came from
+  const st5 = Object.assign({}, D.SETTINGS, { deliveryFee: 40, deliveryFree: 499, deliveryMin: 199, deliveryKm: 5, lat: 12.9716, lng: 77.5946 });
+  const bd = D.bill([{ price: 300, qty: 1 }], { rate: 5, fee: D.deliveryFee(30000, st5) });
+  assert(bd.fee === 4000 && bd.taxable === 34000 && bd.cgst === 850 && bd.sgst === 850 && bd.total === 35700 && bd.round === 0, 'the delivery charge is part of the taxable value');
+  const bdi = D.bill([{ price: 300, qty: 1 }], { rate: 5, incl: true, fee: 4000 });
+  assert(bdi.fee === 4000 && bdi.taxable + bdi.cgst + bdi.sgst === 34000 && bdi.total === 34000, 'with tax-inclusive prices the charge includes GST too');
+  assert(D.bill([{ price: 300, qty: 1 }], { rate: 5 }).fee === 0, 'no delivery, no charge');
+  assert(D.deliveryFee(49899, st5) === 4000 && D.deliveryFee(49900, st5) === 0 && D.deliveryFee(100000, Object.assign({}, st5, { deliveryFree: 0 })) === 4000 && D.deliveryMin(st5) === 19900, 'delivery is free from the threshold; a threshold of 0 always charges');
+  const nearBy = { lat: 12.9816, lng: 77.5946 }, farAway = { lat: 13.0716, lng: 77.5946 };
+  assert(Math.abs(D.distKm(st5, nearBy) - 1.112) < 0.01 && D.reach(st5, nearBy).ok && !D.reach(st5, farAway).ok && D.reach(st5, farAway).max === 5, 'the delivery radius from the café');
+  assert(D.reach(Object.assign({}, st5, { lat: null, lng: null }), farAway).ok && D.reach(st5, {}).ok && D.reach(Object.assign({}, st5, { deliveryKm: 0 }), farAway).ok, 'no limit without both points or with a radius of 0');
+  const ad = D.cleanAddr({ name: '  Asha  ', phone: '+91 98765 43210', flat: 'Flat 4B', line: '12 MG Road,   Bengaluru', landmark: 'Opposite the park', lat: '12.98', lng: 77.59, acc: 12.4, junk: 'x' });
+  assert(ad.name === 'Asha' && ad.phone === '9876543210' && ad.line === '12 MG Road, Bengaluru' && ad.lat === 12.98 && ad.acc === 12 && !('junk' in ad) && D.addrOk(ad), 'a delivery address is cleaned');
+  assert(!D.addrOk(Object.assign({}, ad, { flat: '' })) && !D.addrOk(Object.assign({}, ad, { phone: '12345' })) && !D.addrOk(null) && D.addrText(ad) === 'Flat 4B, 12 MG Road, Bengaluru (Opposite the park)', 'an address needs a flat, a street, a name and a phone');
+  assert(!('lat' in D.cleanAddr({ flat: 'x', line: 'yyy', lat: 'abc', lng: 5 })), 'a point is kept only when it is a real one');
+  assert(D.srcKey({ source: 'pos', type: 'delivery' }) === 'counter' && D.srcKey({ source: 'portal', type: 'delivery' }) === 'online' && D.srcKey({ source: 'portal', type: 'takeaway' }) === 'online' && D.srcKey({ source: 'portal', type: 'dine-in', table: 3 }) === 'table', 'delivery orders count as online');
+  const tNow = Date.now(), rpd = D.dayReport([Object.assign({ id: 'd1', no: 1, createdAt: tNow, source: 'portal', type: 'delivery', status: 'served', pay: { method: 'cash', status: 'paid', at: tNow }, items: [] }, bd)], [], D.dayKey(tNow), 0);
+  assert(rpd.fee === 4000 && rpd.src.online === 35700 && rpd.taxable === 34000 && rpd.expected === 35700, 'the day report counts delivery charges as online sales');
 })();

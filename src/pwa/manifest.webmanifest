@@ -1,7 +1,7 @@
 {
   "name": "Vista Cafe",
   "short_name": "Vista Cafe",
-  "description": "Order coffee and food for takeaway or at your table, follow your token live and keep every bill.",
+  "description": "Order food for takeaway, delivery or at your table, follow your token live and keep every bill.",
   "id": "./#order",
   "start_url": "./#order",
   "scope": "./",
@@ -15,7 +15,7 @@
     { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Order takeaway", "url": "./#order", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Order online", "url": "./#order", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Your orders", "url": "./#orders", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }
