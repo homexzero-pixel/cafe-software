@@ -1,9 +1,12 @@
 'use strict';
 /* End-to-end test in a real browser, against the built dist/index.html.
-   1. A guest scans table 3, signs in once, lands in takeaway ordering and orders. The counter gets the order with a token
-      and a running timer, presses Ready (the guest's phone alerts), then Paid (the guest gets the bill and a stamp on their card).
+   1. A guest scans table 3, signs in once, lands in online ordering (asked once: takeaway or delivery) and orders takeaway.
+      The counter gets the order with a token and a running timer, presses Ready (the guest's phone alerts), then Paid (the
+      guest gets the bill and a stamp on their card). 1b. A delivery order: the address comes from the phone's location
+      (geolocation and OpenStreetMap are mocked), the delivery charge is taxed, and the counter ticket shows the address.
    2. Stock in/out: a dish switched off disappears from the guest app and from billing, and comes back.
-   3. Counter billing: keyboard search, a walk-in bill paid by UPI with the next token.
+   3. Counter billing: "2 vada pav" in the search, UPI in the bill panel with the next token; a bill on hold, cash with
+      change; a phone order for delivery.
    4. Customer layouts (phone, tablet, desktop), the dish page and the VR view.
    3b. Calls from tables, ratings, opening hours. 3c. Back office: an expense, the day close with the cash count and the
       day-end report, a WhatsApp order to a supplier, running costs and profit in reports.
@@ -19,6 +22,9 @@ try { ({ chromium } = require('playwright')); } catch (e) { console.error('Playw
 
 const SHOTS = path.resolve(__dirname, '..', 'shots');
 const PHONE = '9876501234', PIN = '4321';
+// where the guest's phone says it is, and what OpenStreetMap answers for that point (no real request is made)
+const HERE = { latitude: 12.9750, longitude: 77.6050, accuracy: 18 };
+const OSM = { display_name: '14, Church Street, Shanthala Nagar, Bengaluru, Karnataka, 560001, India', address: { house_number: '14', road: 'Church Street', suburb: 'Shanthala Nagar', city: 'Bengaluru', postcode: '560001' } };
 let failed = 0;
 
 async function step(name, fn) {
@@ -36,6 +42,14 @@ async function unlock(page) {
   for (const k of '1234') await page.click(`[data-pin="${k}"]`);
   await page.waitForSelector('.sapp');
 }
+// the first visit to online ordering asks how to order; pick takeaway
+async function pickTakeaway(page) {
+  const sheet = page.locator('.mode-sheet');
+  await sheet.waitFor({ timeout: 4000 });
+  await sheet.locator('[data-mt=takeaway]').click();
+  await sheet.locator('[data-pick] [data-done]').click();
+  await page.waitForSelector('.mode-sheet', { state: 'detached' });
+}
 async function signIn(page, name) {
   await page.locator('[data-act=signin]:visible').first().click();
   const f = page.locator('.signin-sheet form');
@@ -52,7 +66,8 @@ async function signIn(page, name) {
   const errors = [];
 
   /* ---------- 1. guest phone and the counter, one browser (local storage, synced between tabs) ---------- */
-  const ctx = await browser.newContext({ serviceWorkers: 'block' });
+  const ctx = await browser.newContext({ serviceWorkers: 'block', geolocation: HERE, permissions: ['geolocation'] });
+  await ctx.route('https://nominatim.openstreetmap.org/**', (r) => r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(OSM) }));
   const counter = await ctx.newPage(), phone = await ctx.newPage();
   await counter.setViewportSize({ width: 1440, height: 900 });
   await phone.setViewportSize({ width: 390, height: 844 });
@@ -81,17 +96,37 @@ async function signIn(page, name) {
     await phone.keyboard.press('Escape');
     await phone.waitForSelector('.signin-sheet', { state: 'detached' });
   });
-  await step('the guest signs in once and lands in takeaway ordering', async () => {
+  await step('the guest signs in once and lands in online ordering, asked once how to order', async () => {
     await signIn(phone, 'Asha Rao');
     await phone.waitForFunction(() => location.hash === '#order');
     await phone.waitForSelector('.toast:has-text("Welcome, Asha")');
     const acct = await phone.evaluate((ph) => JSON.parse(localStorage.getItem('km.cafe.v1')).customers[ph], PHONE);
     assert.ok(acct && acct.name === 'Asha Rao', 'the account is saved');
     assert.ok(acct.pin && acct.pin !== PIN && acct.pin.length >= 32, 'the PIN is stored hashed');
+    await phone.waitForSelector('.mode-sheet');
+    const t = await phone.textContent('.mode-sheet');
+    for (const w of ['Takeaway', 'Delivery', 'Zomato', 'Swiggy']) assert.ok(t.includes(w), 'the sheet offers ' + w);
+    await shot(phone, 'e2e-phone-mode');
+    await pickTakeaway(phone);
+  });
+  await step('the home page: greeting, search and dish cards; search keeps recent searches', async () => {
+    await phone.waitForSelector('.h-top .h-name');
+    assert.ok(/Asha/.test(await phone.textContent('.h-top .h-name')), 'the header greets the guest by name');
+    await phone.click('.h-search [data-act=search]');
+    await phone.waitForFunction(() => location.hash === '#search');
+    await phone.fill('.sx-in input', 'dosa');
+    await phone.waitForSelector('#c-list .hc:has-text("Masala Dosa")');
+    await phone.keyboard.press('Enter');
+    await phone.click('.sx-cancel');
+    await phone.waitForFunction(() => location.hash === '#order');
+    await phone.click('.h-search [data-act=search]');
+    await phone.waitForSelector('[data-recent="dosa"]');
+    await phone.click('.sx-cancel');
+    await phone.waitForFunction(() => location.hash === '#order');
   });
   await step('the guest orders two dishes for takeaway, to pay at the counter', async () => {
-    await phone.click('[data-inc="filter-kaapi"]');
-    await phone.click('[data-inc="donut"]');
+    await phone.click('[data-inc="croissant"]');
+    await phone.click('[data-inc="fries"]');
     await phone.click('.c-cartbar');
     await phone.waitForSelector('[data-type="takeaway"][aria-pressed="true"]');
     await shot(phone, 'e2e-phone-cart');
@@ -148,60 +183,147 @@ async function signIn(page, name) {
     assert.ok(o.stamps === 1 && card.stamps === 1 && card.earned === 1, `a stamp on the guest's card: ${card.stamps} (order ${o.stamps})`);
     assert.ok(/Stamps earned/.test(text), 'the bill shows the stamp');
   });
+  await step('a delivery order: the address from the phone’s location, a taxed delivery charge, the address on the ticket', async () => {
+    await phone.keyboard.press('Escape');
+    await phone.evaluate(() => { location.hash = 'order'; });
+    await phone.click('.h-top [data-act=mode]');
+    await phone.click('.mode-sheet [data-mt=delivery]');
+    await phone.waitForSelector('.addr-sheet');
+    await phone.click('.addr-sheet [data-locate]');
+    await phone.waitForFunction(() => { const t = document.querySelector('.addr-sheet [name=line]'); return t && t.value.includes('Church Street'); });
+    await phone.fill('.addr-sheet [name=flat]', 'Flat 4B, Rose Apartments');
+    await shot(phone, 'e2e-phone-address');
+    await phone.click('.addr-sheet button[type=submit]');
+    await phone.click('.mode-sheet [data-del] [data-done]');
+    await phone.waitForSelector('.mode-sheet', { state: 'detached' });
+    await phone.click('[data-inc="masala-dosa"]');
+    await phone.click('[data-inc="vada-pav"]');
+    await phone.click('.c-cartbar');
+    await phone.waitForSelector('.cartpage [data-type="delivery"][aria-pressed="true"]');
+    const sum = await phone.textContent('.cartpage .sum');
+    assert.ok(/Delivery charge/.test(sum), 'the cart shows the delivery charge: ' + sum.replace(/\s+/g, ' '));
+    await shot(phone, 'e2e-phone-delivery-cart');
+    await phone.click('[data-act=place]');
+    await phone.waitForFunction(() => location.hash === '#orders');
+    const d = (await mine(phone)).find((o) => o.type === 'delivery');
+    assert.ok(d, 'the order is a delivery');
+    assert.strictEqual(d.fee, 4000, 'a ₹40 delivery charge');
+    assert.strictEqual(d.total, 26300, 'a ₹140 dosa, a ₹70 vada pav and the ₹40 charge, plus 5% GST on all three: ₹262.50, rounded to ₹263');
+    assert.ok(d.addr && /Church Street/.test(d.addr.line) && d.addr.flat === 'Flat 4B, Rose Apartments' && d.addr.lat && d.addr.lng, 'the address and the point are saved: ' + JSON.stringify(d.addr));
+    assert.strictEqual(d.phone, PHONE);
+    const tk = counter.locator(`.tkt[data-tkt="${d.id}"]`);
+    await tk.waitFor();
+    assert.ok(/Church Street/.test(await tk.locator('.tkt-addr').textContent()), 'the ticket shows the address');
+    assert.ok(await tk.locator('.tkt-addr a[href^="https://www.google.com/maps"]').count(), 'with a map link');
+    await shot(counter, 'e2e-counter-delivery');
+    // cancel it, so the rest of the run counts only the first order
+    await tk.locator('[data-cancel]').click();
+    await counter.click('.dialog-f .btn:last-child');
+    await counter.waitForFunction((id) => Data.state.orders.find((o) => o.id === id).status === 'cancelled', d.id);
+    await phone.evaluate(() => UI.closeAll());
+    await phone.evaluate(() => { location.hash = 'order'; });
+    await phone.click('.h-top [data-act=mode]');
+    await pickTakeaway(phone);
+  });
 
   /* ---------- 2. stock in and out ---------- */
   await step('a dish switched out of stock disappears from the guest app and billing', async () => {
     await counter.click('.s-top [data-a=stock]');
     await counter.waitForSelector('.stock-drawer');
-    await counter.click('.stock-drawer [data-sold="cappuccino"]');
-    await counter.waitForSelector('.stock-drawer .sd-row.off:has-text("Cappuccino")');
+    await counter.click('.stock-drawer [data-sold="croissant"]');
+    await counter.waitForSelector('.stock-drawer .sd-row.off:has-text("Butter Croissant")');
     await shot(counter, 'e2e-counter-stock');
     await counter.keyboard.press('Escape');
     await phone.evaluate(() => { location.hash = 'menu'; });
     await phone.waitForSelector('.capp.phone [data-view="menu"], .capp.phone');
     await phone.waitForTimeout(300);
-    assert.strictEqual(await phone.locator('[data-open="cappuccino"]').count(), 0, 'hidden from the guest menu');
+    assert.strictEqual(await phone.locator('[data-open="croissant"]').count(), 0, 'hidden from the guest menu');
     await counter.goto(URL + '#staff-pos');
     await counter.waitForSelector('.tiles .tile');
-    assert.strictEqual(await counter.locator('[data-padd="cappuccino"]').count(), 0, 'hidden from billing');
+    assert.strictEqual(await counter.locator('[data-padd="croissant"]').count(), 0, 'hidden from billing');
   });
   await step('switching it back in stock shows it again everywhere', async () => {
     await counter.click('.s-top [data-a=stock]');
-    await counter.click('.stock-drawer [data-sold="cappuccino"]');
-    await counter.waitForSelector('.stock-drawer .sd-row:not(.off):has-text("Cappuccino")');
+    await counter.click('.stock-drawer [data-sold="croissant"]');
+    await counter.waitForSelector('.stock-drawer .sd-row:not(.off):has-text("Butter Croissant")');
     await counter.keyboard.press('Escape');
-    await phone.waitForSelector('[data-open="cappuccino"]');
-    await counter.waitForSelector('[data-padd="cappuccino"]');
+    await phone.waitForSelector('[data-open="croissant"]');
+    await counter.waitForSelector('[data-padd="croissant"]');
   });
 
   /* ---------- 3. counter billing ---------- */
-  await step('counter billing: search with the keyboard and bill a walk-in by UPI', async () => {
-    const before = (await counter.evaluate(() => Data.state.orders.length));
+  const lastToken = () => counter.evaluate(() => Math.max(0, ...Data.state.orders.filter((o) => Data.dayKey(o.createdAt) === Data.dayKey(Date.now())).map((o) => o.token || 0)));
+  await step('counter billing: "2 vada pav" in the search, a tap, and UPI in the bill panel', async () => {
+    const before = await counter.evaluate(() => Data.state.orders.length), tok = await lastToken();
     await counter.keyboard.press('/');
-    await counter.keyboard.type('donut');
+    await counter.keyboard.type('2 vada pav');
+    await counter.waitForSelector('.tile.hi[data-padd="vada-pav"] .tile-go:text-is("+2")');
     await counter.keyboard.press('Enter');
-    await counter.click('[data-padd="filter-kaapi"]');
-    await counter.click('[data-padd="filter-kaapi"]');
-    await counter.waitForSelector('.tl:has-text("Strawberry Donut")');
-    await counter.waitForSelector('.tl:has-text("Filter Kaapi") .stepper span:text-is("2")');
+    await counter.waitForSelector('.tl:has-text("Vada Pav") .stepper span:text-is("2")');
+    assert.strictEqual(await counter.inputValue('[data-pq]'), '', 'the search clears for the next dish');
+    await counter.click('[data-padd="fries"]');
+    await counter.waitForSelector('.tl:has-text("French Fries")');
     await shot(counter, 'e2e-counter-billing');
     await counter.click('[data-pay="upi"]');
-    await counter.waitForSelector('.pay-dialog .upi-box svg');
-    await counter.click('.pay-dialog .dialog-f .btn:last-child');
-    await counter.waitForSelector('.receipt-dialog');
+    await counter.waitForSelector('.tk-co .tp-upi svg');
+    assert.ok((await counter.textContent('.tk-co .tp-head')).includes('₹305'), 'the bill panel asks for the total');
+    await shot(counter, 'e2e-counter-upi');
+    await counter.click('[data-a="pconfirm"]');
+    await counter.waitForSelector('.tk-done');
     const o = await counter.evaluate(() => Data.state.orders[0]);
     assert.strictEqual(await counter.evaluate(() => Data.state.orders.length), before + 1);
     assert.strictEqual(o.source, 'pos');
     assert.strictEqual(o.pay.method, 'upi');
     assert.strictEqual(o.pay.status, 'paid');
-    assert.strictEqual(o.token, order.token + 1, 'the next token of the day');
-    assert.ok((await counter.textContent('.receipt-dialog .tok-big')).includes(String(o.token)));
-    assert.strictEqual(o.total, 30500, 'one donut and two filter kaapi: ₹290 + 5% GST = ₹304.50, rounded to ₹305');
+    assert.strictEqual(o.token, tok + 1, 'the next token of the day');
+    assert.ok((await counter.textContent('.tk-done .tok-big')).includes(String(o.token)), 'the paid card shows the token');
+    assert.strictEqual(o.total, 30500, 'two vada pav and fries: ₹290 + 5% GST = ₹304.50, rounded to ₹305');
     assert.strictEqual(o.round, 50, 'the round-off is on the bill');
-    await shot(counter, 'e2e-counter-receipt');
-    await counter.click('.receipt-dialog .dialog-f .btn:last-child');
+    await shot(counter, 'e2e-counter-paid');
     await counter.goto(URL + '#staff');
     await counter.waitForSelector(`.lane-new .tkt[data-tkt="${o.id}"]`);
+  });
+  await step('counter billing: a bill on hold, cash with change on the next, then the held bill comes back', async () => {
+    await counter.goto(URL + '#staff-pos');
+    await counter.click('[data-padd="bun-maska"]');
+    await counter.click('[data-pt="takeaway"]');
+    await counter.click('[data-a="phold"]');
+    await counter.waitForSelector('.tk-held [data-presume]:has-text("Takeaway")');
+    await counter.waitForSelector('.tk-empty');
+    await counter.click('[data-padd="pav-bhaji"]');
+    await counter.keyboard.press('Control+Enter');
+    await counter.waitForSelector('.tk-co [data-precv]');
+    await counter.click('[data-pquick="50000"]');
+    await counter.waitForSelector('[data-pchange]:has-text("₹311")');
+    await counter.click('[data-a="pconfirm"]');
+    await counter.waitForSelector('.tk-done .td-change:has-text("₹311")');
+    const o = await counter.evaluate(() => Data.state.orders[0]);
+    assert.strictEqual(o.total, 18900, 'pav bhaji ₹180 + 5% GST');
+    assert.ok(o.pay.method === 'cash' && o.pay.received === 50000 && o.pay.change === 31100, 'cash received and change: ' + JSON.stringify(o.pay));
+    await counter.click('.tk-held [data-presume]');
+    await counter.waitForSelector('.tl:has-text("Bun Maska")');
+    await counter.waitForSelector('[data-pt="takeaway"][aria-pressed="true"]');
+    assert.strictEqual(await counter.locator('.tk-held').count(), 0, 'nothing left on hold');
+    await counter.click('[data-a="pclear"]');
+    await counter.waitForSelector('.tk-empty');
+  });
+  await step('counter billing: a phone order for delivery, paid on delivery', async () => {
+    await counter.click('[data-padd="masala-dosa"]');
+    await counter.click('[data-pt="delivery"]');
+    await counter.click('[data-pay="later"]');
+    await counter.waitForSelector('.toast:has-text("phone number for the delivery")');
+    await counter.fill('[data-pname]', 'Meera');
+    await counter.fill('[data-pphone]', '9812345670');
+    await counter.fill('[data-paddr]', '22 Hill Road, Bandra West');
+    await counter.waitForSelector('[data-ptot]:has-text("Delivery charge")');
+    await counter.click('[data-pay="later"]');
+    await counter.waitForSelector('.tk-done:has-text("on delivery")');
+    const o = await counter.evaluate(() => Data.state.orders[0]);
+    assert.ok(o.type === 'delivery' && o.source === 'pos' && o.fee === 4000 && o.total === 18900, 'a counter delivery with its charge: ' + JSON.stringify({ type: o.type, fee: o.fee, total: o.total }));
+    assert.ok(o.addr && o.addr.name === 'Meera' && o.addr.line === '22 Hill Road, Bandra West' && o.phone === '9812345670' && o.pay.status === 'unpaid', 'the address and the phone are on the order');
+    await counter.waitForSelector('[data-pt="dine-in"][aria-pressed="true"]');
+    await counter.goto(URL + '#staff');
+    await counter.waitForSelector(`.tkt[data-tkt="${o.id}"] .tkt-addr:has-text("22 Hill Road")`);
   });
   await step('the other billing pages open without errors', async () => {
     for (const p of ['bills', 'today', 'close', 'menu', 'stock', 'customers', 'reports', 'tables', 'setup']) {
@@ -238,20 +360,22 @@ async function signIn(page, name) {
   });
   await step('loyalty: the reward comes off a counter bill and the bill earns a new stamp', async () => {
     await counter.goto(URL + '#staff-pos');
-    await counter.click('[data-padd="cappuccino"]');
+    await counter.click('[data-padd="pav-bhaji"]');
     await counter.fill('[data-pphone]', PHONE);
     await counter.waitForSelector('.tk-cust:has-text("1 reward ready")');
     await counter.locator('[data-prew]').check({ force: true });
     await counter.waitForSelector('[data-ptot]:has-text("Stamp card reward")');
     await counter.waitForSelector('.tk-stamp:has-text("₹68 more for a stamp")');
     await counter.click('[data-pay="cash"]');
-    await counter.click('.pay-dialog .dialog-f .btn:last-child');
-    await counter.waitForSelector('.receipt-dialog');
+    await counter.click('[data-a="pconfirm"]');
+    await counter.waitForSelector('.tk-done');
     const o = await counter.evaluate((ph) => Data.state.orders.find((x) => x.phone === ph && x.source === 'pos'), PHONE);
     assert.ok(o && o.stampUse === 1 && o.stampOff === 15000 && o.disc === 15000, `the reward is on the bill: ${JSON.stringify(o && { stampUse: o.stampUse, stampOff: o.stampOff, disc: o.disc })}`);
-    assert.strictEqual(o.total, 3200, 'a ₹180 cappuccino less the ₹150 reward, plus 5% GST');
-    assert.ok(/Stamp card reward/.test(await counter.textContent('.receipt-dialog')), 'the receipt shows the reward');
-    await counter.click('.receipt-dialog .dialog-f .btn:last-child');
+    assert.strictEqual(o.total, 3200, 'a ₹180 pav bhaji less the ₹150 reward, plus 5% GST');
+    assert.ok(/reward used/.test(await counter.textContent('.tk-done')), 'the paid card shows the reward');
+    assert.ok(/WhatsApp bill/.test(await counter.textContent('.tk-done')), 'and offers the bill on WhatsApp');
+    const wa = decodeURIComponent((await counter.getAttribute('.tk-done a[href^="https://wa.me/91' + PHONE + '"]', 'href')).split('text=')[1]);
+    assert.ok(/Stamp card reward/.test(wa) && /FSSAI/.test(wa) && /Total ₹32/.test(wa), 'the WhatsApp bill: ' + wa.replace(/\n/g, ' | '));
     const card = await counter.evaluate((ph) => { const c = Data.state.customers.find((x) => x.phone === ph); return Data.card(ph, Data.state.orders, Data.state.settings, c.stampAdj); }, PHONE);
     assert.ok(card.ready === 0 && card.used === 1, `the reward is used once: ${JSON.stringify(card)}`);
     assert.strictEqual(card.stamps, 0, 'a ₹32 bill is under the ₹100 minimum, so no new stamp');
@@ -272,31 +396,31 @@ async function signIn(page, name) {
   /* ---------- 3b. calls from tables, ratings, opening hours ---------- */
   await step('a guest at a table calls for the bill and the counter marks it done', async () => {
     await phone.goto(URL + '#table-6');
-    await phone.waitForSelector('.capp.phone .c-hero [data-act=call]');
-    await phone.click('.c-hero [data-act=call]');
+    await phone.waitForSelector('.capp.phone .h-top [data-act=call]');
+    await phone.click('.h-top [data-act=call]');
     await phone.click('.call-sheet [data-ckind=bill]');
-    await phone.waitForSelector('.c-hero .c-call .nd');
+    await phone.waitForSelector('.h-top [data-act=call] .h-dot');
     await counter.goto(URL + '#staff');
     await counter.waitForSelector('.call-c:has-text("Table 6 asks for the bill")');
     assert.ok(/Table 6 asks for the bill/.test(await counter.textContent('.s-calls')), 'the top bar shows the call');
     await shot(counter, 'e2e-counter-call');
     await counter.click('.call-c [data-calldone]');
     await counter.waitForFunction(() => Data.openCalls(Data.state.calls).length === 0);
-    await phone.waitForFunction(() => !document.querySelector('.c-hero .c-call .nd'));
+    await phone.waitForFunction(() => !document.querySelector('.h-top [data-act=call] .h-dot'));
   });
   await step('the guest rates a paid order and the counter sees the note', async () => {
     await phone.evaluate(() => { location.hash = 'orders'; });
     await phone.waitForSelector('.rate-card [data-rate$=":4"]');
     await phone.click('.rate-card [data-rate$=":4"]');
-    await phone.fill('.rate-sheet [data-rtext]', 'Lovely cappuccino');
+    await phone.fill('.rate-sheet [data-rtext]', 'Lovely croissant');
     await phone.click('.rate-sheet .dialog-f .btn:last-child');
-    await phone.waitForFunction((ph) => Data.state.orders.some((o) => o.phone === ph && o.rating && o.rating.stars === 4 && o.rating.text === 'Lovely cappuccino'), PHONE);
+    await phone.waitForFunction((ph) => Data.state.orders.some((o) => o.phone === ph && o.rating && o.rating.stars === 4 && o.rating.text === 'Lovely croissant'), PHONE);
     const id = (await mine(phone)).find((o) => o.rating).id;
     await phone.waitForFunction((x) => !document.querySelector(`.rate-card [data-rate^="${x}:"]`), id);
     await counter.goto(URL + '#staff-bills');
     await counter.click('[data-br=all]');
     await counter.click(`tr[data-bill="${id}"]`);
-    await counter.waitForSelector('.bill-dialog .bd-rate:has-text("Lovely cappuccino")');
+    await counter.waitForSelector('.bill-dialog .bd-rate:has-text("Lovely croissant")');
     await counter.keyboard.press('Escape');
   });
   await step('outside opening hours the app takes no takeaway orders; table orders still work', async () => {
@@ -307,7 +431,7 @@ async function signIn(page, name) {
     await counter.click('[data-a=ssave]');
     await counter.waitForFunction(() => !Data.openState(Data.state.settings).open);
     await phone.evaluate(() => { location.hash = 'order'; });
-    await phone.click('[data-inc="cappuccino"] >> nth=0');
+    await phone.click('[data-inc="croissant"] >> nth=0');
     await phone.evaluate(() => { location.hash = 'cart'; });
     await phone.waitForSelector('[data-act=place][disabled]');
     assert.ok(/Closed now\. Opens/.test(await phone.textContent('.cartpage')), 'the cart says when takeaway opens');
@@ -390,20 +514,22 @@ async function signIn(page, name) {
     await phone.waitForSelector('.capp.phone');
   });
   await step('a dish opens its details in 3D and the VR view', async () => {
-    await phone.evaluate(() => { location.hash = 'menu'; });
-    await phone.click('[data-open="cappuccino"] >> nth=0');
+    await phone.evaluate(() => { UI.closeAll(); location.hash = 'menu'; });
+    await phone.waitForSelector('.mrow-img[data-open="croissant"] img');
+    await phone.waitForFunction(() => !document.querySelector('.scrim'));
+    await phone.click('[data-open="croissant"] >> nth=0');
     const sheet = phone.locator('.dialog:has([data-vr])');
     await sheet.waitFor();
     const txt = await sheet.textContent();
-    assert.ok(/kcal/.test(txt) && /Cappuccino/.test(txt), 'calories and name on the dish page');
+    assert.ok(/kcal/.test(txt) && /Butter Croissant/.test(txt), 'calories and name on the dish page');
     await phone.waitForTimeout(800);
     await shot(phone, 'e2e-phone-dish');
     await phone.click('[data-vr]');
-    await phone.waitForSelector('.vr .vr-card:has-text("Cappuccino")');
+    await phone.waitForSelector('.vr .vr-card:has-text("Butter Croissant")');
     await phone.waitForTimeout(800);
     await shot(phone, 'e2e-phone-vr');
     await phone.click('.vr [data-v="next"]');
-    await phone.waitForFunction(() => !document.querySelector('.vr .vr-card').textContent.includes('Cappuccino'));
+    await phone.waitForFunction(() => !document.querySelector('.vr .vr-card').textContent.includes('Butter Croissant'));
     await phone.click('.vr [data-v="close"]');
     await phone.waitForFunction(() => !document.querySelector('.vr'));
   });
@@ -413,7 +539,7 @@ async function signIn(page, name) {
     await phone.evaluate(() => { location.hash = 'menu'; });
     await phone.waitForSelector('.mrow-img img.photo');
     const rows = await phone.evaluate(() => [document.querySelectorAll('.mrow').length, document.querySelectorAll('.mrow-img img.photo').length]);
-    assert.ok(rows[0] === 103 && rows[1] === 90, 'every photo dish shows its photo: ' + rows);
+    assert.ok(rows[0] === 90 && rows[1] === 90, 'every dish shows its photo: ' + rows);
     await phone.click('[data-open="masala-dosa"] >> nth=0');
     await phone.waitForFunction(() => { const i = document.querySelector('.ds-photo'); return i && i.complete && i.naturalWidth > 0; });
     assert.strictEqual(await phone.locator('.dialog [data-vr]').count(), 0, 'no VR button without a 3D model');
@@ -461,9 +587,12 @@ async function signIn(page, name) {
     await pg.waitForSelector('.capp');
     await signIn(pg, 'Ravi');
     await pg.waitForFunction(() => location.hash === '#order');
+    await pickTakeaway(pg);
     const cust = await pg.evaluate((ph) => window.__store.get('customers/' + ph), PHONE);
     assert.ok(cust && cust.name === 'Ravi' && cust.pin && cust.pin !== PIN, 'customer saved with a hashed PIN');
-    await pg.click('[data-inc="muffin"]');
+    // on a wide screen a category row shows its first few dishes; the chip opens them all
+    await pg.click('.h-cat[data-cat="Bakery"]');
+    await pg.click('.h-grid [data-inc="muffin"]');
     await go('cart');
     await pg.waitForSelector('[data-act=place]');
     await pg.click('[data-act=place]');

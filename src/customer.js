@@ -94,7 +94,7 @@ const Cust = (() => {
     const sub = lines.reduce((a, l) => a + Math.round(l.price * 100) * l.qty, 0);
     const redeem = me && cart.usePts ? D.redeemable(pts().balance, sub, s) : 0;
     const c = me && cart.useReward && D.stampOn(s) ? stc() : null, rew = c && c.ready > 0 ? D.rewardOff(sub - redeem * 100, s) : 0;
-    const del = cart.type === 'delivery' && delOn(), fee = del ? D.deliveryFee(sub, s) : 0;
+    const del = cart.type === 'delivery' && delOn(), fee = del && sub > 0 ? D.deliveryFee(sub, s) : 0;
     const b = D.bill(lines, { rate: s.gstRate, incl: s.taxInclusive, disc: redeem * 100 + rew, fee });
     b.redeem = redeem; b.stampOff = rew; b.stampUse = rew ? 1 : 0; b.freeDel = del && !fee;
     return b;

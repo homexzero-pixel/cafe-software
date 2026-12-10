@@ -1,12 +1,14 @@
 'use strict';
 /* Screenshots for the README, written to docs/screenshots/. Run after a build: npm run screenshots
-   The counter and tablet shots use two weeks of sample sales plus a few live orders in every state of the queue. */
+   The counter and tablet shots use two weeks of sample sales plus a few live orders in every state of the queue.
+   The phone's location and the OpenStreetMap answer for the delivery address are mocked: no real request is made. */
 const fs = require('fs'), path = require('path');
 const serve = require('./_serve');
 const { chromium } = require('playwright');
 const OUT = path.resolve(__dirname, '..', 'docs', 'screenshots');
 const wait = (p, ms) => p.waitForTimeout(ms);
 const jpg = (page, name, q = 80) => wait(page, 500).then(() => page.screenshot({ path: path.join(OUT, name + '.jpg'), type: 'jpeg', quality: q }));
+const OSM = { display_name: '14, Church Street, Shanthala Nagar, Bengaluru, Karnataka, 560001, India', address: { house_number: '14', road: 'Church Street', suburb: 'Shanthala Nagar', city: 'Bengaluru', postcode: '560001' } };
 
 // live orders for the queue, made the way the apps make them
 async function liveOrders(page) {
@@ -14,19 +16,23 @@ async function liveOrders(page) {
     const D = Data, s = D.state.settings, M = D.derived().menuById, now = Date.now(), min = 60000;
     const mk = async (o) => {
       const lines = o.items.map(([id, qty, note]) => ({ id, name: M[id].name, price: M[id].price, base: M[id].price, qty, note: note || '', veg: M[id].veg, model: M[id].model, ex: [] }));
-      const b = D.bill(lines, { rate: s.gstRate, incl: s.taxInclusive });
+      const sub = lines.reduce((a, l) => a + Math.round(l.price * 100) * l.qty, 0), del = o.type === 'delivery';
+      const b = D.bill(lines, { rate: s.gstRate, incl: s.taxInclusive, fee: del ? D.deliveryFee(sub, s) : 0 });
       const { no, token } = await D.api.nextNo(), at = now - o.ago * min, ids = D.orderIds(no, s.prefix || 'VC', at);
       const log = [{ s: 'new', at }]; for (const [st, m] of o.log || []) log.push({ s: st, at: now - m * min });
-      await D.api.putOrder(Object.assign({ id: ids.id, no, inv: ids.inv, token, createdAt: at, table: o.table || null, type: o.table ? 'dine-in' : 'takeaway', source: o.source || 'portal', customer: null,
+      const order = Object.assign({ id: ids.id, no, inv: ids.inv, token, createdAt: at, table: o.table || null, type: o.type || (o.table ? 'dine-in' : 'takeaway'), source: o.source || 'portal', customer: null,
         phone: o.phone || null, custName: o.name || '', items: lines, status: o.status, log, use: D.consumption(lines, M), pay: o.pay || { method: 'counter', status: 'unpaid' }, note: '',
-        pickupAt: o.pickup ? now + o.pickup * min : null }, b));
+        pickupAt: o.pickup ? now + o.pickup * min : null }, b);
+      if (del) order.addr = D.cleanAddr(Object.assign({ name: o.name, phone: o.phone }, o.addr));
+      await D.api.putOrder(order);
     };
-    await mk({ ago: 21, table: null, source: 'pos', status: 'served', log: [['ready', 12], ['served', 9]], items: [['cold-coffee', 2], ['fries', 1]] });
-    await mk({ ago: 17, table: 7, status: 'preparing', log: [['preparing', 14]], name: 'Kabir', phone: '9811122233', items: [['club-sandwich', 2], ['kulhad-chai', 2]] });
-    await mk({ ago: 11, table: null, status: 'preparing', log: [['preparing', 8]], name: 'Arjun', phone: '9822233344', pickup: 6, items: [['cappuccino', 2], ['croissant', 2, 'Warm it up']] });
-    await mk({ ago: 7, table: 2, status: 'ready', log: [['preparing', 6], ['ready', 1]], name: 'Meera', phone: '9833344455', pay: { method: 'upi', status: 'paid', at: Date.now() - 6 * 60000, ref: '4521' }, items: [['filter-kaapi', 2], ['samosa', 1]] });
-    await mk({ ago: 2, table: 4, status: 'new', name: 'Asha', phone: '9876501234', items: [['cappuccino', 1], ['truffle-cake', 1], ['donut', 1]] });
-    await mk({ ago: 0.5, table: null, status: 'new', name: 'Rohan', phone: '9844455566', pay: { method: 'upi', status: 'pending', claimed: true, ref: '8812' }, items: [['penne', 1], ['cold-coffee', 1]] });
+    await mk({ ago: 21, table: null, source: 'pos', status: 'served', log: [['ready', 12], ['served', 9]], items: [['bun-maska', 2], ['fries', 1]] });
+    await mk({ ago: 17, table: 7, status: 'preparing', log: [['preparing', 14]], name: 'Kabir', phone: '9811122233', items: [['chicken-club', 2], ['dabeli', 2]] });
+    await mk({ ago: 13, type: 'delivery', status: 'preparing', log: [['preparing', 10]], name: 'Kavya', phone: '9855566677', addr: { flat: '2nd floor, 11', line: 'Hill Road, Bandra West, Mumbai', landmark: 'Near the church' }, items: [['pav-bhaji', 2], ['masala-dosa', 1]] });
+    await mk({ ago: 11, table: null, status: 'preparing', log: [['preparing', 8]], name: 'Arjun', phone: '9822233344', pickup: 6, items: [['choc-croissant', 2], ['croissant', 2, 'Warm it up']] });
+    await mk({ ago: 7, table: 2, status: 'ready', log: [['preparing', 6], ['ready', 1]], name: 'Meera', phone: '9833344455', pay: { method: 'upi', status: 'paid', at: Date.now() - 6 * 60000, ref: '4521' }, items: [['masala-dosa', 2], ['samosa-chaat', 1]] });
+    await mk({ ago: 2, table: 4, status: 'new', name: 'Asha', phone: '9876501234', items: [['pancakes', 1], ['cheesecake', 1], ['cookie', 1]] });
+    await mk({ ago: 0.5, table: null, status: 'new', name: 'Rohan', phone: '9844455566', pay: { method: 'upi', status: 'pending', claimed: true, ref: '8812' }, items: [['panini', 1], ['mousse', 1]] });
   });
 }
 
@@ -38,6 +44,7 @@ async function liveOrders(page) {
 
   /* counter and tablet, at 1x */
   const a = await browser.newContext({ serviceWorkers: 'block', deviceScaleFactor: 1 });
+  await a.addInitScript(() => { try { localStorage.setItem('km.mode.asked', '1'); } catch (e) { /* ignore */ } });
   const s = await a.newPage();
   await s.setViewportSize({ width: 1440, height: 900 });
   await s.goto(URL + '#staff');
@@ -51,16 +58,21 @@ async function liveOrders(page) {
   await jpg(s, 'staff-orders');
   await s.goto(URL + '#staff-pos');
   await s.waitForSelector('.tiles .tile');
-  for (const id of ['cappuccino', 'cappuccino', 'croissant', 'filter-kaapi']) await s.click(`[data-padd="${id}"]`);
+  for (const id of ['masala-dosa', 'masala-dosa', 'croissant', 'pav-bhaji']) await s.click(`[data-padd="${id}"]`);
   await s.fill('[data-pphone]', '9833344455');
+  await s.evaluate(() => document.activeElement.blur());
   await wait(s, 1200);
   await jpg(s, 'staff-billing');
   await s.click('[data-pay=cash]');
-  await s.click('[data-quick] >> nth=2');
+  await s.click('[data-pquick] >> nth=2');
+  await s.evaluate(() => document.activeElement.blur());
   await jpg(s, 'staff-cash');
-  await s.keyboard.press('Escape');
+  await s.click('[data-a=pconfirm]');
+  await s.waitForSelector('.tk-done');
+  await s.evaluate(() => document.querySelectorAll('#toasts > *').forEach((t) => t.remove()));
+  await jpg(s, 'staff-paid');
   await s.click('.s-top [data-a=stock]');
-  await s.click('.stock-drawer [data-sold="truffle-cake"]');
+  await s.click('.stock-drawer [data-sold="cheesecake"]');
   await wait(s, 2600);
   await jpg(s, 'staff-stock-switch');
   await s.keyboard.press('Escape');
@@ -90,24 +102,36 @@ async function liveOrders(page) {
   await wait(s, 400);
   await jpg(s, 'staff-buy');
   await s.click('.s-top [data-a=stock]');
-  await s.click('.stock-drawer [data-sold="truffle-cake"]');
+  await s.click('.stock-drawer [data-sold="cheesecake"]');
   await s.keyboard.press('Escape');
   const t = await a.newPage();
   await t.setViewportSize({ width: 1180, height: 820 });
   await t.goto(URL + '#table-4');
   await t.waitForSelector('.capp.wide');
-  for (const id of ['cappuccino', 'croissant', 'cold-coffee']) await t.click(`[data-inc="${id}"]`);
+  for (const id of ['pancakes', 'croissant', 'cheesecake']) await t.click(`[data-inc="${id}"] >> nth=0`);
   await wait(t, 1500);
   await jpg(t, 'tablet-order');
   await a.close();
 
   /* guest phone, at 2x */
-  const b = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const b = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, geolocation: { latitude: 12.9750, longitude: 77.6050, accuracy: 18 }, permissions: ['geolocation'] });
+  await b.route('https://nominatim.openstreetmap.org/**', (r) => r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(OSM) }));
   const p = await b.newPage();
   await p.goto(URL + '#table-3');
   await p.waitForSelector('.capp.phone');
   await wait(p, 1500);
   await jpg(p, 'phone-home', 72);
+  // the search screen with a recent search
+  await p.click('.h-search [data-act=search]');
+  await p.fill('.sx-in input', 'dosa');
+  await p.keyboard.press('Enter');
+  await p.fill('.sx-in input', 'chaat');
+  await p.keyboard.press('Enter');
+  await p.fill('.sx-in input', '');
+  await p.evaluate(() => document.activeElement.blur());
+  await wait(p, 800);
+  await jpg(p, 'phone-search', 72);
+  await p.click('.sx-cancel');
   await p.locator('[data-act=signin]:visible').first().click();
   await p.fill('.signin-sheet [name=name]', 'Asha Rao');
   await p.fill('.signin-sheet [name=phone]', '9876501234');
@@ -115,8 +139,14 @@ async function liveOrders(page) {
   await jpg(p, 'phone-signin', 72);
   await p.click('.signin-sheet button[type=submit]');
   await p.waitForFunction(() => location.hash === '#order');
+  // the first visit to online ordering: takeaway, delivery, or the delivery apps
+  await p.waitForSelector('.mode-sheet');
+  await wait(p, 600);
+  await jpg(p, 'phone-mode', 72);
+  await p.click('.mode-sheet [data-mt=takeaway]');
+  await p.click('.mode-sheet [data-pick] [data-done]');
   await p.evaluate(() => { location.hash = 'menu'; });
-  await p.click('[data-open="cappuccino"] >> nth=0');
+  await p.click('[data-open="croissant"] >> nth=0');
   await p.waitForSelector('[data-vr]');
   await wait(p, 1800);
   await jpg(p, 'phone-dish', 72);
@@ -126,7 +156,7 @@ async function liveOrders(page) {
   await jpg(p, 'phone-vr', 72);
   await p.click('.vr [data-v=close]');
   await p.keyboard.press('Escape');
-  await p.click('[data-inc="cappuccino"]');
+  await p.click('[data-inc="masala-dosa"]');
   await p.click('[data-inc="croissant"]');
   await p.evaluate(() => { location.hash = 'cart'; });
   await p.waitForSelector('[data-act=place]');
@@ -146,6 +176,16 @@ async function liveOrders(page) {
   await patch('paid');
   await p.waitForSelector('.dialog.bill-sheet');
   await jpg(p, 'phone-bill', 72);
+  // delivery: the address detected from the phone's location
+  await p.evaluate(() => { UI.closeAll(); location.hash = 'order'; });
+  await p.click('.h-top [data-act=mode]');
+  await p.click('.mode-sheet [data-mt=delivery]');
+  await p.waitForSelector('.addr-sheet');
+  await p.click('.addr-sheet [data-locate]');
+  await p.waitForFunction(() => { const x = document.querySelector('.addr-sheet [name=line]'); return x && x.value.includes('Church Street'); });
+  await p.fill('.addr-sheet [name=flat]', 'Flat 4B, Rose Apartments');
+  await p.evaluate(() => document.activeElement.blur());
+  await jpg(p, 'phone-address', 72);
   await b.close();
   await browser.close();
   srv.close();

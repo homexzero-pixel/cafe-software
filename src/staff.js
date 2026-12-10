@@ -18,12 +18,21 @@ const Staff = (() => {
   let root = null, page = 'orders', unlocked = false, navOpen = false, ticker = 0, pinBuf = '', audioOk = false;
   let custUnwatch = null, custAdapter = null, drawer = null, cdlg = null, soundOn = true, primed = false, lastPage = '', jumpIO = null;
   const seen = new Set(), payWas = new Map(), seenCalls = new Set();
-  const pos = { lines: [], type: 'dine-in', table: '', disc: '', discMode: 'pct', cat: 'All', q: '', phone: '', usePts: false, useRew: false };
+  const pos = { lines: [], type: 'dine-in', table: '', disc: '', discMode: 'pct', cat: 'All', q: '', phone: '', name: '', addr: '', usePts: false, useRew: false };
   const qf = { src: 'all' }, bf = { range: 'today', status: 'all', src: 'all', q: '' }, mf = { q: '', cat: 'All' }, sf = { tab: 'items', q: '' }, rf = { range: '7d' }, cf = { q: '', seg: 'all', sort: 'last' };
   try { unlocked = sessionStorage.getItem('km.staff') === '1'; } catch (e) { unlocked = false; }
   try { soundOn = localStorage.getItem('km.staff.sound') !== '0'; } catch (e) { soundOn = true; }
   try { const p0 = JSON.parse(sessionStorage.getItem('km.pos') || 'null'); if (p0 && Array.isArray(p0.lines)) Object.assign(pos, p0, { q: '' }); } catch (e) { /* ignore */ }
   const savePos = () => { try { sessionStorage.setItem('km.pos', JSON.stringify(pos)); } catch (e) { /* ignore */ } };
+  // a fresh bill (the order type stays); the checkout in the bill panel, the bill just finished, and the tile picked with the arrow keys
+  const BLANK = () => ({ lines: [], disc: '', table: '', phone: '', name: '', addr: '', usePts: false, useRew: false });
+  let posPay = null, posDone = null, posHiId = '';
+  // bills put on hold at this counter, kept on this device for 12 hours
+  const HELD = 'km.pos.held';
+  function heldBills() {
+    try { const a = JSON.parse(localStorage.getItem(HELD) || '[]'); return Array.isArray(a) ? a.filter((h) => h && h.id && Array.isArray(h.lines) && h.lines.length && Date.now() - (+h.at || 0) < 12 * 36e5) : []; } catch (e) { return []; }
+  }
+  const saveHeld = (a) => { try { localStorage.setItem(HELD, JSON.stringify(a.slice(0, 12))); } catch (e) { /* ignore */ } };
 
   /* ---------------- helpers ---------------- */
   const paid = (o) => !!o.pay && o.pay.status === 'paid';
@@ -330,6 +339,8 @@ const Staff = (() => {
   const printBill = (o) => (UI.canPrint() ? printHtml(Invoice.lines(o, set())) : UI.download(`${o.id}-bill.html`, Invoice.html(o, set()), 'text/html'));
 
   /* ---------------- taking payment ---------------- */
+  // a UPI payment link with the amount, for the QR code the guest scans
+  const upiLink = (s, a, ref) => `upi://pay?pa=${encodeURIComponent((s.upiId || '').trim().toLowerCase()).replace('%40', '@')}&pn=${encodeURIComponent(s.upiName || s.name)}&am=${(a / 100).toFixed(2)}&cu=INR&tn=${encodeURIComponent('Bill ' + ref)}&tr=${encodeURIComponent(ref)}`;
   // one dialog for cash (with change), UPI (QR with the amount) and card (terminal)
   function payDialog(o) {
     const s = set(); let method = o.method || 'cash';
@@ -353,7 +364,7 @@ const Staff = (() => {
         inp.oninput = upd; upd(); setTimeout(() => { if (inp.isConnected) { inp.focus(); inp.select(); } }, 40);
         okBtn.textContent = 'Cash received';
       } else if (method === 'upi') {
-        const link = `upi://pay?pa=${encodeURIComponent((s.upiId || '').trim().toLowerCase()).replace('%40', '@')}&pn=${encodeURIComponent(s.upiName || s.name)}&am=${(a / 100).toFixed(2)}&cu=INR&tn=${encodeURIComponent('Bill ' + o.ref)}&tr=${encodeURIComponent(o.ref)}`;
+        const link = upiLink(s, a, o.ref);
         box.innerHTML = `<div class="upi-box"><div class="qr">${QR.svg(link, { margin: 1, dark: '#1C1A17' })}</div><b>Guest scans to pay ${D.money(a)}</b><span class="muted">UPI ID ${esc(s.upiId)} · reference ${esc(o.ref)}</span></div>
           <div class="testnote">${icon('info', 'sm')}<span>Confirm only after the payment shows in your UPI app or soundbox.</span></div>
           <label class="field"><span>UPI reference <small>optional</small></span><input class="in" data-uref placeholder="12-digit UTR"></label>`;
@@ -431,8 +442,23 @@ const Staff = (() => {
 
   /* ---------------- counter billing (POS) ---------------- */
   const posVisible = () => S().menu.filter(D.visible);
+  const posDelOn = () => set().delivery !== false;
+  // "3 vada", "3x vada" or "vada x3" adds three at once
+  function posQuery() {
+    const q = pos.q.trim();
+    let m = q.match(/^(\d{1,2})\s*(?:[x×*]\s+|\s+|(?=[^\d\s]))(.+)$/i);
+    if (m) return { n: Math.min(50, +m[1] || 1), text: m[2].trim() };
+    m = q.match(/^(.*?\S)(?:\s+[x×*]|\s*[×*])\s*(\d{1,2})$/i);
+    if (m) return { n: Math.min(50, +m[2] || 1), text: m[1].trim() };
+    return { n: 1, text: q };
+  }
+  // the dish Enter adds: the one picked with the arrow keys, else the first match of a search
+  function posTarget(list) {
+    const ok = list.filter((d) => status(d).ok);
+    return ok.find((d) => d.id === posHiId) || (pos.q.trim() ? ok[0] : null) || null;
+  }
   function posFiltered() {
-    const ql = pos.q.trim().toLowerCase();
+    const ql = posQuery().text.toLowerCase();
     return posVisible().filter((d) => (ql ? `${d.name} ${d.category} ${(d.tags || []).join(' ')}`.toLowerCase().includes(ql) : pos.cat === 'All' || d.category === pos.cat));
   }
   function posLines() {
@@ -456,8 +482,9 @@ const Staff = (() => {
     const redeem = cu && pos.usePts ? D.redeemable(cu.pts.balance, sub, s) : 0;
     const rew = cu && pos.useRew && D.stampOn(s) && cu.card.ready > 0 ? D.rewardOff(sub - redeem * 100, s) : 0;
     const manual = pos.discMode === 'pct' ? Math.round((sub * Math.min(100, Math.max(0, parseFloat(pos.disc) || 0))) / 100) : Math.round(Math.max(0, parseFloat(pos.disc) || 0) * 100);
-    const b = D.bill(lines, { rate: s.gstRate, incl: s.taxInclusive, disc: redeem || rew ? redeem * 100 + rew : manual });
-    b.redeem = redeem; b.stampOff = rew; b.stampUse = rew ? 1 : 0;
+    const del = pos.type === 'delivery' && posDelOn(), fee = del && sub > 0 ? D.deliveryFee(sub, s) : 0;
+    const b = D.bill(lines, { rate: s.gstRate, incl: s.taxInclusive, disc: redeem || rew ? redeem * 100 + rew : manual, fee });
+    b.redeem = redeem; b.stampOff = rew; b.stampUse = rew ? 1 : 0; b.freeDel = del && !fee && sub > 0;
     return b;
   }
   const posCount = () => pos.lines.reduce((a, l) => a + l.qty, 0);
@@ -476,43 +503,140 @@ const Staff = (() => {
   }
   const jumpHtml = () => `${icon('receipt', 'sm')}<span class="grow">Current bill · ${plural(posCount(), 'item')}</span><b class="money">${D.money(posBill().total)}</b>`;
   function tilesHtml() {
-    const list = posFiltered();
+    const list = posFiltered(), pq = posQuery(), hi = posTarget(list);
     if (!list.length) return emptyBox('search', 'No dishes match', pos.q ? 'Try another word.' : 'Dishes switched to out of stock are hidden. Turn them back on under Stock in/out.');
     return list.map((d) => {
-      const s = status(d), q = pos.lines.filter((l) => l.id === d.id).reduce((a, l) => a + l.qty, 0);
-      return `<button class="tile${s.ok ? '' : ' off'}${q ? ' in' : ''}" data-padd="${esc(d.id)}" ${s.ok ? '' : 'aria-disabled="true"'} aria-label="${esc(d.name)}, ${D.rupees(d.price)}${q ? `, ${q} in the bill` : ''}">
-        <span class="tile-img">${Viewer.pic(d)}</span>${q ? `<b class="tile-q">${q}</b>` : ''}
+      const s = status(d), q = pos.lines.filter((l) => l.id === d.id).reduce((a, l) => a + l.qty, 0), on = !!hi && hi.id === d.id;
+      return `<button class="tile${s.ok ? '' : ' off'}${q ? ' in' : ''}${on ? ' hi' : ''}" data-padd="${esc(d.id)}" ${s.ok ? '' : 'aria-disabled="true"'} aria-label="${esc(d.name)}, ${D.rupees(d.price)}${q ? `, ${q} in the bill` : ''}">
+        <span class="tile-img">${Viewer.pic(d)}</span>${q ? `<b class="tile-q">${q}</b>` : ''}${on && pq.n > 1 ? `<b class="tile-go">+${pq.n}</b>` : ''}
         <span class="tile-n">${vmark(d.veg, D.isEgg(d))}<span>${esc(d.name)}</span></span>
         <span class="tile-f"><span class="money">${D.rupees(d.price)}</span>${s.ok ? (s.low ? `<small class="low">${s.portions} left</small>` : '') : `<small class="why">${esc(s.short || s.label)}</small>`}</span></button>`;
     }).join('');
   }
   const sumRows = (b) => `<div><span>Item total</span><span>${D.money(b.sub, true)}</span></div>
     ${D.discParts(b).map(([t, v]) => `<div class="good"><span>${esc(t)}</span><span>−${D.money(v, true)}</span></div>`).join('')}
+    ${b.fee ? `<div><span>Delivery charge</span><span>${D.money(b.fee, true)}</span></div>` : b.freeDel ? '<div class="good"><span>Delivery</span><span>Free</span></div>' : ''}
     ${b.incl ? `<div class="sub"><span>Includes GST ${b.rate}%</span><span>${D.money(b.cgst + b.sgst, true)}</span></div>` : `<div class="sub"><span>CGST ${b.rate / 2}%</span><span>${D.money(b.cgst, true)}</span></div><div class="sub"><span>SGST ${b.rate / 2}%</span><span>${D.money(b.sgst, true)}</span></div>`}
     ${b.round ? `<div class="sub"><span>Round off</span><span>${b.round > 0 ? '+' : '−'}${D.money(Math.abs(b.round), true)}</span></div>` : ''}
     <div class="tot"><span>Total</span><span>${D.money(b.total)}</span></div>`;
+  const TYPES = [['dine-in', 'dine', 'Dine-in'], ['takeaway', 'takeaway', 'Takeaway'], ['delivery', 'scooter', 'Delivery']];
+  // the address this phone number last had an order delivered to
+  function lastAddr(ph) {
+    const o = S().orders.filter((x) => x.phone === ph && x.type === 'delivery' && x.addr).sort((a, b) => b.createdAt - a.createdAt)[0];
+    return o ? D.addrText(o.addr) : '';
+  }
   function ticketHtml() {
-    const lines = posLines(), b = posBill(), s = set(), n = s.tables || 12, cu = posCustomer(), items = posCount();
+    if (pos.type === 'delivery' && !posDelOn()) pos.type = 'takeaway';
+    const lines = posLines(), b = posBill(), s = set(), n = s.tables || 12, cu = posCustomer(), items = posCount(), del = pos.type === 'delivery';
+    if (!lines.length) posPay = null;
     const canPts = cu && s.loyalty !== false ? D.redeemable(cu.pts.balance, b.sub, s) : 0;
-    const phoneHint = D.stampOn(s) ? 'Guest phone, for the stamp card' : s.loyalty !== false ? 'Guest phone, for points' : 'Guest phone (optional)';
-    return `<div class="tk-head"><div class="grow"><h2>Current bill</h2><small>${items ? plural(items, 'item') : 'No items yet'}</small></div>${lines.length ? '<button class="btn xs ghost" data-a="pclear">Clear</button>' : ''}</div>
-      <div class="seg full" role="group" aria-label="Order type">${[['dine-in', 'dine', 'Dine-in'], ['takeaway', 'takeaway', 'Takeaway']].map(([k, ic, l]) => `<button data-pt="${k}" aria-pressed="${pos.type === k}">${icon(ic, 'sm')}${l}</button>`).join('')}</div>
+    const phoneHint = del ? 'Guest phone' : D.stampOn(s) ? 'Guest phone, for the stamp card' : s.loyalty !== false ? 'Guest phone, for points' : 'Guest phone (optional)';
+    const last = del && cu && !String(pos.addr || '').trim() ? lastAddr(cu.phone) : '';
+    return `<div class="tk-head"><div class="grow"><h2>Current bill</h2><small>${items ? plural(items, 'item') : 'No items yet'}</small></div>${lines.length ? `<button class="btn xs ghost" data-a="phold" title="Keep this bill aside and start another">${icon('pause', 'sm')}Hold</button><button class="btn xs ghost" data-a="pclear">Clear</button>` : ''}</div>
+      ${heldHtml()}
+      <div class="seg full" role="group" aria-label="Order type">${TYPES.filter(([k]) => k !== 'delivery' || posDelOn()).map(([k, ic, l]) => `<button data-pt="${k}" aria-pressed="${pos.type === k}">${icon(ic, 'sm')}${l}</button>`).join('')}</div>
       <div class="tk-meta">${pos.type === 'dine-in' ? `<select class="in sm" data-ptable aria-label="Table"><option value="">No table</option>${Array.from({ length: n }, (_, i) => `<option value="${i + 1}" ${+pos.table === i + 1 ? 'selected' : ''}>Table ${i + 1}</option>`).join('')}</select>` : ''}
+        ${del ? `<label class="tk-phone">${icon('user', 'sm')}<input data-pname maxlength="40" placeholder="Guest name" value="${esc(pos.name)}" aria-label="Guest name" autocomplete="off"></label>` : ''}
         <label class="tk-phone">${icon('phone', 'sm')}<input data-pphone type="tel" inputmode="numeric" maxlength="14" placeholder="${phoneHint}" value="${esc(pos.phone)}" aria-label="Guest phone number" autocomplete="off"></label></div>
+      ${del ? `<label class="tk-addr">${icon('pin', 'sm')}<textarea data-paddr rows="2" maxlength="160" placeholder="Delivery address: flat, street, area, landmark" aria-label="Delivery address">${esc(pos.addr)}</textarea></label>
+        ${last ? `<button class="tk-last" data-a="plast">${icon('history', 'sm')}<span class="grow">Last address: <b>${esc(last)}</b></span><span class="tk-use">Use</span></button>` : ''}` : ''}
       ${cu ? `<div class="tk-cust">${icon('user', 'sm')}<span class="grow">${custLine(cu)}</span>${cu.known || cu.prev ? `<button class="btn xs ghost" data-cust="${esc(cu.phone)}">Profile</button>` : ''}</div>${cu.c && cu.c.note ? `<div class="tk-pref">${icon('info', 'sm')}<span>${esc(cu.c.note)}</span></div>` : ''}` : ''}
       <div class="tk-lines">${lines.length ? lines.map((l) => `<div class="tl"><button class="tl-n" data-pedit="${esc(l.key)}" title="Add-ons and note">${vmark(l.veg)}<span><b>${esc(l.name)}</b>${l.ex.length ? `<small>+ ${esc(l.ex.map((x) => x.name).join(', '))}</small>` : ''}${l.note ? `<small class="note">${esc(l.note)}</small>` : ''}<small class="u">${D.rupees(l.price)} each</small></span></button>
           <div class="stepper sm"><button data-pdec="${esc(l.key)}" aria-label="One less ${esc(l.name)}">${icon('minus', 'sm')}</button><span>${l.qty}</span><button data-pinc="${esc(l.key)}" aria-label="One more ${esc(l.name)}">${icon('plus', 'sm')}</button></div>
-          <b class="money tl-a">${D.money(Math.round(l.price * 100) * l.qty)}</b></div>`).join('') : `<div class="tk-empty">${icon('register', 'lg')}<b>Tap a dish to start a bill</b><span>Press / to search. Enter adds the first match.</span></div>`}</div>
-      <div class="tk-bottom">
+          <b class="money tl-a">${D.money(Math.round(l.price * 100) * l.qty)}</b></div>`).join('') : `<div class="tk-empty">${icon('register', 'lg')}<b>Tap a dish to start a bill</b><span>Press / to search. Type 2 vada to add two.</span></div>`}</div>
+      <div class="tk-bottom">${posPay ? payHtml(b) : !lines.length && posDone ? doneHtml() : `
         ${cu && D.stampOn(s) && cu.card.ready ? `<label class="pts-row st-row rew">${icon('gift')}<span class="grow"><b>Use the stamp card reward, up to ${D.rupees(s.stampValue)} off</b><small>${esc(s.stampReward || 'The guest’s card is full')}${cu.card.ready > 1 ? ` · ${cu.card.ready} rewards ready` : ''}</small></span><span class="switch"><input type="checkbox" data-prew ${pos.useRew ? 'checked' : ''} aria-label="Use the stamp card reward"></span></label>` : ''}
         ${canPts ? `<label class="pts-row">${icon('ticket')}<span class="grow"><b>Use ${canPts} points, save ${D.rupees(canPts)}</b><small>${cu.pts.balance} points available</small></span><span class="switch"><input type="checkbox" data-ppts ${pos.usePts ? 'checked' : ''} aria-label="Use points"></span></label>` : ''}
         <div class="tk-disc"><span>${icon('spark', 'sm')}Discount</span><input class="in sm" inputmode="decimal" placeholder="0" value="${esc(pos.disc)}" data-pdisc ${b.redeem || b.stampOff ? 'disabled' : ''} aria-label="Discount"><div class="seg sm"><button data-pdm="pct" aria-pressed="${pos.discMode === 'pct'}" aria-label="Percent">%</button><button data-pdm="amt" aria-pressed="${pos.discMode === 'amt'}" aria-label="Rupees">₹</button></div></div>
         <div class="sum" data-ptot>${sumRows(b)}</div>
         <div data-pst>${stampHint(b, cu, lines.length)}</div>
         <div class="tk-pay">${['cash', 'upi', 'card'].map((k) => `<button class="btn pay-${k}" data-pay="${k}" ${lines.length ? '' : 'disabled'}>${icon(k)}<span>${PAY[k]}</span></button>`).join('')}</div>
-        <button class="btn ghost block tk-later" data-pay="later" ${lines.length ? '' : 'disabled'}>${icon('clock', 'sm')}Send to kitchen, pay later</button>
-        <p class="tk-keys">${icon('keyboard', 'sm')}<span><kbd>/</kbd> search · <kbd>Enter</kbd> add · <kbd>Ctrl</kbd> + <kbd>Enter</kbd> cash</span></p>
+        <button class="btn ghost block tk-later" data-pay="later" ${lines.length ? '' : 'disabled'}>${icon('clock', 'sm')}${del ? 'Send to kitchen, pay on delivery' : 'Send to kitchen, pay later'}</button>
+        <p class="tk-keys">${icon('keyboard', 'sm')}<span><kbd>/</kbd> search · <kbd>↓</kbd> pick · <kbd>Enter</kbd> add · <kbd>Ctrl</kbd> + <kbd>Enter</kbd> pay</span></p>`}
       </div>`;
+  }
+  // paying in the bill panel: cash with the change, the UPI QR code, or the card machine
+  const recvOf = (a) => (!posPay || String(posPay.recv).trim() === '' ? a : Math.round((parseFloat(posPay.recv) || 0) * 100));
+  const changeHtml = (r, a) => (r < a ? `<span>Short by</span><b class="money">${D.money(a - r)}</b>` : `<span>Change to return</span><b class="money">${D.money(r - a)}</b>`);
+  function payHtml(b) {
+    const s = set(), m = posPay.method, a = b.total;
+    let body;
+    if (m === 'cash') {
+      const r = recvOf(a), sugg = [a, ...[5000, 10000, 20000, 50000, 100000, 200000].map((st) => Math.ceil(a / st) * st)].filter((v, i, arr) => v >= a && arr.indexOf(v) === i).slice(0, 4);
+      body = `<label class="tp-recv"><span>Cash received</span><span class="tp-in"><i>₹</i><input data-precv inputmode="decimal" autocomplete="off" placeholder="${(a / 100).toFixed(0)}" value="${esc(posPay.recv)}" aria-label="Cash received in rupees"></span></label>
+        <div class="tp-quick">${sugg.map((v, i) => `<button type="button" class="btn light xs" data-pquick="${v}">${i === 0 ? 'Exact' : D.money(v)}</button>`).join('')}</div>
+        <div class="pd-change${r < a ? ' short' : ''}" data-pchange>${changeHtml(r, a)}</div>`;
+    } else if (m === 'upi') {
+      body = `<div class="tp-upi"><div class="qr">${QR.svg(upiLink(s, a, posPay.ref), { margin: 1, dark: '#1C1A17' })}</div><div class="grow"><b>Guest scans to pay ${D.money(a)}</b><small>Confirm once it shows in your UPI app or soundbox.</small><input class="in sm" data-puref placeholder="UPI reference, optional" value="${esc(posPay.uref)}" aria-label="UPI reference, optional" autocomplete="off"></div></div>`;
+    } else {
+      body = `<div class="tp-card"><p>Take ${D.money(a)} on the card machine, then confirm here.</p><input class="in sm" data-pl4 inputmode="numeric" maxlength="4" placeholder="Last 4 digits of the card, optional" value="${esc(posPay.l4)}" aria-label="Last 4 digits of the card, optional" autocomplete="off"></div>`;
+    }
+    return `<div class="tk-co">
+      <div class="tp-head"><button class="icon-b" data-a="pback" aria-label="Back to the bill" title="Back to the bill">${icon('back', 'sm')}</button><span class="grow"><small>To collect</small><b class="money">${D.money(a)}</b></span>${b.disc ? `<small class="tp-off">${D.money(b.disc)} off</small>` : ''}</div>
+      <div class="seg full tp-m" role="group" aria-label="Payment method">${['cash', 'upi', 'card'].map((k) => `<button data-ppm="${k}" aria-pressed="${k === m}">${icon(k, 'sm')}${PAY[k]}</button>`).join('')}</div>
+      ${body}
+      <button class="btn block pay-${m} tp-ok" data-a="pconfirm">${icon('check', 'sm')}${m === 'cash' ? 'Cash received' : m === 'upi' ? 'UPI received' : 'Card payment done'}</button>
+      <p class="tk-keys"><kbd>Enter</kbd> confirm · <kbd>Esc</kbd> back to the bill</p>
+    </div>`;
+  }
+  // the bill just finished: token, payment and change, then print, kitchen ticket and WhatsApp
+  function doneHtml() {
+    const o = S().orders.find((x) => x.id === posDone.id) || posDone.o, isPaid = paid(o), ch = isPaid ? posDone.change : 0, del = o.type === 'delivery';
+    const who = o.custName || o.phone ? `${esc(o.custName || 'Guest')}${o.phone ? ' · ' + esc(mask(o.phone)) : ''}` : '';
+    const loyal = o.phone ? [o.stamps ? (isPaid ? `${plural(o.stamps, 'stamp')} added` : `earns ${plural(o.stamps, 'stamp')} once paid`) : '', o.stampUse ? 'reward used' : '', o.earn ? (isPaid ? `${o.earn} points earned` : `earns ${o.earn} points`) : ''].filter(Boolean).join(' · ') : '';
+    const pr = UI.canPrint() ? 'print' : 'download';
+    return `<div class="tk-done" role="status">
+      <div class="td-top"><span class="tok-big"><small>Token</small><b>${esc(o.token || '–')}</b></span>
+        <span class="grow"><b>${isPaid ? `Paid ${D.money(o.total)}` : o.status === 'cancelled' ? 'Cancelled' : 'Sent to the kitchen'}</b>
+          <small>${isPaid ? esc(Invoice.payLabel(o)) : `Collect ${D.money(o.total)} ${del ? 'on delivery' : 'later'}`} · ${esc(whereOf(o))}</small>
+          ${who ? `<small>${who}${loyal ? ` · ${loyal}` : ''}</small>` : ''}</span>
+        <button class="icon-b" data-a="pnext" aria-label="Close" title="Close">${icon('x', 'sm')}</button></div>
+      ${del && o.addr ? `<p class="td-addr">${icon('pin', 'sm')}<span>${esc(D.addrText(o.addr))}</span></p>` : ''}
+      ${ch ? `<div class="td-change">${icon('cash')}<span class="grow">Return change</span><b class="money">${D.money(ch)}</b></div>` : ''}
+      <div class="td-acts">${isPaid ? `<button class="btn light sm" data-pdo="bill">${icon(pr, 'sm')}${UI.canPrint() ? 'Print bill' : 'Bill'}</button>` : o.status !== 'cancelled' ? `<button class="btn ok sm" data-collect="${esc(o.id)}">${icon('cash', 'sm')}Take payment</button>` : ''}
+        <button class="btn light sm" data-pdo="kot">${icon(pr, 'sm')}Kitchen ticket</button>
+        ${isPaid && o.phone ? `<a class="btn light sm" href="https://wa.me/91${esc(o.phone)}?text=${encodeURIComponent(billText(o))}" target="_blank" rel="noopener">${icon('chat', 'sm')}WhatsApp bill</a>` : ''}</div>
+    </div>`;
+  }
+  // the bill as a WhatsApp message
+  function billText(o) {
+    const s = set(), r = (p) => D.money(p, true);
+    return [`*${s.name}*`, `Bill ${o.inv || o.id} · Token ${o.token || '–'}`, `${D.dateShort(o.createdAt)}, ${D.time12(o.createdAt)} · ${whereOf(o)}`, '',
+      ...(o.items || []).map((l) => `${l.qty} x ${l.name}${(l.ex || []).length ? ` (+ ${l.ex.map((x) => x.name).join(', ')})` : ''}  ${r(Math.round(l.price * 100) * l.qty)}`), '',
+      `Item total ${r(o.sub)}`, ...D.discParts(o).map(([t, v]) => `${t} −${r(v)}`), ...(o.fee ? [`Delivery charge ${r(o.fee)}`] : []),
+      ...(o.incl ? [`Includes GST ${o.rate}% ${r(o.cgst + o.sgst)}`] : [`CGST ${o.rate / 2}% ${r(o.cgst)}`, `SGST ${o.rate / 2}% ${r(o.sgst)}`]),
+      ...(o.round ? [`Round off ${o.round > 0 ? '+' : '−'}${r(Math.abs(o.round))}`] : []), `*Total ${D.money(o.total)}*`, `Paid by ${Invoice.payLabel(o)}`, '',
+      `GSTIN ${s.gstin} · FSSAI ${s.fssai}`, `Thank you for visiting ${s.name}!`].join('\n');
+  }
+  // bills on hold: tap one to bring it back
+  const holdName = (h) => (h.type === 'delivery' ? 'Delivery' : h.type === 'takeaway' ? 'Takeaway' : h.table ? `Table ${h.table}` : 'Dine-in') + (String(h.name || '').trim() ? ` · ${String(h.name).trim()}` : D.cleanPhone(h.phone) ? ` · ${mask(D.cleanPhone(h.phone))}` : '');
+  function heldHtml() {
+    const list = heldBills(); if (!list.length) return '';
+    return `<div class="tk-held" role="group" aria-label="Bills on hold"><span class="th-l">${icon('pause', 'sm')}On hold</span>${list.map((h) => {
+      const n = h.lines.reduce((a, l) => a + (+l.qty || 0), 0), sub = h.lines.reduce((a, l) => { const d = X().menuById[l.id]; return a + (d ? Math.round(D.lineUnit(d, l.ex) * 100) * (+l.qty || 0) : 0); }, 0);
+      return `<span class="th"><button class="th-b" data-presume="${esc(h.id)}" title="Bring this bill back"><b>${esc(holdName(h))}</b><small>${plural(n, 'item')} · ${D.money(sub)}</small></button><button class="th-x" data-pdrop="${esc(h.id)}" aria-label="Discard the bill on hold for ${esc(holdName(h))}" title="Discard">${icon('x', 'sm')}</button></span>`;
+    }).join('')}</div>`;
+  }
+  const snapBill = () => ({ id: 'h' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), at: Date.now(), lines: pos.lines, type: pos.type, table: pos.table, phone: pos.phone, name: pos.name, addr: pos.addr, disc: pos.disc, discMode: pos.discMode, usePts: pos.usePts, useRew: pos.useRew });
+  const loadBill = (h) => Object.assign(pos, BLANK(), { lines: h.lines, type: h.type || 'dine-in', table: h.table || '', phone: h.phone || '', name: h.name || '', addr: h.addr || '', disc: h.disc || '', discMode: h.discMode || 'pct', usePts: !!h.usePts, useRew: !!h.useRew });
+  function posHold() {
+    if (!pos.lines.length) return;
+    const h = snapBill();
+    saveHeld([h, ...heldBills()]);
+    Object.assign(pos, BLANK()); posPay = null; posDone = null; posHiId = ''; savePos(); refreshPos();
+    toast(`${holdName(h)} is on hold. Tap it at the top of the bill to bring it back.`, 'info', 3600);
+  }
+  function posResume(id) {
+    const list = heldBills(), h = list.find((x) => x.id === id); if (!h) { refreshPos(); return; }
+    const rest = list.filter((x) => x !== h), swap = pos.lines.length ? snapBill() : null;
+    saveHeld(swap ? [swap, ...rest] : rest);
+    loadBill(h); posPay = null; posDone = null; posHiId = ''; savePos(); refreshPos();
+    if (swap) toast(`${holdName(swap)} went on hold in its place`, 'info', 3000);
+  }
+  async function posDrop(id) {
+    const h = heldBills().find((x) => x.id === id); if (!h) return;
+    if (!(await confirmBox(`Discard the bill on hold for ${holdName(h)}? Nothing from it went to the kitchen.`, { title: 'Discard this bill?', ok: 'Discard', danger: true }))) return;
+    saveHeld(heldBills().filter((x) => x.id !== id)); refreshPos();
   }
   // the guest on the bill: name, stamp card, points
   function custLine(cu) {
@@ -532,7 +656,7 @@ const Staff = (() => {
   }
   // redraw a part while keeping the cursor in the field being typed in
   function keepFocus(box, fn) {
-    const a = document.activeElement, keys = ['data-pphone', 'data-pdisc', 'data-pq'];
+    const a = document.activeElement, keys = ['data-pphone', 'data-pdisc', 'data-pq', 'data-pname', 'data-paddr', 'data-precv', 'data-puref', 'data-pl4'];
     const k = a && box.contains(a) ? keys.find((x) => a.hasAttribute(x)) : null;
     let at = null; try { at = k ? a.selectionStart : null; } catch (e) { at = null; }
     fn();
@@ -549,16 +673,36 @@ const Staff = (() => {
     const st = $('[data-pst]', root); if (st) st.innerHTML = stampHint(b, posCustomer(), pos.lines.length);
     const j = $('.pos-jump', root); if (j) j.innerHTML = jumpHtml();
   }
-  function posAdd(id, note = '', ex = []) {
-    const d = X().menuById[id]; if (!d) return false;
-    const s = status(d); if (!s.ok) { toast(`${d.name}: ${s.label}`, 'warn'); return false; }
-    const reserve = D.consumption(pos.lines, X().menuById);
-    if (!D.dishStatus(d, X().stockMap, set(), new Date(), reserve).ok) { toast(`Not enough stock for another ${d.name}`, 'warn'); return false; }
-    for (const x of D.pickExtras(d, ex)) if (!D.extraOk(x, X().stockMap, reserve)) { toast(`${x.name} has run out`, 'warn'); return false; }
-    const key = D.lineKey(id, note, ex), l = pos.lines.find((x) => x.key === key);
-    if (l) l.qty += 1; else pos.lines.push({ key, id, qty: 1, note: String(note || '').trim(), ex: D.exIds(ex) });
-    savePos(); refreshPos();
-    return true;
+  // adds n portions, as many as the stock allows, and returns how many went in
+  function posAdd(id, note = '', ex = [], n = 1) {
+    const d = X().menuById[id]; if (!d) return 0;
+    const s = status(d); if (!s.ok) { toast(`${d.name}: ${s.label}`, 'warn'); return 0; }
+    const key = D.lineKey(id, note, ex);
+    let added = 0;
+    for (; added < n; added++) {
+      const reserve = D.consumption(pos.lines, X().menuById);
+      if (!D.dishStatus(d, X().stockMap, set(), new Date(), reserve).ok) { toast(added ? `Added ${added}. Not enough stock for more ${d.name}` : `Not enough stock for another ${d.name}`, 'warn'); break; }
+      const out = D.pickExtras(d, ex).find((x) => !D.extraOk(x, X().stockMap, reserve));
+      if (out) { toast(`${out.name} has run out`, 'warn'); break; }
+      const l = pos.lines.find((x) => x.key === key);
+      if (l) l.qty += 1; else pos.lines.push({ key, id, qty: 1, note: String(note || '').trim(), ex: D.exIds(ex) });
+    }
+    if (added) { posDone = null; savePos(); refreshPos(); }
+    return added;
+  }
+  // Enter in the search adds the picked dish, or the first match, as many as typed ("3 vada")
+  function posEnter(input) {
+    const d = posTarget(posFiltered());
+    if (!d) { if (pos.q.trim()) toast('No dish matches that', 'warn', 1800); return; }
+    if (posAdd(d.id, '', [], posQuery().n)) { pos.q = ''; input.value = ''; posHiId = ''; refreshPos(); }
+  }
+  // the arrow keys pick a tile while the cursor is in the search
+  function posMove(dir) {
+    const list = posFiltered(), ok = list.filter((d) => status(d).ok); if (!ok.length) return;
+    const cur = posTarget(list), i = cur ? ok.findIndex((d) => d.id === cur.id) : -1;
+    posHiId = ok[i < 0 ? (dir > 0 ? 0 : ok.length - 1) : (i + dir + ok.length) % ok.length].id;
+    const g = $('[data-tiles]', root); if (g) g.innerHTML = tilesHtml();
+    const el = $('.tile.hi', root); if (el) el.scrollIntoView({ block: 'nearest' });
   }
   function posBump(key, n) {
     const l = pos.lines.find((x) => x.key === key); if (!l) return;
@@ -593,29 +737,65 @@ const Staff = (() => {
     m.el.addEventListener('input', (e) => { if (e.target.matches('[data-ln]')) note = e.target.value; });
     m.el.addEventListener('click', (e) => { const b = e.target.closest('[data-lq]'); if (b) { n = Math.max(1, Math.min(50, n + +b.dataset.lq)); $('[data-lqv]', m.el).textContent = n; } });
   }
+  const focusIn = (sel) => setTimeout(() => { const i = $(sel, root); if (i) i.focus(); }, 30);
+  // the bill can be charged: every dish still available, and a delivery has a phone number and an address
+  function posReady() {
+    const lines = posLines(); if (!lines.length) return false;
+    for (const l of lines) { const st = status(X().menuById[l.id]); if (!st.ok) { toast(`${l.name}: ${st.label}. Remove it to continue.`, 'warn'); return false; } }
+    if (pos.type === 'delivery') {
+      if (!D.cleanPhone(pos.phone)) { toast('Add the guest’s phone number for the delivery', 'warn'); focusIn('[data-pphone]'); return false; }
+      if (String(pos.addr || '').trim().length < 6) { toast('Add the delivery address', 'warn'); focusIn('[data-paddr]'); return false; }
+    }
+    return true;
+  }
+  // the checkout's field gets the cursor, except on touch screens, where it would open the keyboard
+  const focusPay = () => {
+    if (window.matchMedia && matchMedia('(hover: none)').matches) return;
+    setTimeout(() => { const i = $('[data-precv],[data-puref],[data-pl4]', root); if (i) { i.focus(); try { i.select(); } catch (e) { /* ignore */ } } }, 30);
+  };
+  // Cash, UPI and Card open the checkout in the bill panel; pay later sends the order to the kitchen straight away
   async function posCharge(method) {
-    const lines = posLines(); if (!lines.length) return;
-    for (const l of lines) { const st = status(X().menuById[l.id]); if (!st.ok) { toast(`${l.name}: ${st.label}. Remove it to continue.`, 'warn'); return; } }
-    const b = posBill(), ref = (set().prefix || 'VC') + 'P' + Date.now().toString(36).toUpperCase().slice(-5);
-    if (method === 'later') { const o = await createPosOrder({ method: 'counter', status: 'unpaid' }); if (o) receiptDialog(o); return; }
-    payDialog({ amount: b.total, ref, method, title: `New bill · ${D.money(b.total)}`, onDone: async (pay) => { const o = await createPosOrder(pay); if (!o) return false; setTimeout(() => receiptDialog(o, pay.change), 60); return true; } });
+    if (!posReady()) return;
+    if (method === 'later') { const o = await createPosOrder({ method: 'counter', status: 'unpaid' }); if (o) posFinish(o, 0); return; }
+    posPay = { method, recv: '', uref: '', l4: '', ref: (set().prefix || 'VC') + 'P' + Date.now().toString(36).toUpperCase().slice(-5) };
+    refreshPos(); focusPay();
+  }
+  async function posConfirm() {
+    if (!posPay || posPay.busy || !posReady()) return;
+    const a = posBill().total, m = posPay.method, pay = { method: m, status: 'paid', at: Date.now(), by: 'staff' };
+    if (m === 'cash') { const r = recvOf(a); if (r < a) { toast(`The cash received is ${D.money(a - r)} short`, 'warn'); focusPay(); return; } pay.received = r; pay.change = r - a; }
+    if (m === 'upi') pay.ref = String(posPay.uref || '').trim() || posPay.ref;
+    if (m === 'card') { pay.last4 = String(posPay.l4 || '').replace(/\D/g, '').slice(-4); pay.ref = 'POS'; }
+    posPay.busy = true;
+    const okb = $('[data-a="pconfirm"]', root); if (okb) okb.disabled = true;
+    const o = await createPosOrder(pay);
+    if (!o) { if (posPay) posPay.busy = false; if (okb) okb.disabled = false; return; }
+    posFinish(o, pay.change || 0);
+  }
+  function posFinish(o, change) {
+    posPay = null; posHiId = ''; posDone = { id: o.id, o, change };
+    const i = $('[data-pq]', root); if (i) i.value = '';
+    refreshPos();
   }
   async function createPosOrder(pay) {
-    const lines = posLines(), b = posBill(), cu = posCustomer(), s = set();
+    const lines = posLines(), b = posBill(), cu = posCustomer(), s = set(), del = pos.type === 'delivery';
     try {
       const { no, token } = await D.api.nextNo(), now = Date.now(), ids = D.orderIds(no, s.prefix || 'VC', now);
+      const name = String(pos.name || '').trim() || (cu ? cu.name || '' : '');
       const order = Object.assign({
         id: ids.id, no, inv: ids.inv, token, createdAt: now, table: pos.type === 'dine-in' && pos.table ? +pos.table : null, type: pos.type, source: 'pos', customer: null,
-        phone: cu ? cu.phone : null, custName: cu ? cu.name || '' : '',
+        phone: cu ? cu.phone : null, custName: name,
         items: lines.map((l) => ({ id: l.id, name: l.name, price: l.price, base: l.base, qty: l.qty, note: l.note, veg: l.veg, model: l.model, ex: l.ex })),
         status: 'new', log: [{ s: 'new', at: now }], use: D.consumption(pos.lines, X().menuById), pay, note: '',
       }, b);
+      delete order.freeDel;
+      if (del) order.addr = D.cleanAddr({ name, phone: cu ? cu.phone : '', line: pos.addr });
       if (!b.redeem) delete order.redeem;
       if (!b.stampUse) { delete order.stampUse; delete order.stampOff; }
       if (cu) { order.earn = D.earnFor(b.total, s); order.stamps = D.stampsFor(b.total, s); }
       await D.api.putOrder(order);
-      Object.assign(pos, { lines: [], disc: '', table: '', phone: '', usePts: false, useRew: false, q: '' }); savePos();
-      refreshPos();
+      // the next guest at the counter is a walk-in, not another delivery
+      Object.assign(pos, BLANK(), { q: '' }, del ? { type: 'dine-in' } : {}); savePos();
       return order;
     } catch (e) { toast('Could not save the bill. Try again.', 'bad'); return null; }
   }
@@ -1581,7 +1761,19 @@ const Staff = (() => {
     if (a === 'alerts') { const r = await UI.askNotify(); toast(r === 'granted' ? 'Desktop alerts are on for new orders' : 'Alerts are blocked. Allow notifications for this site in the browser settings.', r === 'granted' ? 'ok' : 'warn', 3600); render(); }
     if (a === 'stock') stockDrawer();
     if (a === 'jump') { const t = $('[data-ticket]', root); if (t) t.scrollIntoView({ behavior: UI.reduceMotion() ? 'auto' : 'smooth', block: 'start' }); }
-    if (a === 'pclear') { Object.assign(pos, { lines: [], disc: '', phone: '', usePts: false, useRew: false }); savePos(); refreshPos(); }
+    if (a === 'pclear') {
+      const was = snapBill();
+      Object.assign(pos, BLANK(), { table: pos.table }); posPay = null; savePos(); refreshPos();
+      toast('Bill cleared', 'info', 5000, { label: 'Undo', onClick: () => {
+        if (pos.lines.length) { saveHeld([was, ...heldBills()]); refreshPos(); toast('The cleared bill is on hold above the new one', 'info', 3000); return; }
+        loadBill(was); savePos(); refreshPos();
+      } });
+    }
+    if (a === 'phold') posHold();
+    if (a === 'pback') { posPay = null; refreshPos(); }
+    if (a === 'pconfirm') posConfirm();
+    if (a === 'pnext') { posDone = null; refreshPos(); }
+    if (a === 'plast') { const cu = posCustomer(); if (cu) { pos.addr = lastAddr(cu.phone); savePos(); refreshPos(); } }
     if (a === 'ccsv') exportGuests();
     if (a === 'cnew') addGuest();
     if (a === 'bcsv') exportBills();
@@ -1659,6 +1851,11 @@ const Staff = (() => {
     if ((el = g('[data-pdm]'))) { pos.discMode = el.dataset.pdm; savePos(); return refreshPos(); }
     if ((el = g('[data-pc]'))) { pos.cat = el.dataset.pc; pos.q = ''; const i = $('[data-pq]', root); if (i) i.value = ''; $$('[data-pc]', root).forEach((b) => b.setAttribute('aria-pressed', b === el)); return refreshPos(); }
     if ((el = g('[data-pay]'))) return posCharge(el.dataset.pay);
+    if ((el = g('[data-ppm]'))) { if (posPay) { posPay.method = el.dataset.ppm; refreshPos(); focusPay(); } return; }
+    if ((el = g('[data-pquick]'))) { if (posPay) { posPay.recv = String(+el.dataset.pquick / 100); refreshPos(); } return; }
+    if ((el = g('[data-presume]'))) return posResume(el.dataset.presume);
+    if ((el = g('[data-pdrop]'))) return posDrop(el.dataset.pdrop);
+    if ((el = g('[data-pdo]'))) { if (posDone) { const o = S().orders.find((x) => x.id === posDone.id) || posDone.o; if (el.dataset.pdo === 'bill') printBill(o); else kot(o); } return; }
     if ((el = g('[data-br]'))) { bf.range = el.dataset.br; return render(); }
     if ((el = g('[data-bs]'))) { bf.status = el.dataset.bs; return render(); }
     if ((el = g('[data-bsrc]'))) { bf.src = el.dataset.bsrc; return render(); }
@@ -1682,8 +1879,13 @@ const Staff = (() => {
   }
   function onInput(e) {
     const t = e.target;
-    if (t.matches('[data-pq]')) { pos.q = t.value; const g = $('[data-tiles]', root); if (g) g.innerHTML = tilesHtml(); $$('[data-pc]', root).forEach((b) => b.setAttribute('aria-pressed', b.dataset.pc === pos.cat && !pos.q.trim())); return; }
+    if (t.matches('[data-pq]')) { pos.q = t.value; posHiId = ''; const g = $('[data-tiles]', root); if (g) g.innerHTML = tilesHtml(); $$('[data-pc]', root).forEach((b) => b.setAttribute('aria-pressed', b.dataset.pc === pos.cat && !pos.q.trim())); return; }
     if (t.matches('[data-pdisc]')) { pos.disc = t.value; savePos(); refreshTotals(); return; }
+    if (t.matches('[data-pname]')) { pos.name = t.value; savePos(); return; }
+    if (t.matches('[data-paddr]')) { const had = !!pos.addr.trim(); pos.addr = t.value; savePos(); if (had !== !!pos.addr.trim() && posCustomer()) refreshPos(); return; }
+    if (t.matches('[data-precv]')) { if (posPay) { posPay.recv = t.value; const c = $('[data-pchange]', root), a = posBill().total, r = recvOf(a); if (c) { c.innerHTML = changeHtml(r, a); c.classList.toggle('short', r < a); } } return; }
+    if (t.matches('[data-puref]')) { if (posPay) posPay.uref = t.value; return; }
+    if (t.matches('[data-pl4]')) { if (posPay) posPay.l4 = t.value; return; }
     if (t.matches('[data-pphone]')) { const before = !!posCustomer(); pos.phone = t.value; if (!D.cleanPhone(pos.phone)) { pos.usePts = false; pos.useRew = false; } savePos(); if (before !== !!posCustomer()) refreshPos(); return; }
     if (t.closest('[data-sform]') && /^stamp/.test(t.name || '')) return setupStampLive();
     if (t.matches('[data-bq]')) { bf.q = t.value; return redrawKeepingSearch('data-bq'); }
@@ -1722,11 +1924,14 @@ const Staff = (() => {
     if (e.key === 'Enter' && t && t.matches && t.matches('tr[data-cust]')) { custDialog(t.dataset.cust); return; }
     if (e.key === 'Enter' && t && t.matches && t.matches('tr[data-kday]')) { setKDay(t.dataset.kday); render(); return; }
     if (page !== 'pos') return;
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); posCharge('cash'); return; }
-    if (t && t.matches && t.matches('[data-pq]')) {
-      if (e.key === 'Enter') { e.preventDefault(); const d = posFiltered().find((x) => status(x).ok); if (d && posAdd(d.id)) { pos.q = ''; t.value = ''; refreshPos(); } }
-      else if (e.key === 'Escape' && pos.q) { e.preventDefault(); pos.q = ''; t.value = ''; refreshPos(); }
-    }
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (posPay) posConfirm(); else posCharge('cash'); return; }
+    const inSearch = !!(t && t.matches && t.matches('[data-pq]'));
+    if (inSearch && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); posMove(e.key === 'ArrowDown' ? 1 : -1); return; }
+    if (inSearch && e.key === 'Enter') { e.preventDefault(); posEnter(t); return; }
+    if (inSearch && e.key === 'Escape' && (pos.q || posHiId)) { e.preventDefault(); pos.q = ''; t.value = ''; posHiId = ''; refreshPos(); return; }
+    if (posPay && e.key === 'Escape') { e.preventDefault(); posPay = null; refreshPos(); return; }
+    if (posPay && e.key === 'Enter' && t && t.matches && t.matches('[data-precv],[data-puref],[data-pl4]')) { e.preventDefault(); posConfirm(); return; }
+    if (posDone && e.key === 'Escape' && !typing) { posDone = null; refreshPos(); }
   }
   document.addEventListener('keydown', onKey);
 
