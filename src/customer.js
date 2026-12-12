@@ -1141,7 +1141,7 @@ const Cust = (() => {
       const open = D.openCalls(S().calls).filter((c) => c.table === t), box = $('[data-cs]', m.el);
       if (!box) return;
       box.innerHTML = `<p class="muted">Table ${esc(t)}. Tap what you need and someone comes over.</p>
-        ${open.length ? `<div class="call-open">${open.map((c) => `<div class="call-o">${callIc(c.kind)}<span class="grow"><b>${esc((D.CALLS[c.kind] || D.CALLS.staff)[0])}</b><small>Asked ${esc(UI.ago(c.at))} ago. Someone is on the way.</small></span><button class="btn xs ghost" data-ccancel="${esc(c.id)}">Cancel</button></div>`).join('')}</div>` : ''}
+        ${open.length ? `<div class="call-open">${open.map((c) => `<div class="call-o">${callIc(c.kind)}<span class="grow"><b>${esc((D.CALLS[c.kind] || D.CALLS.staff)[0])}</b><small>Asked ${esc(UI.ago(c.at))} ago. ${c.run && c.run.name ? `${esc(String(c.run.name).trim().split(/\s+/)[0])} is on the way.` : 'Someone is coming.'}</small></span><button class="btn xs ghost" data-ccancel="${esc(c.id)}">Cancel</button></div>`).join('')}</div>` : ''}
         <div class="call-opts">${Object.keys(D.CALLS).map((k) => `<button class="call-k" data-ckind="${k}" aria-pressed="${open.some((c) => c.kind === k)}">${callIc(k)}<b>${esc(D.CALLS[k][0])}</b></button>`).join('')}</div>`;
     };
     draw(); m.refresh = draw;

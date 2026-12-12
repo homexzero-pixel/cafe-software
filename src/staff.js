@@ -28,7 +28,7 @@ const Staff = (() => {
   const href = (p) => '#staff' + (p === 'orders' ? '' : '-' + p);
   let root = null, page = 'orders', unlocked = false, navOpen = false, ticker = 0, pinBuf = '', audioOk = false;
   let custUnwatch = null, custAdapter = null, drawer = null, cdlg = null, soundOn = true, primed = false, lastPage = '', jumpIO = null;
-  const seen = new Set(), payWas = new Map(), seenCalls = new Set(), stWas = new Map();
+  const seen = new Set(), payWas = new Map(), seenCalls = new Set(), stWas = new Map(), runWas = new Map();
   // the order flow on this device: when it last rang for orders waiting to be accepted, orders it accepted by itself,
   // ready orders it has reminded waiters about, the screen kept on for a waiter
   let lastRing = 0, wakeLock = null;
@@ -75,7 +75,7 @@ const Staff = (() => {
   const waitMs = () => Math.max(1, Number(set().waitAlert) || 15) * 60000;
   /* the order flow: each step's own timer. Waiting to be accepted turns red after 2 minutes, cooking after the wait
      alert, a ready dine-in order left at the pass after passAlert; a waiter carrying an order has no limit */
-  const ACCEPT_LATE = 2 * 60000;
+  const ACCEPT_LATE = 2 * 60000, CALL_LATE = 3 * 60000;
   const passMs = () => Math.max(1, Number(set().passAlert) || 2) * 60000;
   const firstOf = (n) => String(n || '').trim().split(/\s+/)[0] || '';
   function clockOf(o) {
@@ -288,7 +288,7 @@ const Staff = (() => {
     if (!l.length) return '';
     return `<div class="calls" role="region" aria-label="Calls from tables">${l.map((c) => {
       const o = c.kind === 'bill' ? S().orders.find((x) => x.table === c.table && x.createdAt >= D.startOfDay() && owing(x)) : null;
-      return `<div class="call-c ${esc(c.kind)}"><span class="call-ic">${callIc(c.kind)}</span><span class="grow"><b>${esc(callTxt(c))}</b><small>Waiting <span class="tm" data-since="${c.at}">${UI.mmss(c.at)}</span></small></span>
+      return `<div class="call-c ${esc(c.kind)}${c.run ? ' wr-call run' : ''}"><span class="call-ic">${callIc(c.kind)}</span><span class="grow"><b>${esc(callTxt(c))}</b><small>${c.run ? `${esc(firstOf(c.run.name) || 'Someone')} is on the way · ` : ''}Waiting <span class="tm" data-since="${c.at}" data-late="${c.run ? 0 : CALL_LATE}">${UI.mmss(c.at)}</span></small></span>
         ${o ? `<button class="btn sm ghost" data-bill="${esc(o.id)}">${icon('receipt', 'sm')}Bill ${D.money(o.total)}</button>` : ''}<button class="btn sm ok" data-calldone="${esc(c.id)}">${icon('check', 'sm')}Done</button></div>`;
     }).join('')}</div>`;
   }
@@ -2267,7 +2267,7 @@ const Staff = (() => {
       ${ask ? `<button class="pill" data-a="alerts">${icon('bell', 'sm')}Allow alerts</button>` : ''}</div>`;
     const seg = `<div class="seg full wr-seg" role="tablist" aria-label="Waiter">${tabs.map(([k, l]) => `<button role="tab" data-wtab="${k}" aria-selected="${wf.tab === k}" aria-pressed="${wf.tab === k}">${l}${k === 'serve' && c.pass ? `<small class="wr-n">${c.pass}</small>` : k === 'order' && wo.lines.length ? `<small class="wr-n">${wo.lines.reduce((a, l) => a + l.qty, 0)}</small>` : ''}</button>`).join('')}</div>`;
     const body = wf.tab === 'tables' ? waiterTables() : wf.tab === 'order' ? waiterOrder() : waiterServe();
-    return `<div class="waiter">${head('Waiter', wf.tab === 'order' ? 'Take an order at the table. It goes to the kitchen and the counter at once, and the bill is paid at the counter.' : wf.tab === 'tables' ? 'Every table at a glance. Tap one for its orders, calls and bill.' : 'Every waiter is alerted when an order is ready. Tap Pick up so the others know you have it, then Served at the table.')}${seg}${tools}${body}</div>`;
+    return `<div class="waiter">${head('Waiter', wf.tab === 'order' ? 'Take an order at the table. It goes to the kitchen and the counter at once, and the bill is paid at the counter.' : wf.tab === 'tables' ? 'Every table at a glance. Tap one for its orders, calls and bill.' : 'Every waiter is alerted when an order is ready. Tap Pick up so the others know you have it, then Served at the table.')}${seg}${wf.tab === 'order' ? '' : tools}${body}</div>`;
   }
   // a dish line on a waiter's card
   const wItems = (o) => `<ul class="wr-items">${(o.items || []).map((l) => `<li><b>${l.qty}×</b><span>${esc(l.name)}${(l.ex || []).length ? `<small>+ ${esc(l.ex.map((x) => x.name).join(', '))}</small>` : ''}${l.note ? `<small class="note">${esc(l.note)}</small>` : ''}</span></li>`).join('')}</ul>`;
@@ -2284,7 +2284,7 @@ const Staff = (() => {
   }
   function wCall(c) {
     const id = esc(c.id), mineC = c.run && c.run.by === me.id;
-    return `<div class="call-c wr-call ${esc(c.kind)}${c.run ? ' run' : ''}"><span class="call-ic">${callIc(c.kind)}</span><span class="grow"><b>${esc(callTxt(c))}</b><small>${c.run ? `${esc(mineC ? 'You are' : `${firstOf(c.run.name) || 'Someone'} is`)} on the way · ` : ''}waiting <span class="tm" data-since="${c.at}" data-late="0">${UI.mmss(c.at)}</span></small></span>
+    return `<div class="call-c wr-call ${esc(c.kind)}${c.run ? ' run' : ''}"><span class="call-ic">${callIc(c.kind)}</span><span class="grow"><b>${esc(callTxt(c))}</b><small>${c.run ? `${esc(mineC ? 'You are' : `${firstOf(c.run.name) || 'Someone'} is`)} on the way · ` : ''}waiting <span class="tm" data-since="${c.at}" data-late="${c.run ? 0 : CALL_LATE}">${UI.mmss(c.at)}</span></small></span>
       ${c.run ? '' : `<button class="btn sm ghost" data-wcallgo="${id}">On my way</button>`}<button class="btn sm ok" data-calldone="${id}">${icon('check', 'sm')}Done</button></div>`;
   }
   // a compact row for orders on their way to the pass
@@ -3303,11 +3303,15 @@ const Staff = (() => {
      recalls; waiters hear ready dine-in orders and calls. A device on the kitchen or waiter page hears what that page does. */
   function watch() {
     const list = G().orders;
-    if (!primed) { if (G().ready && (G().mode !== 'cloud' || G().synced)) { for (const o of list) { seen.add(o.id); payWas.set(o.id, o.pay && o.pay.status); stWas.set(o.id, o.status); } for (const c of G().calls) seenCalls.add(c.id); primed = true; } return; }
+    if (!primed) { if (G().ready && (G().mode !== 'cloud' || G().synced)) { for (const o of list) { seen.add(o.id); payWas.set(o.id, o.pay && o.pay.status); stWas.set(o.id, o.status); runWas.set(o.id, (o.run && o.run.by) || ''); } for (const c of G().calls) seenCalls.add(c.id); primed = true; } return; }
     const here = unlocked && document.body.classList.contains('s-mode'), mine = (x) => D.bOf(x) === curBranch, mode = here ? devMode() : '', now = Date.now();
     for (const o of list) {
       const ps = o.pay && o.pay.status, was = seen.has(o.id) ? stWas.get(o.id) : null;
       seen.add(o.id); stWas.set(o.id, o.status);
+      // two waiters pressed Pick up at once and the other one's tap landed last: say who has it now
+      const rb = (o.run && o.run.by) || '', rw = runWas.get(o.id);
+      runWas.set(o.id, rb);
+      if (rw && me && rw === me.id && rb && rb !== me.id && o.status === 'ready' && here && mine(o)) toast(`${firstOf(o.run.name) || 'Someone else'} is taking token ${o.token || o.id}`, 'info', 4000);
       if (was !== o.status && here && mine(o) && now - D.stageSince(o) < 5 * 60000) {
         if (o.status === 'new' && was == null && mode === 'counter') newOrderAlert(o);
         else if (o.status === 'preparing' && mode === 'kitchen') kitchenAlert(o, was === 'ready');
