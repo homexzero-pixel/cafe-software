@@ -18,6 +18,9 @@ const Data = (() => {
     stamps: true, stampMin: 200, stampMax: 1, stampGoal: 8, stampValue: 150, stampReward: 'A free dessert or snack, up to ₹150', stampDays: 0,
     loyalty: false, earnPer: 20, minRedeem: 50, // points (off by default): 1 point for every ₹20 paid, 1 point = ₹1 off
     waitAlert: 15, // minutes before a waiting ticket turns red
+    // what counter staff can't do alone: a discount above discMax (%) needs a manager's PIN, and a purchase order
+    // above poApprove (₹) from a purchasing login waits for a manager; regions group branches ([{ id, name }])
+    discMax: 10, poApprove: 5000, regions: [], ownerName: '',
     suppliers: [], // [{ name, phone }]: the WhatsApp number a supplier's purchase orders go to
     // delivery from the online app: a charge (₹, before GST) unless the item total reaches deliveryFree (₹, 0 = always
     // charged), a minimum item total (₹), and how far the café delivers (km from lat, lng; no limit without a location or at 0)
@@ -298,7 +301,7 @@ const Data = (() => {
     id: x.id || rid('ex_'), at: Number(x.at) || Date.now(), amount: Math.max(0, Math.round(Number(x.amount) || 0)),
     cat: EXP_CATS.some((c) => c[0] === x.cat) ? x.cat : 'other', method: own(EXP_PAY, x.method) ? x.method : 'cash',
     note: String(x.note || '').replace(/\s+/g, ' ').trim().slice(0, 140),
-  }, x.ing ? { ing: String(x.ing) } : {}, x.demo ? { demo: true } : {});
+  }, x.ing ? { ing: String(x.ing) } : {}, x.branch ? { branch: String(x.branch) } : {}, x.demo ? { demo: true } : {});
   // spending between two times: the total, running costs (everything but ingredients) and per kind, largest first
   function spend(expenses, from = 0, to = Infinity) {
     const list = (expenses || []).filter((x) => x.at >= from && x.at < to).sort((a, b) => a.at - b.at), by = new Map();
@@ -347,8 +350,9 @@ const Data = (() => {
   }
   // a supplier's saved WhatsApp number, and a purchase order as a wa.me link (no number: WhatsApp asks who to send it to)
   const supplierPhone = (st, name) => { const k = String(name || '').trim().toLowerCase(), l = st && Array.isArray(st.suppliers) ? st.suppliers : []; const x = k && l.find((y) => String(y.name || '').trim().toLowerCase() === k); return (x && cleanPhone(x.phone)) || ''; };
-  function waOrder(cafe, lines, phone) {
-    const text = `Hello, this is ${cafe}. Please send:\n${lines.map((l) => `- ${l}`).join('\n')}\nThank you.`, p = cleanPhone(phone);
+  // o.ref: the purchase order's number, o.note: a line for the supplier
+  function waOrder(cafe, lines, phone, o = {}) {
+    const text = `Hello, this is ${cafe}. Please send${o.ref ? ` (our order ${o.ref})` : ''}:\n${lines.map((l) => `- ${l}`).join('\n')}${o.note ? `\nNote: ${o.note}` : ''}\nThank you.`, p = cleanPhone(phone);
     return { text, url: `https://wa.me/${p ? '91' + p : ''}?text=${encodeURIComponent(text)}` };
   }
 

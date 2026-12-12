@@ -33,7 +33,13 @@ const Cust = (() => {
   const who = () => D.state.uid || deviceId;
 
   /* ---------- helpers ---------- */
-  const S = () => D.state, X = () => D.derived(), set = () => D.state.settings;
+  // the branch this guest orders from: from the table's QR code, the online app's link or their own choice.
+  // A branch that is switched off, or not loaded yet, reads as the main branch; the choice itself is kept.
+  const B = () => { const b = cart.branch && D.branchById(cart.branch); return b && b.active !== false ? b.id : D.MAIN; };
+  // the branch's menu, stock, calls and settings; the guest's own orders come from every branch
+  const S = () => D.view(B()), X = () => D.derived(B()), set = () => D.eff(B());
+  const multi = () => D.liveBranches().length > 1;
+  const brName = (id) => { const b = D.branchById(id || D.MAIN); return b ? b.name || '' : ''; };
   const mq = (w) => !!(window.matchMedia && window.matchMedia(`(min-width: ${w}px)`).matches);
   const layout = () => (mq(1024) ? 'wide' : mq(720) ? 'tab' : 'phone');
   const status = (d) => D.dishStatus(d, X().stockMap, set(), new Date());
@@ -74,13 +80,13 @@ const Cust = (() => {
   function phoneList() {
     if (!me) return [];
     const m = new Map();
-    for (const o of S().orders) if (o.phone === me.phone) m.set(o.id, o);
+    for (const o of D.state.orders) if (o.phone === me.phone) m.set(o.id, o);
     for (const o of phoneOrders) m.set(o.id, o);
     return [...m.values()];
   }
   function myOrders() {
     const m = new Map(), id = who();
-    for (const o of S().orders) if (o.customer === id || o.customer === deviceId) m.set(o.id, o);
+    for (const o of D.state.orders) if (o.customer === id || o.customer === deviceId) m.set(o.id, o);
     for (const o of phoneList()) m.set(o.id, o);
     return [...m.values()].sort((a, b) => b.createdAt - a.createdAt);
   }
@@ -215,7 +221,8 @@ const Cust = (() => {
     return '';
   }
   // calling staff needs the guest at the table: its QR code scanned in the last four hours, or an order of theirs there in progress
-  const atTable = () => cart.type === 'dine-in' && !!cart.table && ((cart.scan && cart.scan.table === cart.table && Date.now() - cart.scan.at < 4 * 36e5) || myOrders().some((o) => isActive(o) && o.table === cart.table));
+  const atTable = () => cart.type === 'dine-in' && !!cart.table && ((cart.scan && cart.scan.table === cart.table && D.bOf(cart.scan) === B() && Date.now() - cart.scan.at < 4 * 36e5)
+    || myOrders().some((o) => isActive(o) && o.table === cart.table && D.bOf(o) === B()));
   const tableCalls = () => D.openCalls(S().calls).filter((c) => c.table === cart.table);
   const callIc = (k) => icon(k === 'bill' ? 'receipt' : k === 'water' ? 'water' : 'service');
   const callBtn = (cls) => { if (!atTable()) return ''; const n = tableCalls().length; return `<button class="${cls} c-call" data-act="call" aria-label="${n ? 'Staff are on the way. See your requests' : `Call staff to Table ${esc(cart.table)}`}">${icon('service', 'sm')}<span>${n ? 'On the way' : 'Call staff'}</span>${n ? '<i class="nd"></i>' : ''}</button>`; };
@@ -867,15 +874,15 @@ const Cust = (() => {
 
   /* ---------- placing orders and paying ---------- */
   async function createOrder(pay) {
-    const s = set(), lines = cartLines(), b = cartBill();
-    const { no, token } = await D.api.nextNo();
+    const s = set(), lines = cartLines(), b = cartBill(), br = B();
+    const { no, token } = await D.api.nextNo(br);
     const now = Date.now(), ids = D.orderIds(no, s.prefix || 'VC', now), takeaway = cart.type === 'takeaway', addr = cart.type === 'delivery' ? D.cleanAddr(cart.addr) : null;
     const order = Object.assign({
       id: ids.id, no, inv: ids.inv, token, createdAt: now, table: cart.type === 'dine-in' ? cart.table : null, type: cart.type,
       source: 'portal', customer: who(), phone: me ? me.phone : addr ? addr.phone || null : null, custName: me ? me.name || '' : addr ? addr.name : '',
       items: lines.map((l) => ({ id: l.id, name: l.name, price: l.price, base: l.base, qty: l.qty, note: l.note, veg: l.veg, model: l.model, ex: l.ex })),
       status: 'new', log: [{ s: 'new', at: now }], use: D.consumption(cart.lines, X().menuById), pay, note: '',
-      pickupAt: takeaway && +cart.pickup ? now + cart.pickup * 60000 : null,
+      pickupAt: takeaway && +cart.pickup ? now + cart.pickup * 60000 : null, branch: br,
     }, b);
     if (addr) order.addr = addr;
     if (me) {
@@ -980,7 +987,7 @@ const Cust = (() => {
   function orderSheet(id, justPlaced) {
     const m = modal({ title: justPlaced ? 'Order placed' : 'Your order', cls: 'order-sheet', sheet: sheetish(), back: true, body: '<div data-od></div>', foot: '', onClose: () => { if (openSheet === m) openSheet = null; } });
     openSheet = m; m.orderId = id;
-    const find = () => myOrders().find((x) => x.id === id) || S().orders.find((x) => x.id === id);
+    const find = () => myOrders().find((x) => x.id === id) || D.state.orders.find((x) => x.id === id);
     const draw = () => {
       const o = find(), box = $('[data-od]', m.el);
       if (!o) { box.innerHTML = '<p class="muted">Saving your order…</p>'; m.foot.innerHTML = ''; return; }
@@ -989,7 +996,7 @@ const Cust = (() => {
         ${o.rating ? `<div class="rate-done">${rated(o)}<span>${o.rating.text ? `“${esc(o.rating.text)}”` : 'Thanks for rating this order.'}</span></div>` : finished(o) ? rateCard(o, 'How was it?') : ''}
         <h3 class="sheet-sub">${plural(items(o), 'item')}</h3>
         <div class="o-items">${(o.items || []).map((l) => `<div class="oi"><span class="oi-q">${l.qty}×</span><span class="grow"><b>${esc(l.name)}</b>${(l.ex || []).length ? `<small>${esc(l.ex.map((x) => x.name).join(', '))}</small>` : ''}${l.note ? `<small class="note">${esc(l.note)}</small>` : ''}</span><b class="money">${D.money(Math.round(l.price * 100) * l.qty)}</b></div>`).join('')}</div>
-        ${done ? `<h3 class="sheet-sub">Your bill</h3>${Invoice.lines(o, set())}` : `<div class="sum">${sumRows(o)}</div><p class="fine">Your GST bill appears here once the order is paid.</p>`}
+        ${done ? `<h3 class="sheet-sub">Your bill</h3>${Invoice.lines(o)}` : `<div class="sum">${sumRows(o)}</div><p class="fine">Your GST bill appears here once the order is paid.</p>`}
         <p class="fine">${esc(o.id)} · ${esc(when(o.createdAt))} · ${esc(whereOf(o))}${o.pickupAt ? ` · pick up around ${D.time12(o.pickupAt)}` : ''}${o.type === 'delivery' && o.addr ? ` · to ${esc(D.addrText(o.addr))}` : ''}</p>`;
       const unpaid = o.status !== 'cancelled' && (p.status === 'unpaid' || (p.status === 'pending' && !p.claimed));
       m.foot.innerHTML = `${o.type === 'delivery' ? '' : `<button class="btn ghost sm" data-o="counter">${icon('qr', 'sm')}Show at counter</button>`}
@@ -1004,7 +1011,7 @@ const Cust = (() => {
       const o = find(); if (!o) return;
       const a = b.dataset.o;
       if (a === 'counter') counterSheet(o);
-      if (a === 'bill') UI.download(`${o.id}-bill.html`, Invoice.html(o, set()), 'text/html');
+      if (a === 'bill') UI.download(`${o.id}-bill.html`, Invoice.html(o), 'text/html');
       if (a === 'notify') { const r = await UI.askNotify(); toast(r === 'granted' ? 'Alerts are on for this phone' : 'Alerts are off. You can turn them on in your browser settings.', r === 'granted' ? 'ok' : 'warn'); draw(); }
       if (a === 'again') { let k = 0; for (const l of o.items || []) { const d = X().menuById[l.id]; if (d && D.visible(d)) for (let i = 0; i < l.qty; i++) if (add(d, 1, l.note || '', l.ex || [])) k++; } if (k) { m.close(); location.hash = 'cart'; } }
       if (a === 'pay') {
@@ -1032,14 +1039,14 @@ const Cust = (() => {
   function billSheet(o) {
     const m = modal({
       title: 'Payment received', cls: 'bill-sheet', sheet: sheetish(), back: true,
-      body: `<div class="paid-head"><span class="ra-ic">${icon('done')}</span><div><b>Thank you!</b><small>${esc(payText(o))}${o.phone && o.stamps ? ` · ${plural(o.stamps, 'stamp')} added to your card` : ''}${o.phone && o.earn ? ` · ${o.earn} points earned` : ''}</small></div></div>${o.rating ? '' : rateCard(o, 'How was it?')}${Invoice.lines(o, set())}`,
-      actions: [{ label: 'Download', icon: 'download', cls: 'ghost', close: false, onClick: () => { UI.download(`${o.id}-bill.html`, Invoice.html(o, set()), 'text/html'); } }, { label: 'Done', cls: '' }],
+      body: `<div class="paid-head"><span class="ra-ic">${icon('done')}</span><div><b>Thank you!</b><small>${esc(payText(o))}${o.phone && o.stamps ? ` · ${plural(o.stamps, 'stamp')} added to your card` : ''}${o.phone && o.earn ? ` · ${o.earn} points earned` : ''}</small></div></div>${o.rating ? '' : rateCard(o, 'How was it?')}${Invoice.lines(o)}`,
+      actions: [{ label: 'Download', icon: 'download', cls: 'ghost', close: false, onClick: () => { UI.download(`${o.id}-bill.html`, Invoice.html(o), 'text/html'); } }, { label: 'Done', cls: '' }],
     });
     m.el.addEventListener('click', (e) => { const rt = e.target.closest('[data-rate]'); if (!rt) return; const [rid, k] = rt.dataset.rate.split(':'); m.close(); rateSheet(rid, +k); });
   }
   // stars and an optional note on a finished order; staff see it on the bill and the Today page
   function rateSheet(id, n) {
-    const o = myOrders().find((x) => x.id === id) || S().orders.find((x) => x.id === id);
+    const o = myOrders().find((x) => x.id === id) || D.state.orders.find((x) => x.id === id);
     if (!o) return;
     let stars = Math.max(1, Math.min(5, n || 5));
     const starBtns = () => [1, 2, 3, 4, 5].map((k) => `<button type="button" role="radio" data-st="${k}" aria-checked="${k === stars}" aria-label="${k} star${k > 1 ? 's' : ''}">${icon('star', k <= stars ? 'fill' : '')}</button>`).join('');
@@ -1078,7 +1085,7 @@ const Cust = (() => {
       if (D.openCalls(S().calls).some((c) => c.table === t && c.kind === kind)) { toast('Already asked. Someone is on the way.', 'info'); return; }
       k.disabled = true;
       try {
-        await D.api.putCall({ id: D.rid('call-'), table: t, kind, at: Date.now(), status: 'open', by: who() });
+        await D.api.putCall({ id: D.rid('call-'), table: t, kind, at: Date.now(), status: 'open', by: who(), branch: B() });
         toast(kind === 'bill' ? `We’ll bring the bill to Table ${t}` : kind === 'water' ? `Water is on the way to Table ${t}` : `A server is on the way to Table ${t}`, 'ok');
         m.close(); refresh();
       } catch (er) { k.disabled = false; toast('Could not reach the staff. Please wave to them.', 'bad'); }
@@ -1262,11 +1269,12 @@ const Invoice = (() => {
     if (p.status === 'paid') return p.method === 'card' ? `Card ${p.brand || ''} xx${p.last4 || ''}`.replace(/\s+/g, ' ').trim() : p.method === 'upi' ? 'UPI' : p.method === 'cash' ? 'Cash' : 'Paid';
     return p.status === 'pending' ? 'UPI (confirming)' : p.status === 'refunded' ? 'Refunded' : 'Unpaid';
   }
-  function lines(o, s) {
-    const D = Data, p = o.pay || {};
+  // a bill carries its own branch's address, phone, GSTIN and FSSAI licence, whichever page shows it
+  function lines(o) {
+    const D = Data, p = o.pay || {}, s = D.eff(D.bOf(o)), br = D.branches().length > 1 ? s.branchName : '';
     const cust = o.custName || o.phone ? `${esc(o.custName || 'Guest')}${o.phone ? ` (xx${esc(String(o.phone).slice(-4))})` : ''}` : '';
     return `<div class="receipt">
-      <div class="c"><h3>${esc(s.name)}</h3>${s.tagline ? `<div class="tg">${esc(s.tagline)}</div>` : ''}<div class="small">${esc(s.address)}<br>${esc(s.phone)}</div>
+      <div class="c"><h3>${esc(s.name)}</h3>${s.tagline ? `<div class="tg">${esc(s.tagline)}</div>` : ''}<div class="small">${br ? `${esc(br)}<br>` : ''}${esc(s.address)}<br>${esc(s.phone)}</div>
       <div class="small">GSTIN ${esc(s.gstin)}<br>FSSAI Lic. No. ${esc(s.fssai)}</div></div>
       <div class="hr"></div><div class="c"><b>Tax invoice</b></div>
       <table><tbody><tr><td>Invoice</td><td class="r">${esc(o.inv || o.id)}</td></tr><tr><td>Order</td><td class="r">${esc(o.id)}</td></tr>
@@ -1301,6 +1309,6 @@ const Invoice = (() => {
       table{width:100%;border-collapse:collapse}td{padding:1px 0;vertical-align:top}td.r{text-align:right;white-space:nowrap}.tot td{font-weight:700;font-size:14px}.small{font-size:11px;color:#6C6C70}
       @media print{body{background:#fff;padding:0}.receipt{max-width:none}}</style></head><body>${inner}</body></html>`;
   }
-  const html = (o, s) => doc(`${o.id} bill`, lines(o, s));
+  const html = (o) => doc(`${o.id} bill`, lines(o));
   return { lines, html, doc, payLabel };
 })();
