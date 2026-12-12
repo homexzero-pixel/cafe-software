@@ -418,7 +418,7 @@ const Data = (() => {
       if (o.status === 'cancelled') continue;
       for (const ing in o.use || {}) { const s = map[ing]; if (s && o.createdAt >= (s.baseAt || 0)) { s.qty -= o.use[ing]; s.used += o.use[ing]; } }
     }
-    for (const id in map) { const s = map[id]; s.qty = Math.round(s.qty * 1000) / 1000; s.state = s.qty <= 0 ? 'out' : s.qty <= s.reorder ? 'low' : 'ok'; }
+    for (const id in map) { const s = map[id]; s.qty = Math.round(s.qty * 1000) / 1000; s.state = (s.fresh || s.baseAt == null) && !s.in && !s.out ? 'new' : s.qty <= 0 ? 'out' : s.qty <= s.reorder ? 'low' : 'ok'; }
     return map;
   }
   // ingredients used by lines [{id, qty, ex}] including their add-ons
@@ -449,7 +449,7 @@ const Data = (() => {
     let portions = Infinity, short = null;
     for (const r of d.recipe || []) {
       const s = stockMap[r.ing];
-      if (!s || !(r.qty > 0)) continue;
+      if (!s || !(r.qty > 0) || s.state === 'new') continue;
       const have = s.qty - (reserve ? reserve[r.ing] || 0 : 0), n = Math.floor(have / r.qty + 1e-9);
       if (n < portions) { portions = n; short = r.ing; }
     }
@@ -458,7 +458,7 @@ const Data = (() => {
   }
   // can one more serving of this add-on be made?
   function extraOk(x, stockMap, reserve = null) {
-    for (const r of x.recipe || []) { const s = stockMap[r.ing]; if (s && r.qty > 0 && s.qty - (reserve ? reserve[r.ing] || 0 : 0) < r.qty - 1e-9) return false; }
+    for (const r of x.recipe || []) { const s = stockMap[r.ing]; if (s && s.state !== 'new' && r.qty > 0 && s.qty - (reserve ? reserve[r.ing] || 0 : 0) < r.qty - 1e-9) return false; }
     return true;
   }
   function foodCost(d, stockById) {
@@ -643,8 +643,9 @@ const Data = (() => {
     3: ['Food was fine, the wait was long', 'Sandwich was a bit dry'],
     2: ['Coffee was cold when it came'],
   };
-  function sampleOrders(menu, settings, startNo, days = 14) {
-    const r = E3.rng(20260419 + startNo), rr = E3.rng(7 + startNo);
+  // settings may be a branch's (Data.eff): its orders get that branch, its prefix and a busier or quieter day (scale)
+  function sampleOrders(menu, settings, startNo, days = 14, seed = 0, scale = 1) {
+    const r = E3.rng(20260419 + startNo + seed), rr = E3.rng(7 + startNo + seed);
     const out = [];
     const goal = stampGoal(settings), cardAt = {}, fullAt = {};
     // eight regulars (the first come most often), three new guests in the last 12 days, three who stopped coming a month ago
@@ -662,10 +663,10 @@ const Data = (() => {
     const now = Date.now();
     for (let day = days; day >= 0; day--) {
       const base = startOfDay(now - day * 864e5);
-      const count = day === 0 ? 0 : 5 + Math.floor(r() * 6) + (new Date(base).getDay() % 6 === 0 ? 4 : 0);
+      const count = day === 0 ? 0 : Math.round((5 + Math.floor(r() * 6) + (new Date(base).getDay() % 6 === 0 ? 4 : 0)) * scale);
       const times = [];
       for (let k = 0; k < count; k++) { const h = 8 + Math.pow(r(), 0.9) * 14; times.push(base + h * 36e5); }
-      if (day === 0) { const lim = (now - base) / 36e5; for (let h = 7.6; h < lim - 0.25; h += 0.35 + r() * 0.6) times.push(base + h * 36e5); }
+      if (day === 0) { const lim = (now - base) / 36e5; for (let h = 7.6; h < lim - 0.25; h += (0.35 + r() * 0.6) / scale) times.push(base + h * 36e5); }
       times.sort((a, b) => a - b);
       let token = 0;
       for (const t of times) {
@@ -704,7 +705,7 @@ const Data = (() => {
           source: portal ? 'portal' : 'pos', items: lines, status: 'served', use: {}, demo: true, note: '',
           pay: { method, status: 'paid', at: Math.round(t + 6e5), ref: method === 'upi' ? 'UPI' + Math.floor(r() * 1e9) : method === 'card' ? 'TEST' + Math.floor(r() * 1e6) : '', last4: method === 'card' ? String(1000 + Math.floor(r() * 8999)) : '' },
           log: [{ s: 'new', at: Math.round(t) }, { s: 'ready', at: ready }, { s: 'served', at: ready + 120000 }],
-        }, b, extra, { type: takeaway ? 'takeaway' : 'dine-in' }));
+        }, b, extra, { type: takeaway ? 'takeaway' : 'dine-in' }, settings.branch ? { branch: settings.branch } : {}));
         // about a third of app and QR orders get a rating from the guest, most of them good
         if (portal && rr() < 0.34) {
           const x = rr(), stars = x < 0.55 ? 5 : x < 0.85 ? 4 : x < 0.95 ? 3 : 2, at = ready + 120000 + Math.round((5 + rr() * 30) * 60000), notes = SAMPLE_NOTES[stars];
@@ -731,9 +732,91 @@ const Data = (() => {
     return out;
   }
 
+  /* ---------------- branches, regions and the people who run them ---------------- */
+  // Every record belongs to a branch (o.branch); records saved before branches existed belong to the main branch.
+  const MAIN = 'main';
+  const bOf = (x) => (x && x.branch) || MAIN;
+  // settings a branch sets for itself (its place, licence, payments, invoice series, hours and delivery);
+  // the main branch keeps them in the café settings, which also hold everything shared (name, menu rules, GST rate, loyalty)
+  const BRANCH_KEYS = ['address', 'phone', 'gstin', 'fssai', 'upiId', 'upiName', 'prefix', 'tables', 'takeaway', 'opensAt', 'closesAt', 'closedOn',
+    'delivery', 'deliveryFee', 'deliveryFree', 'deliveryMin', 'deliveryKm', 'lat', 'lng', 'zomatoUrl', 'swiggyUrl'];
+  // roles: [key, name, what they see]
+  const ROLES = [
+    ['owner', 'Owner', 'Every branch and region: sales, the menu, the team and setup'],
+    ['region', 'Region manager', 'The branches in their region'],
+    ['manager', 'Branch manager', 'One branch: orders, billing, stock, purchasing, the day close and its team'],
+    ['cashier', 'Counter staff', 'Orders, counter billing, bills and the cash drawer'],
+    ['kitchen', 'Kitchen', 'The kitchen display and dishes in or out of stock'],
+    ['purchase', 'Purchasing', 'Low stock, purchase orders, receiving and transfers'],
+  ];
+  const roleName = (k) => (ROLES.find((r) => r[0] === k) || [k, 'Staff'])[1];
+  const MANAGERS = ['owner', 'region', 'manager'];
+  // a staff PIN is never stored, only its hash; PINs are unique, so the PIN alone says who is signing in
+  const staffHash = (pin) => sha256(`km|staff|${pin}`);
+  // a branch code starts its invoice numbers: 2 to 4 capital letters, so PREFIX/YY-YY/NNNN stays within GST's 16 characters
+  const codeOk = (c) => /^[A-Z]{2,4}$/.test(String(c || ''));
+  // the branch nearest to a point, of those with a location
+  function nearest(list, p) {
+    if (!hasPoint(p)) return null;
+    let best = null;
+    for (const b of list || []) { if (!hasPoint(b)) continue; const km = distKm(b, p); if (!best || km < best.km) best = { b, km }; }
+    return best;
+  }
+  // hours worked from clock-in records between two times; a shift left open counts up to now, at most 16 hours
+  const shiftEnd = (x, now = Date.now()) => x.out || Math.min(now, (x.in || 0) + 16 * 36e5);
+  function shiftHours(shifts, from = 0, to = Date.now(), now = Date.now()) {
+    let ms = 0;
+    for (const x of shifts || []) { const a = Math.max(from, x.in || 0), b = Math.min(to, shiftEnd(x, now)); if (b > a) ms += b - a; }
+    return Math.round((ms / 36e5) * 100) / 100;
+  }
+  // who is on shift now: clocked in, not out, within the last 16 hours
+  const onShift = (shifts, now = Date.now()) => (shifts || []).filter((x) => !x.out && now - (x.in || 0) < 16 * 36e5);
+
+  /* ---------------- purchasing ---------------- */
+  // the level a purchase tops an ingredient up to: its par, or twice the reorder level when no par is set
+  const parOf = (s) => (Number(s.par) > 0 ? Number(s.par) : Math.max(0, Number(s.reorder) || 0) * 2);
+  // what to order of a low or finished ingredient: up to par, in 500 g or ml packs or whole pieces
+  function suggest(s) {
+    if (!s || (s.state !== 'low' && s.state !== 'out')) return 0;
+    const need = Math.max(parOf(s) - Math.max(0, Number(s.qty) || 0), Number(s.reorder) || 0);
+    return s.unit === 'g' || s.unit === 'ml' ? Math.ceil(need / 500) * 500 : Math.ceil(need);
+  }
+  // a purchase order's value in paise: lines [{qty, cost}] with cost in ₹ per unit
+  const poTotal = (lines) => (lines || []).reduce((t, l) => t + Math.round((Number(l.qty) || 0) * (Number(l.cost) || 0) * 100), 0);
+  const PO_STATES = { waiting: 'Waiting for approval', approved: 'Approved', sent: 'Sent to the supplier', partial: 'Part received', received: 'Received', cancelled: 'Cancelled' };
+  const poOpen = (p) => !!p && ['waiting', 'approved', 'sent', 'partial'].includes(p.status);
+  // an order above the approval limit (₹, settings.poApprove) waits for a manager, unless a manager raised it
+  const poNeedsOk = (total, role, st) => !MANAGERS.includes(role) && total > Math.round(Math.max(0, Number(st && st.poApprove) || 0) * 100);
+  // how far a delivered price is from the expected one, as a fraction (0.12 is 12% dearer)
+  const priceGap = (was, now) => (Number(was) > 0 ? (Number(now) - Number(was)) / Number(was) : 0);
+
+  /* ---------------- the kitchen display and menu engineering ---------------- */
+  // kitchen stations by menu category
+  const STATIONS = [['all', 'All stations'], ['kitchen', 'Kitchen'], ['bakery', 'Bakery and desserts'], ['drinks', 'Drinks']];
+  const stationOf = (cat) => (['Coffee', 'Tea & coolers'].includes(cat) ? 'drinks' : ['Bakery', 'Desserts'].includes(cat) ? 'bakery' : 'kitchen');
+  // Menu engineering (Kasavana and Smith, 1982): a dish is popular when its share of dishes sold reaches 70% of an
+  // equal share, and profitable when its contribution (price less food cost) reaches the average weighted by sales.
+  // rows: [{id, name, qty, sales (paise before GST), cost (paise of food per portion)}]
+  const MM = {
+    star: ['Star', 'Popular and profitable. Keep it where guests see it first.'],
+    plowhorse: ['Plowhorse', 'Popular, thin margin. Look at the recipe cost or the price.'],
+    puzzle: ['Puzzle', 'Good margin, few orders. Move it up the menu, rename or photograph it.'],
+    dog: ['Dog', 'Few orders, thin margin. Rework it or take it off.'],
+  };
+  function menuMatrix(rows) {
+    const list = (rows || []).filter((r) => r.qty > 0), sold = list.reduce((a, r) => a + r.qty, 0);
+    if (!list.length) return { rows: [], popBar: 0, cmBar: 0, sold: 0, n: 0 };
+    const out = list.map((r) => { const price = r.sales / r.qty, cm = price - (r.cost || 0); return Object.assign({}, r, { price, cm, cmTot: cm * r.qty, mix: r.qty / sold }); });
+    const popBar = 0.7 / out.length, cmBar = out.reduce((a, r) => a + r.cmTot, 0) / sold;
+    for (const r of out) { const pop = r.mix >= popBar - 1e-12, prof = r.cm >= cmBar - 1e-9; r.cls = pop && prof ? 'star' : pop ? 'plowhorse' : prof ? 'puzzle' : 'dog'; }
+    out.sort((a, b) => b.cmTot - a.cmTot);
+    return { rows: out, popBar, cmBar, sold, n: out.length };
+  }
+
   /* ---------------- storage ---------------- */
   // Common in-memory state + listeners. Adapters: Cloud (artifact db) or Local (this browser).
-  const state = { ready: false, mode: 'local', settings: Object.assign({}, SETTINGS), menu: [], stock: [], orders: [], ledger: [], customers: [], calls: [], expenses: [], closes: [], books: false, uid: null, canEdit: true, error: null, synced: false };
+  const state = { ready: false, mode: 'local', settings: Object.assign({}, SETTINGS), menu: [], stock: [], orders: [], ledger: [], customers: [], calls: [], expenses: [], closes: [], books: false, uid: null, canEdit: true, error: null, synced: false,
+    branches: [], bstock: [], staff: [], shifts: [], audit: [], purchases: [], team: false };
   const listeners = new Set();
   let notifyQueued = false;
   function notify() { if (notifyQueued) return; notifyQueued = true; queueMicrotask(() => { notifyQueued = false; for (const fn of listeners) { try { fn(state); } catch (e) { console.error(e); } } }); }
@@ -746,7 +829,9 @@ const Data = (() => {
     set(k, v) { try { window.localStorage.setItem(k, v); return true; } catch (e) { return false; } },
     del(k) { try { window.localStorage.removeItem(k); } catch (e) { /* ignore */ } },
   };
-  const fresh = () => ({ settings: Object.assign({}, SETTINGS, { menuVer: MENU_VER }), menu: defaultMenu(), stock: defaultStock(), orders: [], ledger: [], customers: {}, calls: [], expenses: [], closes: [], counter: 1000 });
+  const fresh = () => ({ settings: Object.assign({}, SETTINGS, { menuVer: MENU_VER }), menu: defaultMenu(), stock: defaultStock(), orders: [], ledger: [], customers: {}, calls: [], expenses: [], closes: [], counter: 1000,
+    branches: [], bstock: [], staff: [], shifts: [], audit: [], purchases: [], counters: {} });
+  const LISTS = ['calls', 'expenses', 'closes', 'branches', 'bstock', 'staff', 'shifts', 'audit', 'purchases'];
 
   /* Local adapter (self-hosted or offline): one browser, syncs across its tabs */
   const Local = {
@@ -757,9 +842,8 @@ const Data = (() => {
       let isNew = false;
       if (!d || !Array.isArray(d.menu)) { d = fresh(); isNew = true; }
       if (!d.customers || typeof d.customers !== 'object') d.customers = {};
-      if (!Array.isArray(d.calls)) d.calls = [];
-      if (!Array.isArray(d.expenses)) d.expenses = [];
-      if (!Array.isArray(d.closes)) d.closes = [];
+      for (const k of LISTS) if (!Array.isArray(d[k])) d[k] = [];
+      if (!d.counters || typeof d.counters !== 'object') d.counters = {};
       this.mem = d;
       if (isNew) safeLS.set(this.key, JSON.stringify(d));
       this.apply();
@@ -772,6 +856,9 @@ const Data = (() => {
       state.calls = (d.calls || []).slice().sort((a, b) => b.at - a.at);
       state.expenses = d.expenses.slice().sort((a, b) => b.at - a.at);
       state.closes = d.closes.slice().sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0)); state.books = true;
+      state.branches = d.branches.slice(); state.bstock = d.bstock.slice(); state.staff = d.staff.slice();
+      state.shifts = d.shifts.slice().sort((a, b) => b.in - a.in); state.audit = d.audit.slice().sort((a, b) => b.at - a.at);
+      state.purchases = d.purchases.slice().sort((a, b) => b.createdAt - a.createdAt); state.team = true;
       notify();
     },
     save(broadcast = true) {
@@ -794,13 +881,16 @@ const Data = (() => {
     async delStock(id) { this.mem.stock = this.mem.stock.filter((x) => x.id !== id); this.save(); },
     // many dishes or ingredients in one save (starter menu, upgrades)
     async putMany(coll, list) { const arr = this.mem[coll]; for (const x of list) { const i = arr.findIndex((y) => y.id === x.id); if (i >= 0) arr[i] = x; else arr.push(x); } this.save(); },
-    async nextNo() {
+    // each branch numbers its own orders (its invoice series) and tokens
+    async nextNo(branch = MAIN) {
       this.load();
-      const m = this.mem, today = dayKey(Date.now());
-      m.counter = Math.max(m.counter || 1000, ...m.orders.map((o) => o.no || 0)) + 1;
-      m.token = Math.max(m.tokenDay === today ? m.token || 0 : 0, maxTokenToday(m.orders)) + 1; m.tokenDay = today;
+      const m = this.mem, today = dayKey(Date.now()), mine = m.orders.filter((o) => bOf(o) === branch);
+      const c = branch === MAIN ? { no: m.counter, token: m.token, day: m.tokenDay } : m.counters[branch] || {};
+      const no = Math.max(Number(c.no) || 1000, ...mine.map((o) => o.no || 0)) + 1;
+      const token = Math.max(c.day === today ? Number(c.token) || 0 : 0, maxTokenToday(mine)) + 1;
+      if (branch === MAIN) Object.assign(m, { counter: no, token, tokenDay: today }); else m.counters[branch] = { no, token, day: today };
       this.save();
-      return { no: m.counter, token: m.token };
+      return { no, token };
     },
     async putOrder(o) { const i = this.mem.orders.findIndex((x) => x.id === o.id); if (i >= 0) this.mem.orders[i] = o; else this.mem.orders.push(o); this.save(); },
     async patchOrder(id, patch) { const o = this.mem.orders.find((x) => x.id === id); if (o) { Object.assign(o, patch); this.save(); } },
@@ -813,8 +903,23 @@ const Data = (() => {
     // the expense book and the day closes (one per day)
     async putExpenses(list) { this.load(); const ids = new Set(list.map((x) => x.id)); this.mem.expenses = this.mem.expenses.filter((x) => !ids.has(x.id)).concat(list); this.save(); },
     async delExpenses(ids) { this.load(); const s = new Set(ids); this.mem.expenses = this.mem.expenses.filter((x) => !s.has(x.id)); this.save(); },
-    async putClose(c) { this.load(); this.mem.closes = this.mem.closes.filter((x) => x.day !== c.day).concat([c]); this.save(); },
+    async putClose(c) { this.load(); this.mem.closes = this.mem.closes.filter((x) => !(x.day === c.day && bOf(x) === bOf(c))).concat([c]); this.save(); },
     watchBooks() { return () => {}; },
+    // branches, their stock counts, the team, shifts, the activity log and purchase orders (cap keeps the newest)
+    async upsert(coll, list, cap = 0) {
+      this.load();
+      let arr = this.mem[coll];
+      for (const x of list) { const i = arr.findIndex((y) => y.id === x.id); if (i >= 0) arr[i] = x; else arr.push(x); }
+      if (cap && arr.length > cap) arr = arr.slice(-cap);
+      this.mem[coll] = arr; this.save();
+    },
+    putBranch(b) { return this.upsert('branches', [b]); },
+    putBStock(c) { return this.upsert('bstock', [c]); },
+    putStaff(p) { return this.upsert('staff', [p]); },
+    addAudit(e) { return this.upsert('audit', [e], 1500); },
+    putShift(x) { return this.upsert('shifts', [x], 1000); },
+    putPurchase(p) { return this.upsert('purchases', [p], 600); },
+    watchTeam() { return () => {}; },
     async getCustomer(phone) { this.load(); return this.mem.customers[phone] ? Object.assign({}, this.mem.customers[phone]) : null; },
     async putCustomer(c) { this.mem.customers[c.phone] = Object.assign({}, c); this.save(); },
     async delCustomers(phones) { for (const p of phones) delete this.mem.customers[p]; this.save(); },
@@ -827,7 +932,7 @@ const Data = (() => {
 
   /* Cloud adapter: the artifact's shared database (all signed-in viewers, live) */
   const Cloud = {
-    db: null, unsubs: [], writing: new Map(), holder: rid('tab'), custUnsub: null, bookUnsub: null,
+    db: null, unsubs: [], writing: new Map(), holder: rid('tab'), custUnsub: null, bookUnsub: null, teamUnsub: null,
     // one write at a time per document
     write(path, fn) {
       const prev = this.writing.get(path) || Promise.resolve();
@@ -851,6 +956,9 @@ const Data = (() => {
       this.unsubs.push(db.collection('ledger').orderBy('at', 'desc').limit(400).onSnapshot((s) => { state.ledger = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); mark(s); }, fail));
       // calls from tables: a problem here never stops orders
       this.unsubs.push(db.collection('calls').orderBy('at', 'desc').limit(60).onSnapshot((s) => { state.calls = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); notify(); }, () => {}));
+      // branches and their stock counts: every device needs them (a guest's branch, its hours and what it has in stock)
+      this.unsubs.push(db.collection('branches').onSnapshot((s) => { state.branches = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); notify(); }, () => {}));
+      this.unsubs.push(db.collection('bstock').onSnapshot((s) => { state.bstock = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); notify(); }, () => {}));
     },
     clean(o) { return JSON.parse(JSON.stringify(o)); },
     setSettings(patch) { const next = Object.assign({}, state.settings, patch); return this.write('cafe/settings', () => this.db.doc('cafe/settings').set(this.clean(next))); },
@@ -860,9 +968,9 @@ const Data = (() => {
     putStock(s) { const { id, qty, used, in: _i, out: _o, state: _s, ...rest } = s; return this.write('stock/' + id, () => this.db.doc('stock/' + id).set(this.clean(rest))); },
     delStock(id) { return this.write('stock/' + id, () => this.db.doc('stock/' + id).delete()); },
     // order number + today's token, under a short lease so two phones never get the same pair
-    async nextNo() {
-      const ref = this.db.doc('meta/counter');
-      const floor = Math.max(1000, ...state.orders.map((o) => o.no || 0)), today = dayKey(Date.now()), tfloor = maxTokenToday(state.orders);
+    async nextNo(branch = MAIN) {
+      const ref = this.db.doc(branch === MAIN ? 'meta/counter' : 'meta/counter-' + branch), mine = state.orders.filter((o) => bOf(o) === branch);
+      const floor = Math.max(1000, ...mine.map((o) => o.no || 0)), today = dayKey(Date.now()), tfloor = maxTokenToday(mine);
       for (let attempt = 0; attempt < 8; attempt++) {
         let lease = { acquired: true };
         try { lease = await ref.acquire({ holder: this.holder, ttlMs: 5000 }); } catch (e) { lease = { acquired: true }; }
@@ -898,12 +1006,32 @@ const Data = (() => {
     patchCall(id, patch) { return this.write('calls/' + id, () => this.db.doc('calls/' + id).update(this.clean(patch))); },
     async putExpenses(list) { try { for (const x of list) { const { id, ...rest } = x; await this.retry(() => this.db.doc('expenses/' + id).set(this.clean(rest))); } } catch (e) { handleWriteError(e); throw e; } },
     async delExpenses(ids) { try { for (const id of ids) await this.retry(() => this.db.doc('expenses/' + id).delete()); } catch (e) { handleWriteError(e); throw e; } },
-    putClose(c) { return this.write('closes/' + c.day, () => this.db.doc('closes/' + c.day).set(this.clean(c))); },
+    // the main branch's closes keep the day as their id; other branches' are "branch~day"
+    putClose(c) { const id = bOf(c) === MAIN ? c.day : `${c.branch}~${c.day}`; return this.write('closes/' + id, () => this.db.doc('closes/' + id).set(this.clean(c))); },
+    putBranch(b) { const { id, ...rest } = b; return this.write('branches/' + id, () => this.db.doc('branches/' + id).set(this.clean(rest))); },
+    putBStock(c) { const { id, ...rest } = c; return this.write('bstock/' + id, () => this.db.doc('bstock/' + id).set(this.clean(rest))); },
+    putStaff(p) { const { id, ...rest } = p; return this.write('staff/' + id, () => this.db.doc('staff/' + id).set(this.clean(rest))); },
+    addAudit(e) { const { id, ...rest } = e; return this.write('audit/' + id, () => this.db.doc('audit/' + id).set(this.clean(rest))); },
+    putShift(x) { const { id, ...rest } = x; return this.write('shifts/' + id, () => this.db.doc('shifts/' + id).set(this.clean(rest))); },
+    putPurchase(p) { const { id, ...rest } = p; return this.write('purchases/' + id, () => this.db.doc('purchases/' + id).set(this.clean(rest))); },
+    // the billing software only, like the customer list: the team, shifts, the activity log and purchase orders
+    watchTeam() {
+      if (this.teamUnsub) return this.teamUnsub;
+      const db = this.db, rows = (s) => s.docs.map((d) => Object.assign({ id: d.id }, d.data()));
+      const subs = [
+        db.collection('staff').onSnapshot((s) => { state.staff = rows(s); state.team = true; notify(); }, () => { state.team = true; notify(); }),
+        db.collection('shifts').orderBy('in', 'desc').limit(300).onSnapshot((s) => { state.shifts = rows(s); notify(); }, () => {}),
+        db.collection('audit').orderBy('at', 'desc').limit(400).onSnapshot((s) => { state.audit = rows(s); notify(); }, () => {}),
+        db.collection('purchases').orderBy('createdAt', 'desc').limit(300).onSnapshot((s) => { state.purchases = rows(s); notify(); }, () => {}),
+      ];
+      this.teamUnsub = () => { for (const u of subs) u(); this.teamUnsub = null; };
+      return this.teamUnsub;
+    },
     // staff only, like the customer list: the expense book and the day closes
     watchBooks() {
       if (this.bookUnsub) return this.bookUnsub;
       const a = this.db.collection('expenses').orderBy('at', 'desc').limit(600).onSnapshot((s) => { state.expenses = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); notify(); }, () => {});
-      const b = this.db.collection('closes').orderBy('day', 'desc').limit(120).onSnapshot((s) => { state.closes = s.docs.map((d) => Object.assign({}, d.data(), { day: d.id })); state.books = true; notify(); }, () => {});
+      const b = this.db.collection('closes').orderBy('day', 'desc').limit(240).onSnapshot((s) => { state.closes = s.docs.map((d) => { const x = d.data(); return Object.assign({}, x, { day: x.day || d.id }); }); state.books = true; notify(); }, () => {});
       this.bookUnsub = () => { a(); b(); this.bookUnsub = null; };
       return this.bookUnsub;
     },
@@ -945,11 +1073,13 @@ const Data = (() => {
   const api = {
     get adapter() { return adapter; },
     setSettings: (p) => adapter.setSettings(p), putDish: (d) => adapter.putDish(d), patchDish: (id, p) => adapter.patchDish(id, p), delDish: (id) => adapter.delDish(id),
-    putStock: (s) => adapter.putStock(s), delStock: (id) => adapter.delStock(id), nextNo: () => adapter.nextNo(),
+    putStock: (s) => adapter.putStock(s), delStock: (id) => adapter.delStock(id), nextNo: (b) => adapter.nextNo(b || MAIN),
     delCustomers: (l) => adapter.delCustomers(l), putOrder: (o) => adapter.putOrder(o), patchOrder: (id, p) => adapter.patchOrder(id, p), putOrders: (l, pr) => adapter.putOrders(l, pr), delOrders: (ids, pr) => adapter.delOrders(ids, pr),
     addLedger: (e) => adapter.addLedger(e), putCall: (c) => adapter.putCall(c), patchCall: (id, p) => adapter.patchCall(id, p), seed: (pr) => adapter.seed(pr), reset: () => (adapter.reset ? adapter.reset() : null), putMany: (c, l, pr) => adapter.putMany(c, l, pr),
     getCustomer: (p) => adapter.getCustomer(p), putCustomer: (c) => adapter.putCustomer(c), watchCustomers: () => adapter.watchCustomers(), watchOrdersFor: (p, cb) => adapter.watchOrdersFor(p, cb),
     putExpenses: (l) => adapter.putExpenses(l), delExpenses: (ids) => adapter.delExpenses(ids), putClose: (c) => adapter.putClose(c), watchBooks: () => adapter.watchBooks(),
+    putBranch: (b) => adapter.putBranch(b), putBStock: (c) => adapter.putBStock(c), putStaff: (p) => adapter.putStaff(p), addAudit: (e) => adapter.addAudit(e),
+    putShift: (x) => adapter.putShift(x), putPurchase: (p) => adapter.putPurchase(p), watchTeam: () => adapter.watchTeam(),
   };
 
   /* A menu saved by an older version is brought up to date once (settings.menuVer): version 2 adds the photo dishes,
@@ -991,16 +1121,138 @@ const Data = (() => {
     } catch (e) { console.warn('menu upgrade stopped', e); return false; } finally { upgrading = false; }
   }
 
-  // derived, memoised per state change
-  let memo = { key: null };
-  function derived() {
-    const key = [state.menu, state.stock, state.orders, state.ledger, state.settings];
-    if (memo.key && memo.key.every((v, i) => v === key[i])) return memo;
-    const menuById = {}; for (const d of state.menu) menuById[d.id] = d;
-    const stockById = {}; for (const s of state.stock) stockById[s.id] = s;
-    const stockMap = computeStock(state.stock, state.orders, state.ledger);
-    memo = { key, menuById, stockById, stockMap };
-    return memo;
+  /* ---------------- branches: their settings, who sees which, and each branch's own view of the data ---------------- */
+  let bmemo = { key: undefined, list: [] };
+  // every branch, the main one first; it exists before the café adds a second and can't be switched off
+  function branches() {
+    if (bmemo.key === state.branches) return bmemo.list;
+    const docs = state.branches || [], main = docs.find((b) => b.id === MAIN);
+    const list = [Object.assign({ name: 'Main branch', region: '' }, main || {}, { id: MAIN, active: true }),
+      ...docs.filter((b) => b.id !== MAIN).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0) || String(a.name).localeCompare(String(b.name)))];
+    bmemo = { key: state.branches, list };
+    return list;
+  }
+  const branchById = (id) => branches().find((b) => b.id === (id || MAIN)) || null;
+  const liveBranches = () => branches().filter((b) => b.active !== false);
+  const regions = () => (Array.isArray(state.settings.regions) ? state.settings.regions : []);
+  const regionName = (id) => { const r = regions().find((x) => x.id === id); return r ? r.name : ''; };
+  // a branch document as stored (the main branch's holds only its name and region)
+  const rawBranch = (id) => Object.assign({}, (state.branches || []).find((b) => b.id === id) || (id === MAIN ? { name: 'Main branch', region: '' } : {}), { id });
+  // the settings that apply at a branch: the café's, with the branch's own place, licence, payments, series, hours and delivery
+  let emo = { s: null, b: null, map: new Map() };
+  function eff(id) {
+    if (emo.s !== state.settings || emo.b !== state.branches) emo = { s: state.settings, b: state.branches, map: new Map() };
+    const k = id || MAIN; let o = emo.map.get(k); if (o) return o;
+    const b = branchById(k) || branches()[0];
+    o = Object.assign({}, state.settings);
+    if (b.id !== MAIN) for (const key of BRANCH_KEYS) if (own(b, key) && b[key] !== undefined) o[key] = b[key];
+    Object.assign(o, { branch: b.id, branchName: b.name || '', region: b.region || '', multi: liveBranches().length > 1 });
+    emo.map.set(k, o); return o;
+  }
+  // the branches a staff account works in: the owner every branch, a region manager the region's, others their own
+  function scopeOf(acct) {
+    if (!acct) return [];
+    if (acct.role === 'owner') return branches().map((b) => b.id);
+    const list = liveBranches();
+    if (acct.branch) return list.filter((b) => b.id === acct.branch).map((b) => b.id);
+    if (acct.region) return list.filter((b) => b.region === acct.region).map((b) => b.id);
+    return acct.role === 'purchase' ? list.map((b) => b.id) : [];
+  }
+  // a dish switched out of stock at one branch: the main branch keeps the switch on the dish (soldOut), others in branchOut
+  const isOut = (d, id) => ((id || MAIN) === MAIN ? !!d.soldOut : !!(d.branchOut && d.branchOut[id]));
+  // a branch's stock: the shared ingredients with the branch's own count, reorder level and par. An ingredient
+  // the branch never counted is new there (fresh) and never stops a sale until it is counted or delivered.
+  let smemo = { s: null, c: null, map: new Map() };
+  function stockFor(id) {
+    if (!id || id === MAIN) return state.stock;
+    if (smemo.s !== state.stock || smemo.c !== state.bstock) smemo = { s: state.stock, c: state.bstock, map: new Map() };
+    let l = smemo.map.get(id); if (l) return l;
+    const counts = new Map(); for (const c of state.bstock || []) if (c.branch === id) counts.set(c.ing, c);
+    l = state.stock.map((x) => {
+      const c = counts.get(x.id) || {}, counted = c.baseAt != null && c.baseAt !== '';
+      return Object.assign({}, x, { base: counted ? Number(c.base) || 0 : 0, baseAt: counted ? Number(c.baseAt) || 0 : 0, reorder: c.reorder != null ? c.reorder : x.reorder, par: c.par != null ? c.par : x.par }, counted ? {} : { fresh: true });
+    });
+    smemo.map.set(id, l); return l;
+  }
+  let mmemo = { m: null, map: new Map() };
+  function menuFor(id) {
+    if (!id || id === MAIN) return state.menu;
+    if (mmemo.m !== state.menu) mmemo = { m: state.menu, map: new Map() };
+    let l = mmemo.map.get(id); if (l) return l;
+    l = state.menu.map((d) => (!!d.soldOut === isOut(d, id) ? d : Object.assign({}, d, { soldOut: isOut(d, id) })));
+    mmemo.map.set(id, l); return l;
+  }
+  // one branch's records from a list, kept while the list is the same
+  const fcache = new WeakMap();
+  function only(arr, id) {
+    if (!Array.isArray(arr)) return [];
+    let m = fcache.get(arr); if (!m) { m = new Map(); fcache.set(arr, m); }
+    let r = m.get(id); if (!r) { r = arr.filter((x) => bOf(x) === id); m.set(id, r); }
+    return r;
+  }
+  // one branch's slice of the data, shaped like state; everything else (customers, the team, sync status) reads through
+  const vmemo = new Map();
+  function view(id) {
+    const k = id || MAIN, key = [state.orders, state.ledger, state.calls, state.expenses, state.closes, state.stock, state.bstock, state.menu, state.settings, state.branches];
+    const m = vmemo.get(k); if (m && m.key.every((x, i) => x === key[i])) return m.v;
+    const v = Object.create(state);
+    Object.assign(v, { branch: k, orders: only(state.orders, k), ledger: only(state.ledger, k), calls: only(state.calls, k), expenses: only(state.expenses, k), closes: only(state.closes, k), stock: stockFor(k), menu: menuFor(k), settings: eff(k) });
+    vmemo.set(k, { key, v });
+    return v;
+  }
+  // a branch's dishes and ingredients by id and its stock, memoised per change
+  const dmemo = new Map();
+  function derived(id) {
+    const k = id || MAIN, v = view(k), key = [v.menu, v.stock, v.orders, v.ledger];
+    const m = dmemo.get(k); if (m && m.key.every((x, i) => x === key[i])) return m;
+    const menuById = {}; for (const d of v.menu) menuById[d.id] = d;
+    const stockById = {}; for (const x of v.stock) stockById[x.id] = x;
+    const r = { key, menuById, stockById, stockMap: computeStock(v.stock, v.orders, v.ledger) };
+    dmemo.set(k, r);
+    return r;
+  }
+  // who is signing in: the owner's PIN from setup, or a team member's
+  function findStaff(pin) {
+    const p = String(pin || '');
+    if (!/^\d{4}$/.test(p)) return null;
+    if (p === String(state.settings.pin || '1234')) return { id: 'owner', name: String(state.settings.ownerName || '').trim() || 'Owner', role: 'owner' };
+    const h = staffHash(p);
+    return (state.staff || []).find((x) => x.active !== false && x.pin === h) || null;
+  }
+  const pinTaken = (pin, exceptId) => String(pin) === String(state.settings.pin || '1234') || (state.staff || []).some((x) => x.id !== exceptId && x.active !== false && x.pin === staffHash(pin));
+  // save settings at a branch: the branch's own keys go on the branch, the rest to the café
+  async function setBranchSettings(id, patch) {
+    const k = id || MAIN;
+    if (k === MAIN) return api.setSettings(patch);
+    const org = {}, br = {};
+    for (const key in patch) (BRANCH_KEYS.includes(key) ? br : org)[key] = patch[key];
+    if (Object.keys(org).length) await api.setSettings(org);
+    if (Object.keys(br).length) await api.putBranch(Object.assign(rawBranch(k), br));
+  }
+  // an ingredient: its shared details (name, unit, cost, supplier) and one branch's count, reorder level and par
+  const COUNT_KEYS = ['base', 'baseAt', 'reorder', 'par'];
+  const pickIng = (x) => { const o = { id: x.id }; for (const k of ['name', 'unit', 'base', 'baseAt', 'reorder', 'par', 'cost', 'supplier']) if (x[k] !== undefined) o[k] = x[k]; return o; };
+  async function putIngredient(id, ing, patch) {
+    const k = id || MAIN, master = state.stock.find((x) => x.id === ing);
+    if (k === MAIN) return api.putStock(Object.assign(master ? pickIng(master) : { id: ing }, patch));
+    const shared = {}, here = {};
+    for (const key in patch) (COUNT_KEYS.includes(key) ? here : shared)[key] = patch[key];
+    if (!master) await api.putStock(Object.assign({ id: ing, reorder: Number(here.reorder) || 0 }, shared));
+    else if (Object.keys(shared).length) await api.putStock(Object.assign(pickIng(master), shared));
+    if (Object.keys(here).length) { const cid = `${k}~${ing}`, cur = (state.bstock || []).find((c) => c.id === cid); await api.putBStock(Object.assign({ id: cid, branch: k, ing }, cur || {}, here)); }
+  }
+  // the first delivery or transfer of an ingredient a branch never counted starts its stock from zero
+  async function startTracking(id, ing, at = Date.now()) {
+    const x = stockFor(id || MAIN).find((y) => y.id === ing);
+    if (x && (x.fresh || x.baseAt == null)) await putIngredient(id, ing, { base: 0, baseAt: at - 1 });
+  }
+  // switch a dish in or out of stock at one branch
+  function setOut(id, dishId, out) {
+    const k = id || MAIN, d = state.menu.find((x) => x.id === dishId);
+    if (!d) return Promise.resolve();
+    if (k === MAIN) return api.patchDish(dishId, { soldOut: !!out });
+    const m = Object.assign({}, d.branchOut || {}); if (out) m[k] = true; else delete m[k];
+    return api.patchDish(dishId, { branchOut: m });
   }
 
   return {
@@ -1011,5 +1263,9 @@ const Data = (() => {
     WEEKDAYS, openState, openLabel, feedback, cleanRating, CALLS, openCalls,
     EXP_CATS, EXP_PAY, expCat, expStock, cleanExpense, spend, NOTES, cashCount, dayBounds, dayReport, floatFor, supplierPhone, waOrder, sampleExpenses,
     state, on, notify, init, api, derived, safeLS, onWriteError: (fn) => { writeErrorHandler = fn; },
+    MAIN, bOf, BRANCH_KEYS, ROLES, roleName, MANAGERS, staffHash, codeOk, nearest, shiftHours, onShift, shiftEnd,
+    parOf, suggest, poTotal, PO_STATES, poOpen, poNeedsOk, priceGap, STATIONS, stationOf, MM, menuMatrix,
+    branches, branchById, liveBranches, regions, regionName, rawBranch, eff, scopeOf, isOut, stockFor, menuFor, view, findStaff, pinTaken,
+    setBranchSettings, putIngredient, pickIng, startTracking, setOut,
   };
 })();
