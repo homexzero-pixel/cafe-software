@@ -17,6 +17,10 @@
       sign in with their own PINs and see their own pages; a guest orders by the branch's table QR code (its own token and
       invoice series) and finds the nearest branch online; the kitchen bumps the order ready; a purchase order is raised
       and received into the branch's stock; the owner sees every branch and the activity log.
+   8. The order flow: a branch manager adds a waiter with their tables; a guest orders at a table, the counter accepts it
+      (the guest is told), the kitchen makes it and the waiter's phone rings, the waiter picks it up (the guest sees who
+      is bringing it) and serves it; the waiter takes an order that goes straight to the kitchen; the counter declines an
+      order with a reason the guest sees; the live board shows each step with its time and who did it.
    Needs Playwright with Chromium: npm i && npx playwright install chromium (or set CHROME_PATH to an installed Chrome).
    Run: npm run test:e2e. Screenshots land in shots/. */
 const fs = require('fs'), path = require('path'), assert = require('assert');
@@ -154,18 +158,28 @@ async function signIn(page, name) {
     await counter.waitForFunction(([id, t]) => document.querySelector(`.tkt[data-tkt="${id}"] .tkt-time b`).textContent !== t, [order.id, t1], { timeout: 4000 });
     await shot(counter, 'e2e-counter-new-order');
   });
-  await step('Ready on the counter alerts the guest’s phone', async () => {
+  await step('Accept on the counter tells the guest, and the timer runs from then', async () => {
     await phone.keyboard.press('Escape');
     await phone.waitForFunction(() => !document.querySelector('.scrim'));
+    await phone.waitForSelector('.track .st-pill:has-text("Waiting to be accepted")');
+    assert.ok(!(await counter.isVisible(`.tkt[data-tkt="${order.id}"] [data-to="ready"]`)), 'a new order is accepted before anything else');
+    await counter.click(`[data-accept="${order.id}"]`);
+    await counter.waitForSelector(`.lane-preparing .tkt[data-tkt="${order.id}"]`);
+    await phone.waitForSelector('.toast:has-text("your order is accepted")');
+    await phone.waitForSelector('.track .steps li.now:has-text("Accepted")');
+    await shot(phone, 'e2e-phone-accepted');
+    const o = (await mine(phone)).find((x) => x.id === order.id), acc = o.log.find((x) => x.s === 'preparing');
+    assert.ok(acc && acc.by === 'owner' && acc.name === 'Owner', 'the log says who accepted it: ' + JSON.stringify(acc));
+    assert.ok(/Accepted .* Owner/.test(await counter.textContent(`.tkt[data-tkt="${order.id}"] .trail`)), 'the ticket shows the step and the name');
+  });
+  await step('Ready on the counter alerts the guest’s phone', async () => {
     await counter.click(`.tkt[data-tkt="${order.id}"] [data-to="ready"]`);
     await phone.waitForSelector(`.dialog.ready-alert:has-text("Token ${order.token} is ready")`);
     await shot(phone, 'e2e-phone-ready');
     await phone.click('.dialog.ready-alert .dialog-f .btn:last-child');
     const card = counter.locator(`.lane-ready .tkt[data-tkt="${order.id}"]`);
     await card.waitFor();
-    const t1 = await card.locator('.tkt-time b').textContent();
-    await counter.waitForTimeout(1200);
-    assert.strictEqual(await card.locator('.tkt-time b').textContent(), t1, 'the timer stops at Ready');
+    assert.strictEqual((await card.locator('.tkt-time small').textContent()).trim(), 'ready to collect', 'the ticket’s timer now counts the wait for collection');
   });
   await step('Paid on the counter sends the bill to the guest’s app', async () => {
     await counter.click(`.tkt[data-tkt="${order.id}"] [data-collect]`);
@@ -284,8 +298,11 @@ async function signIn(page, name) {
     assert.strictEqual(o.total, 30500, 'two vada pav and fries: ₹290 + 5% GST = ₹304.50, rounded to ₹305');
     assert.strictEqual(o.round, 50, 'the round-off is on the bill');
     await shot(counter, 'e2e-counter-paid');
+    // billed at the counter, so it goes straight to the kitchen, with the name of who billed it
+    assert.strictEqual(o.status, 'preparing');
+    assert.ok(o.log.some((x) => x.s === 'preparing' && x.by === 'owner'), 'accepted at once by the person billing');
     await counter.goto(URL + '#staff');
-    await counter.waitForSelector(`.lane-new .tkt[data-tkt="${o.id}"]`);
+    await counter.waitForSelector(`.lane-preparing .tkt[data-tkt="${o.id}"]`);
   });
   await step('counter billing: a bill on hold, cash with change on the next, then the held bill comes back', async () => {
     await counter.goto(URL + '#staff-pos');
@@ -693,6 +710,8 @@ async function signIn(page, name) {
     assert.ok(/^IN-\d+$/.test(bOrder.id) && /^IN\/\d\d-\d\d\/\d{4}$/.test(bOrder.inv) && bOrder.token === 1 && bOrder.table === 2, `${bOrder.id} ${bOrder.inv} token ${bOrder.token}`);
     await own.waitForSelector('.tkt:has-text("Table 2")');
     assert.strictEqual(await own.evaluate((id) => Data.view('main').orders.some((o) => o.id === id), bOrder.id), false, 'not in the main branch queue');
+    await own.click(`[data-accept="${bOrder.id}"]`);
+    await own.waitForFunction((id) => Data.state.orders.find((o) => o.id === id).status === 'preparing', bOrder.id);
     await guest.evaluate(() => UI.closeAll());
   });
   await step('online ordering: the guest picks a branch or finds the nearest one', async () => {
@@ -712,7 +731,7 @@ async function signIn(page, name) {
   await step('kitchen display: the cook bumps each dish and the order turns ready', async () => {
     await lockUp(own); await pinIn(own, '4826');
     await own.waitForFunction(() => location.hash === '#staff-kitchen');
-    assert.deepStrictEqual((await rail(own)).sort(), ['Kitchen', 'Menu'], 'kitchen pages');
+    assert.deepStrictEqual((await rail(own)).sort(), ['Kitchen', 'Live orders', 'Menu'], 'kitchen pages');
     const card = '.kds-t:has-text("Table 2")';
     await own.waitForSelector(card);
     const n = await own.locator(`${card} .kds-l`).count();
@@ -746,6 +765,127 @@ async function signIn(page, name) {
     await own.goto(URL + '#staff-activity');
     await own.waitForSelector('.tbl.act td:has-text("Added the branch Indiranagar")');
     await own.waitForSelector('.tbl.act td:has-text("Received PO")');
+  });
+
+  /* ---------- 8. the order flow: the counter accepts, the kitchen cooks, a waiter serves ---------- */
+  const waiter = await c4.newPage();
+  await waiter.setViewportSize({ width: 390, height: 844 });
+  track(waiter, 'waiter', errors);
+  const orderOf = (p, id) => p.evaluate((x) => Data.state.orders.find((o) => o.id === x), id);
+  // a guest at a branch table orders one dish and lands on their orders, with the order sheet closed
+  const tableOrder = async (t, dish) => {
+    await guest.goto(URL + `#table-${t}@indiranagar`);
+    await guest.waitForSelector(`.h-mode:has-text("Indiranagar · Table ${t}")`);
+    await guest.click(`[data-inc="${dish}"]`);
+    await guest.evaluate(() => { location.hash = 'cart'; });
+    await guest.click('[data-act=place]');
+    await guest.waitForFunction(() => location.hash === '#orders');
+    await guest.waitForSelector('.dialog:has-text("Token")');
+    await guest.evaluate(() => UI.closeAll());
+    return guest.evaluate((n) => Data.state.orders.filter((o) => o.branch === 'indiranagar' && o.table === n && o.source === 'portal').sort((a, b) => b.createdAt - a.createdAt)[0], t);
+  };
+  let fOrder = null;
+  await step('order flow: a branch manager adds a waiter with their tables', async () => {
+    await lockUp(own); await pinIn(own, '3691');
+    await own.goto(URL + '#staff-team');
+    await own.click('[data-a=tnew]'); await dlg(own);
+    await own.fill('[data-tn]', 'Meena Iyer');
+    await own.selectOption('[data-trole]', 'waiter');
+    await own.fill('[data-ttab]', '1 - 4');
+    await own.fill('[data-tpin]', '6174');
+    await save(own);
+    const w = await own.evaluate(() => Data.state.staff.find((x) => x.role === 'waiter'));
+    assert.ok(w && w.branch === 'indiranagar' && w.tables === '1-4', JSON.stringify(w && { b: w.branch, t: w.tables }));
+    await own.waitForSelector('.tbl.team td:has-text("tables 1-4")');
+  });
+  await step('order flow: the waiter signs in on a phone and lands on their own page', async () => {
+    await waiter.goto(URL + '#staff');
+    await waiter.waitForFunction(() => typeof Data !== 'undefined' && Data.state.team);
+    await pinIn(waiter, '6174');
+    await waiter.waitForFunction(() => location.hash === '#staff-waiter');
+    assert.deepStrictEqual(await rail(waiter), ['Waiter', 'Live orders'], 'waiter pages');
+    await waiter.waitForSelector('.waiter [data-wtab=serve][aria-pressed=true]');
+  });
+  await step('order flow: a guest orders at a table, the counter accepts it and the guest is told', async () => {
+    await lockUp(own); await pinIn(own, '2580');
+    fOrder = await tableOrder(2, 'croissant');
+    assert.strictEqual(fOrder.status, 'new', 'it waits for the counter');
+    await guest.waitForSelector('.track .st-pill:has-text("Waiting to be accepted")');
+    await own.goto(URL + '#staff');
+    await own.waitForSelector(`.lane-new [data-accept="${fOrder.id}"]`);
+    await shot(own, 'e2e-flow-accept');
+    await own.click(`[data-accept="${fOrder.id}"]`);
+    await guest.waitForSelector('.toast:has-text("your order is accepted")');
+    await guest.waitForSelector('.track .steps li.now:has-text("Accepted")');
+    await shot(guest, 'e2e-flow-guest-accepted');
+    const acc = await own.evaluate((id) => Data.stages(Data.state.orders.find((o) => o.id === id)).accepted, fOrder.id);
+    assert.ok(acc && acc.name === 'Asha Rao', 'accepted by ' + (acc && acc.name));
+  });
+  await step('order flow: the kitchen makes it and the waiter’s phone rings', async () => {
+    await lockUp(own); await pinIn(own, '4826');
+    await own.waitForSelector(`.kds-t[data-kt="${fOrder.id}"]`);
+    assert.ok(/accepted .* by Asha/.test(await own.textContent(`.kds-t[data-kt="${fOrder.id}"] .kds-h`)), 'the ticket says who accepted it');
+    await waiter.waitForSelector(`.wr-row:has-text("Token ${fOrder.token}")`);
+    await own.click(`[data-kdone="${fOrder.id}"]`);
+    await waiter.waitForSelector(`.wr-card [data-wpick="${fOrder.id}"]`);
+    await waiter.waitForSelector(`.toast:has-text("Ready · token ${fOrder.token}")`);
+    assert.ok(await waiter.isVisible(`.wr-card:has([data-wpick="${fOrder.id}"]) .chip:has-text("Your table")`), 'table 2 is Meena’s');
+    await shot(waiter, 'e2e-flow-waiter-ready');
+    await own.waitForSelector('.pass-c:has-text("Waiting for a waiter")');
+  });
+  await step('order flow: the waiter picks it up, the guest sees who is bringing it, and it is served', async () => {
+    await waiter.click(`.wr-card [data-wpick="${fOrder.id}"]`);
+    await waiter.waitForSelector(`.wr-card.me [data-wserve="${fOrder.id}"]`);
+    await own.waitForSelector('.pass-c.run:has-text("Meena Iyer is taking it")');
+    await shot(own, 'e2e-flow-kitchen-pass');
+    await guest.waitForSelector('.toast:has-text("Meena is bringing")');
+    await guest.waitForSelector('.track .st-pill:has-text("Coming to you")');
+    await shot(guest, 'e2e-flow-guest-coming');
+    await waiter.click(`.wr-card [data-wserve="${fOrder.id}"]`);
+    await waiter.waitForFunction((id) => Data.state.orders.find((o) => o.id === id).status === 'served', fOrder.id);
+    const st = await waiter.evaluate((id) => Data.stages(Data.state.orders.find((o) => o.id === id)), fOrder.id);
+    assert.ok(st.ready.name === 'Kiran' && st.picked.name === 'Meena Iyer' && st.served.name === 'Meena Iyer', JSON.stringify(st));
+    await guest.waitForSelector('.toast:has-text("Served")');
+  });
+  await step('order flow: the waiter takes an order at table 3 and it goes straight to the kitchen', async () => {
+    await waiter.click('[data-wtab=tables]');
+    await waiter.waitForSelector('.wr-tbl[data-wtbl="2"]:not(.st-free)');
+    await waiter.waitForSelector('.wr-tbl[data-wtbl="3"].st-free');
+    await shot(waiter, 'e2e-flow-waiter-tables');
+    await waiter.click('[data-wtab=order]');
+    await waiter.click('[data-wpickt="3"]');
+    await waiter.fill('[data-wq]', 'fries');
+    await waiter.click('.wr-dish [data-wadd="fries"]');
+    await waiter.click('[data-wreview]');
+    await waiter.fill('[data-wname]', 'Mr Rao');
+    await shot(waiter, 'e2e-flow-waiter-order');
+    await waiter.click('[data-wsend]');
+    await waiter.waitForFunction(() => Data.state.orders.some((o) => o.source === 'waiter'));
+    const w = await waiter.evaluate(() => Data.state.orders.find((o) => o.source === 'waiter'));
+    assert.ok(w.branch === 'indiranagar' && w.table === 3 && w.status === 'preparing' && w.by === 'Meena Iyer' && w.custName === 'Mr Rao' && w.pay.status === 'unpaid' && /^IN-/.test(w.id), JSON.stringify({ b: w.branch, t: w.table, s: w.status, by: w.by, id: w.id }));
+    await own.waitForSelector(`.kds-t[data-kt="${w.id}"]:has-text("Waiter · Meena")`);
+    assert.ok(await waiter.isVisible('.waiter [data-wtab=serve][aria-pressed=true]'), 'back to the list to serve');
+  });
+  await step('order flow: the counter declines an order with a reason the guest sees', async () => {
+    await lockUp(own); await pinIn(own, '2580');
+    const d = await tableOrder(4, 'fries');
+    await own.goto(URL + '#staff');
+    await own.click(`[data-decline="${d.id}"]`); await dlg(own);
+    await own.click('.decline-dialog .dc-r:has-text("The kitchen is too busy")');
+    await shot(own, 'e2e-flow-decline');
+    await own.click('.decline-dialog .dialog-f .btn.danger');
+    await own.waitForFunction((id) => Data.state.orders.find((o) => o.id === id).status === 'cancelled', d.id);
+    const o = await orderOf(own, d.id);
+    assert.strictEqual(o.why, 'The kitchen is too busy right now');
+    await guest.waitForSelector(`.toast:has-text("couldn’t take token ${d.token}")`);
+    await guest.waitForSelector(`.orow[data-order="${d.id}"] .st-pill:has-text("Declined")`);
+  });
+  await step('order flow: the live board shows every step with its time and who did it', async () => {
+    await own.goto(URL + '#staff-live');
+    await own.click('[data-lf=all]');
+    const row = await own.textContent(`.tbl.live tr[data-bill="${fOrder.id}"]`);
+    assert.ok(/Asha/.test(row) && /Kiran/.test(row) && /Meena/.test(row), 'names on the board: ' + row.replace(/\s+/g, ' '));
+    await shot(own, 'e2e-flow-live');
   });
   await c4.close();
   await browser.close();

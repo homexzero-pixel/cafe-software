@@ -109,18 +109,23 @@ const Cust = (() => {
   const isActive = (o) => o.status !== 'cancelled' && Date.now() - o.createdAt < 12 * 36e5 && (o.status !== 'served' || !paidish(o));
   const readyAt = (o) => { const l = (o.log || []).find((x) => x.s === 'ready'); return l ? l.at : 0; };
   const untilOf = (o) => readyAt(o) || (o.status === 'served' || o.status === 'cancelled' ? ((o.log || []).slice(-1)[0] || {}).at || 0 : 0);
-  function timer(o, cls = 'since') { const u = untilOf(o); return `<span class="${cls}" data-since="${o.createdAt}"${u ? ` data-until="${u}"` : ''}>${UI.mmss(o.createdAt, u || undefined)}</span>`; }
+  // the timer waits while the café accepts the order, then runs from the moment it was accepted until it is ready
+  const startOf = (o) => { const a = D.stages(o).accepted; return a ? a.at : o.createdAt; };
+  function timer(o, cls = 'since') { const u = untilOf(o), t = o.status === 'new' ? o.createdAt : startOf(o); return `<span class="${cls}" data-since="${t}"${u ? ` data-until="${u}"` : ''}>${UI.mmss(t, u || undefined)}</span>`; }
+  const runner = (o) => (o.status === 'ready' && o.run && D.isDine(o) ? String(o.run.name || '').trim().split(/\s+/)[0] : '');
   function stText(o) {
     const p = o.pay || {};
-    if (o.status === 'cancelled') return ['bad', 'Cancelled'];
-    if (o.status === 'ready') return ['ok', o.type === 'takeaway' ? 'Ready to collect' : o.type === 'delivery' ? 'On the way' : 'Ready'];
+    if (o.status === 'cancelled') return ['bad', o.why ? 'Declined' : 'Cancelled'];
+    if (o.status === 'ready') return ['ok', o.type === 'takeaway' ? 'Ready to collect' : o.type === 'delivery' ? 'On the way' : runner(o) ? 'Coming to you' : 'Ready'];
     if (o.status === 'served') return paidish(o) || p.status === 'pending' ? ['', doneWord(o)] : ['warn', o.type === 'delivery' ? 'Payment due' : 'Pay at the counter'];
     if (o.status === 'preparing') return ['info', 'Preparing'];
-    return ['new', 'Order received'];
+    return ['new', 'Waiting to be accepted'];
   }
   function msgOf(o) {
     const p = o.pay || {}, done = p.status === 'paid', ta = o.type === 'takeaway';
-    if (o.status === 'cancelled') return 'This order was cancelled. Please ask the staff if you need help.';
+    if (o.status === 'cancelled') return `${o.why ? `The café couldn’t take this order: ${o.why.replace(/[.!]+$/, '')}.` : 'This order was cancelled.'} ${p.status === 'refunded' ? 'Your payment will be returned.' : 'Please ask the staff if you need help.'}`;
+    if (o.status === 'new') return 'Your order has reached the café. Once the counter accepts it, the kitchen starts on it and the timer starts.';
+    if (runner(o)) return `${runner(o)} is bringing it to your table.${done ? '' : ' Pay at the counter before you leave.'}`;
     if (p.status === 'refunded') return 'This order was refunded.';
     if (p.status === 'pending' && o.status !== 'ready') return 'Your UPI payment is being confirmed by the staff.';
     if (o.type === 'delivery') {
@@ -520,7 +525,7 @@ const Cust = (() => {
   }
 
   /* orders and tracking */
-  const STEPS = [['new', 'Placed'], ['preparing', 'Preparing'], ['ready', 'Ready'], ['served', 'Done']];
+  const STEPS = [['new', 'Placed'], ['preparing', 'Accepted'], ['ready', 'Ready'], ['served', 'Done']];
   function trackCard(o, inSheet) {
     const [k, t] = stText(o);
     const idx = o.status === 'cancelled' ? -1 : Math.max(0, STEPS.findIndex((s) => s[0] === o.status));
@@ -529,7 +534,7 @@ const Cust = (() => {
     return `<article class="track ${k}"${inSheet ? '' : ` data-order="${esc(o.id)}" role="button" tabindex="0" aria-label="Order ${esc(o.id)}, token ${esc(o.token || '')}"`}>
       <div class="tk">
         <div class="tk-num"><small>Token</small><b>${esc(o.token || '–')}</b></div>
-        <div class="tk-st"><span class="st-pill ${k}">${esc(t)}</span><div class="tk-time">${icon('timer', 'sm')}${timer(o, 'tk-clock')}<small>${o.status === 'cancelled' ? '' : running ? 'waiting' : 'to prepare'}</small></div><small class="tk-where">${esc(whereOf(o))} · ${esc(o.id)}</small></div>
+        <div class="tk-st"><span class="st-pill ${k}">${esc(t)}</span><div class="tk-time">${icon('timer', 'sm')}${timer(o, 'tk-clock')}<small>${o.status === 'cancelled' ? '' : o.status === 'new' ? 'waiting' : running ? 'since accepted' : 'to prepare'}</small></div><small class="tk-where">${esc(whereOf(o))} · ${esc(o.id)}</small></div>
       </div>
       ${o.status === 'cancelled' ? '' : `<ol class="steps">${STEPS.map((s, i) => `<li class="${i < idx || (i === idx && o.status === 'served') ? 'done' : i === idx ? 'now' : ''}"><i></i><span>${label(s)}</span></li>`).join('')}</ol>`}
       <p class="tk-msg">${esc(msgOf(o))}</p>
@@ -942,7 +947,8 @@ const Cust = (() => {
       id: ids.id, no, inv: ids.inv, token, createdAt: now, table: cart.type === 'dine-in' ? cart.table : null, type: cart.type,
       source: 'portal', customer: who(), phone: me ? me.phone : addr ? addr.phone || null : null, custName: me ? me.name || '' : addr ? addr.name : '',
       items: lines.map((l) => ({ id: l.id, name: l.name, price: l.price, base: l.base, qty: l.qty, note: l.note, veg: l.veg, model: l.model, ex: l.ex })),
-      status: 'new', log: [{ s: 'new', at: now }], use: D.consumption(cart.lines, X().menuById), pay, note: '',
+      // the counter accepts it, unless the café sends guests' orders straight to the kitchen
+      status: D.autoAccept(s) ? 'preparing' : 'new', log: D.autoAccept(s) ? [{ s: 'new', at: now }, { s: 'preparing', at: now, by: 'auto', name: '' }] : [{ s: 'new', at: now }], use: D.consumption(cart.lines, X().menuById), pay, note: '',
       pickupAt: takeaway && +cart.pickup ? now + cart.pickup * 60000 : null, branch: br,
     }, b);
     if (addr) order.addr = addr;
@@ -1171,17 +1177,18 @@ const Cust = (() => {
   // alert: false while another screen (the billing software) is open in this tab, so only remember the state
   function watchMine(alert) {
     for (const o of myOrders()) {
-      const prev = lastSeen[o.id], prevPay = lastSeen[o.id + ':pay'], pay = o.pay && o.pay.status;
+      const prev = lastSeen[o.id], prevPay = lastSeen[o.id + ':pay'], pay = o.pay && o.pay.status, run = runner(o);
       if (prev !== undefined && alert) {
         if (prev !== o.status) {
           if (o.status === 'ready') onReady(o);
+          else if (o.status === 'preparing' && prev === 'new') { toast(`Token ${o.token}: your order is accepted. The kitchen is making it now.`, 'ok', 4200); UI.vibrate(90); UI.chime('new'); }
           else if (o.status === 'preparing') toast(`Token ${o.token}: the kitchen is preparing your order`, 'info', 3200);
           else if (o.status === 'served') toast(o.type === 'takeaway' ? 'Collected. Enjoy!' : o.type === 'delivery' ? 'Delivered. Enjoy!' : 'Served. Enjoy your meal!', 'ok', 3000);
-          else if (o.status === 'cancelled') { toast(`Order ${o.id} was cancelled. Please ask the staff.`, 'warn', 5000); UI.vibrate(200); }
-        }
+          else if (o.status === 'cancelled') { toast(o.why ? `The café couldn’t take token ${o.token}: ${o.why}` : `Order ${o.id} was cancelled. Please ask the staff.`, 'warn', 6000); UI.vibrate(200); }
+        } else if (run && lastSeen[o.id + ':run'] !== run) toast(`${run} is bringing token ${o.token} to your table`, 'ok', 3600);
         if (prevPay !== pay && pay === 'paid') onPaid(o);
       }
-      lastSeen[o.id] = o.status; lastSeen[o.id + ':pay'] = pay;
+      lastSeen[o.id] = o.status; lastSeen[o.id + ':pay'] = pay; lastSeen[o.id + ':run'] = run;
     }
   }
   async function loadMe() {
@@ -1319,7 +1326,7 @@ const Cust = (() => {
   }
   function leave() { if (VR.isOpen()) VR.close(); clearInterval(ticker); document.body.classList.remove('c-mode'); }
   // after the data layer is up: follow this guest's orders and remember what they look like now
-  function ready() { watchPhone(); for (const o of myOrders()) { lastSeen[o.id] = o.status; lastSeen[o.id + ':pay'] = o.pay && o.pay.status; } }
+  function ready() { watchPhone(); for (const o of myOrders()) { lastSeen[o.id] = o.status; lastSeen[o.id + ':pay'] = o.pay && o.pay.status; lastSeen[o.id + ':run'] = runner(o); } }
   function setInstall(e) { installEvt = e; if (document.body.classList.contains('c-mode')) refresh(); }
   if (window.matchMedia) for (const w of [720, 1024]) { const mql = window.matchMedia(`(min-width: ${w}px)`); const fn = () => { if (root && document.body.classList.contains('c-mode')) render(); }; if (mql.addEventListener) mql.addEventListener('change', fn); else if (mql.addListener) mql.addListener(fn); }
   return { mount, show, onData, leave, ready, setInstall, get view() { return view; }, get signedIn() { return !!me; } };

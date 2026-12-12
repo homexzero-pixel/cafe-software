@@ -21,6 +21,11 @@ const Data = (() => {
     // what counter staff can't do alone: a discount above discMax (%) needs a manager's PIN, and a purchase order
     // above poApprove (₹) from a purchasing login waits for a manager; regions group branches ([{ id, name }])
     discMax: 10, poApprove: 5000, regions: [], ownerName: '',
+    // the order flow: the counter accepts each order from the guest app and table QR codes (acceptMode 'counter'), or
+    // they go straight to the kitchen ('auto'); an order nobody answers accepts itself after acceptAfter minutes (0 = never);
+    // orders a waiter takes go straight to the kitchen (waiterDirect); a ready order left at the pass for passAlert
+    // minutes alerts every waiter again
+    acceptMode: 'counter', acceptAfter: 0, waiterDirect: true, passAlert: 2,
     suppliers: [], // [{ name, phone }]: the WhatsApp number a supplier's purchase orders go to
     // delivery from the online app: a charge (₹, before GST) unless the item total reaches deliveryFree (₹, 0 = always
     // charged), a minimum item total (₹), and how far the café delivers (km from lat, lng; no limit without a location or at 0)
@@ -286,6 +291,88 @@ const Data = (() => {
   const CALLS = { staff: ['Call a server', 'needs a server'], bill: ['Bring the bill', 'asks for the bill'], water: ['Water for the table', 'asks for water'] };
   // calls still open, oldest first. One left open for two hours is stale and dropped.
   const openCalls = (calls, now = Date.now()) => (calls || []).filter((c) => c.status === 'open' && now - (c.at || 0) < 2 * 36e5).sort((a, b) => a.at - b.at);
+
+  /* ---------------- the order flow: the counter accepts, the kitchen cooks, a waiter serves ---------------- */
+  // An order goes new (waiting for the counter) → preparing (accepted, in the kitchen) → ready (at the pass) → served.
+  // Each step is a log entry { s, at, by, name }: by is the staff id ('auto' when the order accepted itself), name who it
+  // was. The waiter who takes a ready order from the pass is o.run { by, name, at }. Counter and waiter orders start accepted.
+  const DECLINE = ['A dish has run out', 'The kitchen is too busy right now', 'The kitchen is closing for the day', 'Please order at the counter'];
+  const autoAccept = (s) => !!s && s.acceptMode === 'auto';
+  const isDine = (o) => !!o && (o.type === 'dine-in' || (!o.type && !!o.table));
+  // when each step happened and who did it: placed, accepted, ready, picked (a waiter took it), served, cancelled
+  function stages(o) {
+    const st = { placed: { at: (o && o.createdAt) || 0, by: '', name: o && (o.source === 'pos' || o.source === 'waiter') ? o.by || '' : '' } };
+    for (const x of (o && o.log) || []) {
+      const e = { at: x.at || 0, by: x.by || '', name: x.name || (x.s === 'cancelled' ? x.by || '' : '') };
+      if (x.s === 'preparing') { if (!st.accepted) st.accepted = e; if (x.recall) delete st.ready; }
+      else if (x.s === 'ready') st.ready = e;
+      else if (x.s === 'served') st.served = e;
+      else if (x.s === 'cancelled') st.cancelled = Object.assign(e, { why: x.why || o.why || '' });
+    }
+    if (o && o.run && o.run.at) st.picked = { at: o.run.at, by: o.run.by || '', name: o.run.name || '' };
+    return st;
+  }
+  // where an order stands: waiting (for the counter), kitchen, pass (ready, no waiter yet), carrying (a waiter has it),
+  // served or cancelled; and since when
+  function stageOf(o) {
+    if (!o) return 'waiting';
+    if (o.status === 'cancelled') return 'cancelled';
+    if (o.status === 'new') return 'waiting';
+    if (o.status === 'preparing') return 'kitchen';
+    if (o.status === 'ready') return o.run ? 'carrying' : 'pass';
+    return 'served';
+  }
+  function stageSince(o) {
+    const k = stageOf(o), last = (s) => { let at = 0; for (const x of (o && o.log) || []) if (x.s === s) at = x.at || 0; return at; };
+    const t0 = (o && o.createdAt) || 0;
+    if (k === 'kitchen') return last('preparing') || t0;
+    if (k === 'pass') return last('ready') || t0;
+    if (k === 'carrying') return (o.run && o.run.at) || last('ready') || t0;
+    if (k === 'served') return last('served') || t0;
+    if (k === 'cancelled') return last('cancelled') || t0;
+    return t0;
+  }
+  // how long each step took (ms, null where the order hasn't got there): accept (a guest's order, placed to accepted),
+  // cook (accepted to ready), pass (ready to taken by a waiter, or to served), carry (taken to served) and total (placed
+  // to served at a table, to ready otherwise)
+  function flowTimes(o) {
+    const st = stages(o), d = (a, b) => (a && b && b.at >= a.at ? b.at - a.at : null), dine = isDine(o);
+    return {
+      accept: o && o.source === 'portal' && st.accepted ? d(st.placed, st.accepted) : null,
+      cook: d(st.accepted || st.placed, st.ready),
+      pass: dine && st.ready ? d(st.ready, st.picked || st.served) : null,
+      carry: dine && st.picked ? d(st.picked, st.served) : null,
+      total: d(st.placed, dine ? st.served : st.ready),
+    };
+  }
+  // each step's average over a list of orders (ms, null when no order got there), with how many orders each counts
+  function flowAverages(orders) {
+    const keys = ['accept', 'cook', 'pass', 'carry', 'total'], sum = {}, n = {}, out = {};
+    for (const k of keys) { sum[k] = 0; n[k] = 0; }
+    for (const o of orders || []) {
+      if (!o || o.status === 'cancelled') continue;
+      const t = flowTimes(o);
+      for (const k of keys) if (t[k] != null && t[k] < 6 * 36e5) { sum[k] += t[k]; n[k] += 1; }
+    }
+    for (const k of keys) out[k] = n[k] ? Math.round(sum[k] / n[k]) : null;
+    out.n = n; return out;
+  }
+  // a waiter's tables, typed as "1-6, 9": the numbers in order
+  function tableList(t) {
+    const out = new Set();
+    for (const part of String(t == null ? '' : t).replace(/\s*[-–]\s*/g, '-').split(/[,;\s]+/)) {
+      const m = part.match(/^(\d{1,3})(?:-(\d{1,3}))?$/); if (!m) continue;
+      let a = +m[1], b = m[2] ? +m[2] : a; if (a > b) [a, b] = [b, a];
+      for (let i = Math.max(1, a); i <= Math.min(999, b); i++) out.add(i);
+    }
+    return [...out].sort((x, y) => x - y);
+  }
+  // the same numbers written short: [1, 2, 3, 4, 9] → "1-4, 9"
+  function tablesText(list) {
+    const a = [...new Set((list || []).map(Number).filter((x) => x > 0))].sort((x, y) => x - y), out = [];
+    for (let i = 0; i < a.length; i++) { let j = i; while (j + 1 < a.length && a[j + 1] === a[j] + 1) j++; out.push(j > i ? `${a[i]}-${a[j]}` : String(a[i])); i = j; }
+    return out.join(', ');
+  }
 
   /* ---------------- back office: expenses, the day close, supplier orders ---------------- */
   // kinds of spending: [key, label, buys ingredients]. Ingredients reach the profit estimate as food cost, not as running costs.
@@ -751,6 +838,7 @@ const Data = (() => {
     ['manager', 'Branch manager', 'One branch: orders, billing, stock, purchasing, the day close and its team'],
     ['cashier', 'Counter staff', 'Orders, counter billing, bills and the cash drawer'],
     ['kitchen', 'Kitchen', 'The kitchen display and dishes in or out of stock'],
+    ['waiter', 'Waiter', 'Ready orders to serve, calls from tables and orders taken at the table'],
     ['purchase', 'Purchasing', 'Low stock, purchase orders, receiving and transfers'],
   ];
   const roleName = (k) => (ROLES.find((r) => r[0] === k) || [k, 'Staff'])[1];
@@ -1224,6 +1312,8 @@ const Data = (() => {
     return (state.staff || []).find((x) => x.active !== false && x.pin === h) || null;
   }
   const pinTaken = (pin, exceptId) => String(pin) === String(state.settings.pin || '1234') || (state.staff || []).some((x) => x.id !== exceptId && x.active !== false && x.pin === staffHash(pin));
+  // the waiters at a branch whose tables include this one (a waiter with no tables listed covers none)
+  const waitersFor = (table, branch) => (state.staff || []).filter((p) => p.role === 'waiter' && p.active !== false && (p.branch || MAIN) === (branch || MAIN) && tableList(p.tables).includes(Number(table)));
   // save settings at a branch: the branch's own keys go on the branch, the rest to the café
   async function setBranchSettings(id, patch) {
     const k = id || MAIN;
@@ -1265,6 +1355,7 @@ const Data = (() => {
     cleanPhone, fmtPhone, sha256, pinHash, signIn, earnFor, points, redeemable, isEgg, MENU_VER, upgrade,
     stampOn, stampGoal, stampsFor, stampGap, stampRule, card, rewardOff, discParts,
     WEEKDAYS, openState, openLabel, feedback, cleanRating, CALLS, openCalls,
+    DECLINE, autoAccept, isDine, stages, stageOf, stageSince, flowTimes, flowAverages, tableList, tablesText, waitersFor,
     EXP_CATS, EXP_PAY, expCat, expStock, cleanExpense, spend, NOTES, cashCount, dayBounds, dayReport, floatFor, supplierPhone, waOrder, sampleExpenses,
     state, on, notify, init, api, derived, safeLS, onWriteError: (fn) => { writeErrorHandler = fn; },
     MAIN, bOf, BRANCH_KEYS, ROLES, roleName, MANAGERS, staffHash, codeOk, nearest, shiftHours, onShift, shiftEnd,

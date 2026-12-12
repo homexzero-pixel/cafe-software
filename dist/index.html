@@ -1973,6 +1973,176 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
 .mm-how{margin:0 0 12px;font-size:12.5px}
 @media (max-width:640px){.mm-grid{grid-template-columns:1fr}.role-r{grid-template-columns:1fr;gap:4px}}
 
+/* ---------- the order flow: accept at the counter, the pass, waiters, live orders ---------- */
+.q-stats b.q-hot{color:var(--orange-d)}
+.trail{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;margin:0 14px 10px;font-size:11.5px;font-weight:600;line-height:1.5;color:var(--ink-3)}
+.trail span+span::before{content:'›';margin-right:6px;color:var(--latte)}
+.trail .go{color:var(--green)}
+.trail .bad{color:var(--red)}
+.dc-h{margin:14px 0 8px;font-size:13px;font-weight:700;color:var(--ink-2)}
+.dc-list{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+.dc-r{display:flex;align-items:center;gap:10px;min-height:46px;padding:0 14px;border-radius:16px;background:var(--foam);border:1.5px solid transparent;font-size:14.5px;font-weight:600;cursor:pointer}
+.dc-r:has(input:checked){border-color:var(--ink);background:#fff}
+.dc-r input{width:18px;height:18px;accent-color:var(--ink);flex:none}
+.dc-r .money{margin-left:4px;font-weight:700;color:var(--ink-2)}
+.dc-warn{display:flex;align-items:flex-start;gap:6px;margin-top:10px;padding:9px 12px;border-radius:14px;background:var(--red-t);color:var(--red);font-size:13px;font-weight:600}
+.dc-warn .ic{flex:none;margin-top:1px}
+.kds-wait{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px;padding:8px 12px;border-radius:24px;background:var(--amber-t);color:#7A4300}
+.kds-wait>.ic{margin-left:4px}
+.kds-wait .kds-all-h{color:#7A4300;padding-left:0}
+.kds-wt{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px 0 4px;border-radius:999px;background:rgba(255,255,255,.75);font-size:13px;font-weight:600}
+.kds-wt b{display:grid;place-items:center;min-width:24px;height:24px;padding:0 6px;border-radius:999px;background:var(--orange-d);color:#fff;font-size:12.5px}
+.pass{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}
+.pass-c{display:flex;align-items:center;gap:10px;padding:10px 10px 10px 10px;border-radius:20px;background:var(--foam);border:1.5px solid transparent}
+.pass-c.run{background:var(--green-t)}
+.pass-c.warn{border-color:var(--orange)}
+.pass-c.late{border-color:var(--red);background:var(--red-t)}
+.pass-tok{display:grid;place-items:center;min-width:42px;height:42px;padding:0 6px;border-radius:14px;background:var(--ink);color:#fff;font-family:var(--f-head);font-size:19px;font-weight:700;flex:none}
+.pass-c .grow b{display:block;font-size:14.5px}
+.pass-who{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:var(--ink-2)}
+.pass-c.run .pass-who{color:var(--green)}
+.pass-t{display:flex;flex-direction:column;align-items:flex-end;flex:none}
+.pass-t .tm{font-size:16px;font-weight:800;font-variant-numeric:tabular-nums}
+.pass-t small{font-size:10.5px;font-weight:600;color:var(--ink-3)}
+
+/* the waiter's page: phone first */
+.waiter{max-width:1180px}
+.wr-seg{margin-bottom:12px}
+.wr-seg button{position:relative}
+.wr-n{display:grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--heart);color:#fff;font-size:11.5px;font-weight:700}
+.wr-tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.wr-tools:empty{display:none}
+.wr-tools .pill{display:inline-flex;align-items:center;gap:6px}
+.wr-sec{margin-bottom:22px}
+.wr-sec>h2{display:flex;align-items:baseline;gap:8px;margin:0 4px 10px;font-size:16px;font-weight:800}
+.wr-sec>h2 small{font-size:13px;font-weight:700;color:var(--ink-3)}
+.wr-none{padding:16px;border:1.5px dashed #D4D4D8;border-radius:22px;font-size:13.5px;color:var(--ink-2);text-align:center}
+.wr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;align-items:start}
+.wr-card{display:flex;flex-direction:column;border-radius:28px;background:#fff;border-top:5px solid var(--green);box-shadow:var(--sh-1);overflow:hidden}
+.wr-card.run{border-top-color:var(--latte)}
+.wr-card.me{border-top-color:var(--ink);box-shadow:0 0 0 2px var(--ink),var(--sh-1)}
+.wr-card.warn{border-top-color:var(--orange)}
+.wr-card.late{border-top-color:var(--red);box-shadow:0 0 0 2px var(--red),var(--sh-1);animation:fresh 1.4s ease-in-out 3}
+.wr-card header{display:flex;align-items:center;gap:12px;padding:12px 14px 10px}
+.wr-card header .grow b{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:15.5px;font-weight:800}
+.wr-card header .grow small{display:block;font-size:12px;color:var(--ink-3)}
+.wr-tno{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:58px;height:58px;padding:0 6px;border-radius:20px;background:var(--ink);color:#fff;flex:none}
+.wr-tno small{font-size:10px;font-weight:700;line-height:1;color:rgba(255,255,255,.85)}
+.wr-tno b{font-family:var(--f-head);font-size:27px;font-weight:700;line-height:1.05;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.wr-time{display:flex;flex-direction:column;align-items:flex-end;flex:none}
+.wr-time .tm{font-size:19px;font-weight:800;font-variant-numeric:tabular-nums}
+.wr-time small{font-size:11px;font-weight:600;color:var(--ink-3)}
+.wr-items{display:flex;flex-direction:column;gap:5px;margin:0;padding:10px 14px 12px;border-top:1.5px dotted var(--line-2);list-style:none}
+.wr-items li{display:flex;gap:8px;font-size:15px;line-height:1.35}
+.wr-items li>b{min-width:26px}
+.wr-items small{display:block;font-size:12.5px;color:var(--ink-2)}
+.wr-items small.note{font-style:italic;color:var(--amber)}
+.wr-pref{display:flex;align-items:center;gap:6px;margin:0 14px 10px;padding:7px 11px;border-radius:14px;background:#FFF6DD;color:#7A5300;font-size:12.5px;font-weight:700}
+.wr-card footer{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px 12px;border-top:1px solid var(--line);background:var(--foam)}
+.wr-card footer .btn{flex:1 1 0;min-height:50px;font-size:16px}
+.wr-card footer .btn.sm{flex:none;min-height:38px;font-size:14px}
+.wr-other{display:flex;flex:1;align-items:center;gap:6px;font-size:13.5px;font-weight:700;color:var(--ink-2)}
+.wr-rows{display:flex;flex-direction:column;gap:8px}
+.wr-row{display:flex;align-items:center;gap:12px;padding:10px 14px 10px 10px;border-radius:24px;background:#fff;box-shadow:var(--sh-1)}
+.wr-row .wr-tno{min-width:46px;height:46px;border-radius:16px}
+.wr-row .wr-tno b{font-size:21px}
+.wr-row .grow b{display:block;font-size:14.5px}
+.wr-row .grow small{display:block;font-size:12.5px;color:var(--ink-2)}
+.wr-row.late{box-shadow:0 0 0 2px var(--red),var(--sh-1)}
+.wr-calls{margin-bottom:0}
+.wr-call.run{box-shadow:var(--sh-1),inset 0 0 0 2px var(--green)}
+.wr-legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0 4px 12px;font-size:12.5px;font-weight:600;color:var(--ink-2)}
+.wr-lg{display:inline-flex;align-items:center;gap:6px}
+.wr-lg i{width:12px;height:12px;border-radius:4px;background:#fff;box-shadow:inset 0 0 0 1.5px var(--line-2)}
+.wr-lg b{color:var(--ink)}
+.wr-tables{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:10px}
+.wr-tbl{position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:4px;min-height:96px;padding:12px 14px;border-radius:24px;background:#fff;box-shadow:var(--sh-1);border:2px solid transparent;text-align:left;transition:transform .12s}
+.wr-tbl:active{transform:scale(.97)}
+.wr-tbl>b{font-family:var(--f-head);font-size:30px;font-weight:700;line-height:1;letter-spacing:-.03em}
+.wr-tbl small{font-size:12px;font-weight:700;color:var(--ink-3)}
+.wr-tbl.mine::after{content:'';position:absolute;top:14px;right:14px;width:8px;height:8px;border-radius:50%;background:var(--ink)}
+.wr-tbl.st-waiting,.wr-lg.st-waiting i{background:var(--amber-t)}
+.wr-tbl.st-waiting small{color:#7A4300}
+.wr-tbl.st-cooking,.wr-lg.st-cooking i{background:#ECECEE}
+.wr-tbl.st-cooking small{color:var(--ink-2)}
+.wr-tbl.st-ready,.wr-lg.st-ready i{background:var(--green);color:#fff}
+.wr-tbl.st-ready small{color:rgba(255,255,255,.9)}
+.wr-tbl.st-ready{animation:fresh 1.4s ease-in-out infinite;box-shadow:0 8px 20px rgba(34,136,79,.3)}
+.wr-tbl.st-ready.mine::after{background:#fff}
+.wr-tbl.st-carrying,.wr-lg.st-carrying i{background:var(--green-t)}
+.wr-tbl.st-carrying small{color:var(--green)}
+.wr-tbl.st-eating,.wr-lg.st-eating i{background:#EEF4FF}
+.wr-tbl.st-eating small{color:#1D3A6B}
+.wr-tbl.st-free small{font-weight:600}
+.wr-tcall{position:absolute;right:10px;bottom:10px;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--orange);color:#fff;box-shadow:0 4px 10px rgba(255,149,0,.35);animation:fresh 1.4s ease-in-out infinite}
+.wr-tcall .ic{width:16px;height:16px}
+.wr-tables.pick{grid-template-columns:repeat(auto-fill,minmax(86px,1fr))}
+.wr-tables.pick .wr-tbl{min-height:76px;animation:none}
+.wr-ts{display:flex;align-items:flex-start;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.wr-ts .grow>b{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:15px}
+.wr-ts .wr-items{padding:8px 0;border:0}
+.wr-ts .trail{margin:0}
+.wr-ts .wr-tno{min-width:48px;height:48px;border-radius:16px}
+.wr-ts .wr-tno b{font-size:21px}
+.wr-ts-a{display:flex;flex-direction:column;gap:6px}
+.wr-due{display:flex;align-items:center;gap:8px;margin:12px 0 0;padding:10px 14px;border-radius:16px;background:var(--cream);font-weight:600}
+.wr-due b{font-size:17px}
+.wr-ts-f{margin-top:14px}
+.wr-ts-f .btn{flex:1}
+.wr-sheet .call-c{margin-bottom:8px}
+.wr-order{display:flex;flex-direction:column;gap:12px}
+.wr-otop{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.wr-otop .s-search{flex:1 1 220px}
+.wr-otable{display:inline-flex;align-items:center;gap:6px;background:var(--ink);color:#fff;font-weight:700}
+.wr-cats{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px;scrollbar-width:none}
+.wr-cats::-webkit-scrollbar{display:none}
+.wr-dishes{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:8px;padding-bottom:84px}
+.wr-dish{display:flex;align-items:center;gap:12px;padding:8px 12px 8px 8px;border-radius:22px;background:#fff;box-shadow:var(--sh-1)}
+.wr-dish.off{opacity:.55}
+.wr-dimg{display:block;width:56px;height:56px;border-radius:16px;background:var(--foam);overflow:hidden;flex:none}
+.wr-dimg img,.wr-dimg canvas{display:block;width:100%;height:100%;object-fit:contain}
+.wr-dish .grow{min-width:0}
+.wr-dish .grow b{display:flex;align-items:center;gap:6px;font-size:14.5px;line-height:1.3}
+.wr-dish .grow small{display:block;margin-top:2px;font-size:12.5px;color:var(--ink-2)}
+.wr-bar{position:sticky;bottom:14px;z-index:5;display:flex;align-items:center;gap:12px;margin-top:-72px;padding:10px 10px 10px 20px;border-radius:999px;background:var(--ink);color:#fff;box-shadow:0 12px 30px rgba(0,0,0,.28)}
+.wr-bar>span{flex:1;font-size:15px}
+.wr-bar .btn{background:#fff;color:var(--ink)}
+.wr-review{max-width:640px}
+.wr-lines{display:flex;flex-direction:column;margin-bottom:14px}
+.wr-line{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.wr-line .grow{min-width:0}
+.wr-line .grow b{display:flex;align-items:center;gap:6px;font-size:15px}
+.wr-line .grow small{display:block;font-size:12.5px;color:var(--ink-2)}
+.wr-line .grow small.note{font-style:italic;color:var(--amber)}
+.wr-line .money{min-width:64px;text-align:right;font-weight:700}
+.wr-edit{margin-top:4px;font-size:12.5px;text-decoration:underline;text-underline-offset:2px}
+.wr-sum{display:grid;grid-template-columns:1fr auto;gap:6px 12px;margin:14px 0;padding:14px 16px;border-radius:18px;background:var(--foam);font-size:14px}
+.wr-sum b{text-align:right}
+.wr-sum b.big{font-size:19px}
+.wr-go{display:flex;gap:10px;margin-bottom:8px}
+.wr-go .btn{flex:1;min-height:52px}
+.wr-go .btn.ok{flex:2;font-size:16px}
+
+/* live orders */
+.tbl.live td{vertical-align:top}
+.tbl.live td b{display:block;font-size:13.5px;font-variant-numeric:tabular-nums}
+.tbl.live td small{display:block;font-size:12px;color:var(--ink-3);white-space:nowrap}
+.lv-tok{display:flex;align-items:center;gap:10px;min-width:150px}
+.tbl.live .lv-tok>b{display:grid;place-items:center;min-width:40px;height:40px;padding:0 6px;border-radius:14px;background:var(--ink);color:#fff;font-family:var(--f-head);font-size:18px;flex:none}
+.lv-items{max-width:260px;font-size:13px;color:var(--ink-2)}
+.lv-now{min-width:150px}
+.lv-now .tm{display:inline;margin-left:4px;font-weight:800}
+.lv-r.late .lv-tok>b{background:var(--red)}
+.lv-r.warn .lv-tok>b{background:var(--orange-d)}
+@media (max-width:640px){
+  .wr-grid,.wr-dishes{grid-template-columns:1fr}
+  .wr-tables{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .wr-tables.pick{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .wr-card footer .btn{min-height:54px}
+  .wr-bar{bottom:10px}
+  .pass{grid-template-columns:1fr}
+}
+
 </style>
 </head>
 <body>
@@ -3861,6 +4031,11 @@ const Data = (() => {
     // what counter staff can't do alone: a discount above discMax (%) needs a manager's PIN, and a purchase order
     // above poApprove (₹) from a purchasing login waits for a manager; regions group branches ([{ id, name }])
     discMax: 10, poApprove: 5000, regions: [], ownerName: '',
+    // the order flow: the counter accepts each order from the guest app and table QR codes (acceptMode 'counter'), or
+    // they go straight to the kitchen ('auto'); an order nobody answers accepts itself after acceptAfter minutes (0 = never);
+    // orders a waiter takes go straight to the kitchen (waiterDirect); a ready order left at the pass for passAlert
+    // minutes alerts every waiter again
+    acceptMode: 'counter', acceptAfter: 0, waiterDirect: true, passAlert: 2,
     suppliers: [], // [{ name, phone }]: the WhatsApp number a supplier's purchase orders go to
     // delivery from the online app: a charge (₹, before GST) unless the item total reaches deliveryFree (₹, 0 = always
     // charged), a minimum item total (₹), and how far the café delivers (km from lat, lng; no limit without a location or at 0)
@@ -4126,6 +4301,88 @@ const Data = (() => {
   const CALLS = { staff: ['Call a server', 'needs a server'], bill: ['Bring the bill', 'asks for the bill'], water: ['Water for the table', 'asks for water'] };
   // calls still open, oldest first. One left open for two hours is stale and dropped.
   const openCalls = (calls, now = Date.now()) => (calls || []).filter((c) => c.status === 'open' && now - (c.at || 0) < 2 * 36e5).sort((a, b) => a.at - b.at);
+
+  /* ---------------- the order flow: the counter accepts, the kitchen cooks, a waiter serves ---------------- */
+  // An order goes new (waiting for the counter) → preparing (accepted, in the kitchen) → ready (at the pass) → served.
+  // Each step is a log entry { s, at, by, name }: by is the staff id ('auto' when the order accepted itself), name who it
+  // was. The waiter who takes a ready order from the pass is o.run { by, name, at }. Counter and waiter orders start accepted.
+  const DECLINE = ['A dish has run out', 'The kitchen is too busy right now', 'The kitchen is closing for the day', 'Please order at the counter'];
+  const autoAccept = (s) => !!s && s.acceptMode === 'auto';
+  const isDine = (o) => !!o && (o.type === 'dine-in' || (!o.type && !!o.table));
+  // when each step happened and who did it: placed, accepted, ready, picked (a waiter took it), served, cancelled
+  function stages(o) {
+    const st = { placed: { at: (o && o.createdAt) || 0, by: '', name: o && (o.source === 'pos' || o.source === 'waiter') ? o.by || '' : '' } };
+    for (const x of (o && o.log) || []) {
+      const e = { at: x.at || 0, by: x.by || '', name: x.name || (x.s === 'cancelled' ? x.by || '' : '') };
+      if (x.s === 'preparing') { if (!st.accepted) st.accepted = e; if (x.recall) delete st.ready; }
+      else if (x.s === 'ready') st.ready = e;
+      else if (x.s === 'served') st.served = e;
+      else if (x.s === 'cancelled') st.cancelled = Object.assign(e, { why: x.why || o.why || '' });
+    }
+    if (o && o.run && o.run.at) st.picked = { at: o.run.at, by: o.run.by || '', name: o.run.name || '' };
+    return st;
+  }
+  // where an order stands: waiting (for the counter), kitchen, pass (ready, no waiter yet), carrying (a waiter has it),
+  // served or cancelled; and since when
+  function stageOf(o) {
+    if (!o) return 'waiting';
+    if (o.status === 'cancelled') return 'cancelled';
+    if (o.status === 'new') return 'waiting';
+    if (o.status === 'preparing') return 'kitchen';
+    if (o.status === 'ready') return o.run ? 'carrying' : 'pass';
+    return 'served';
+  }
+  function stageSince(o) {
+    const k = stageOf(o), last = (s) => { let at = 0; for (const x of (o && o.log) || []) if (x.s === s) at = x.at || 0; return at; };
+    const t0 = (o && o.createdAt) || 0;
+    if (k === 'kitchen') return last('preparing') || t0;
+    if (k === 'pass') return last('ready') || t0;
+    if (k === 'carrying') return (o.run && o.run.at) || last('ready') || t0;
+    if (k === 'served') return last('served') || t0;
+    if (k === 'cancelled') return last('cancelled') || t0;
+    return t0;
+  }
+  // how long each step took (ms, null where the order hasn't got there): accept (a guest's order, placed to accepted),
+  // cook (accepted to ready), pass (ready to taken by a waiter, or to served), carry (taken to served) and total (placed
+  // to served at a table, to ready otherwise)
+  function flowTimes(o) {
+    const st = stages(o), d = (a, b) => (a && b && b.at >= a.at ? b.at - a.at : null), dine = isDine(o);
+    return {
+      accept: o && o.source === 'portal' && st.accepted ? d(st.placed, st.accepted) : null,
+      cook: d(st.accepted || st.placed, st.ready),
+      pass: dine && st.ready ? d(st.ready, st.picked || st.served) : null,
+      carry: dine && st.picked ? d(st.picked, st.served) : null,
+      total: d(st.placed, dine ? st.served : st.ready),
+    };
+  }
+  // each step's average over a list of orders (ms, null when no order got there), with how many orders each counts
+  function flowAverages(orders) {
+    const keys = ['accept', 'cook', 'pass', 'carry', 'total'], sum = {}, n = {}, out = {};
+    for (const k of keys) { sum[k] = 0; n[k] = 0; }
+    for (const o of orders || []) {
+      if (!o || o.status === 'cancelled') continue;
+      const t = flowTimes(o);
+      for (const k of keys) if (t[k] != null && t[k] < 6 * 36e5) { sum[k] += t[k]; n[k] += 1; }
+    }
+    for (const k of keys) out[k] = n[k] ? Math.round(sum[k] / n[k]) : null;
+    out.n = n; return out;
+  }
+  // a waiter's tables, typed as "1-6, 9": the numbers in order
+  function tableList(t) {
+    const out = new Set();
+    for (const part of String(t == null ? '' : t).replace(/\s*[-–]\s*/g, '-').split(/[,;\s]+/)) {
+      const m = part.match(/^(\d{1,3})(?:-(\d{1,3}))?$/); if (!m) continue;
+      let a = +m[1], b = m[2] ? +m[2] : a; if (a > b) [a, b] = [b, a];
+      for (let i = Math.max(1, a); i <= Math.min(999, b); i++) out.add(i);
+    }
+    return [...out].sort((x, y) => x - y);
+  }
+  // the same numbers written short: [1, 2, 3, 4, 9] → "1-4, 9"
+  function tablesText(list) {
+    const a = [...new Set((list || []).map(Number).filter((x) => x > 0))].sort((x, y) => x - y), out = [];
+    for (let i = 0; i < a.length; i++) { let j = i; while (j + 1 < a.length && a[j + 1] === a[j] + 1) j++; out.push(j > i ? `${a[i]}-${a[j]}` : String(a[i])); i = j; }
+    return out.join(', ');
+  }
 
   /* ---------------- back office: expenses, the day close, supplier orders ---------------- */
   // kinds of spending: [key, label, buys ingredients]. Ingredients reach the profit estimate as food cost, not as running costs.
@@ -4591,6 +4848,7 @@ const Data = (() => {
     ['manager', 'Branch manager', 'One branch: orders, billing, stock, purchasing, the day close and its team'],
     ['cashier', 'Counter staff', 'Orders, counter billing, bills and the cash drawer'],
     ['kitchen', 'Kitchen', 'The kitchen display and dishes in or out of stock'],
+    ['waiter', 'Waiter', 'Ready orders to serve, calls from tables and orders taken at the table'],
     ['purchase', 'Purchasing', 'Low stock, purchase orders, receiving and transfers'],
   ];
   const roleName = (k) => (ROLES.find((r) => r[0] === k) || [k, 'Staff'])[1];
@@ -5064,6 +5322,8 @@ const Data = (() => {
     return (state.staff || []).find((x) => x.active !== false && x.pin === h) || null;
   }
   const pinTaken = (pin, exceptId) => String(pin) === String(state.settings.pin || '1234') || (state.staff || []).some((x) => x.id !== exceptId && x.active !== false && x.pin === staffHash(pin));
+  // the waiters at a branch whose tables include this one (a waiter with no tables listed covers none)
+  const waitersFor = (table, branch) => (state.staff || []).filter((p) => p.role === 'waiter' && p.active !== false && (p.branch || MAIN) === (branch || MAIN) && tableList(p.tables).includes(Number(table)));
   // save settings at a branch: the branch's own keys go on the branch, the rest to the café
   async function setBranchSettings(id, patch) {
     const k = id || MAIN;
@@ -5105,6 +5365,7 @@ const Data = (() => {
     cleanPhone, fmtPhone, sha256, pinHash, signIn, earnFor, points, redeemable, isEgg, MENU_VER, upgrade,
     stampOn, stampGoal, stampsFor, stampGap, stampRule, card, rewardOff, discParts,
     WEEKDAYS, openState, openLabel, feedback, cleanRating, CALLS, openCalls,
+    DECLINE, autoAccept, isDine, stages, stageOf, stageSince, flowTimes, flowAverages, tableList, tablesText, waitersFor,
     EXP_CATS, EXP_PAY, expCat, expStock, cleanExpense, spend, NOTES, cashCount, dayBounds, dayReport, floatFor, supplierPhone, waOrder, sampleExpenses,
     state, on, notify, init, api, derived, safeLS, onWriteError: (fn) => { writeErrorHandler = fn; },
     MAIN, bOf, BRANCH_KEYS, ROLES, roleName, MANAGERS, staffHash, codeOk, nearest, shiftHours, onShift, shiftEnd,
@@ -6062,18 +6323,23 @@ const Cust = (() => {
   const isActive = (o) => o.status !== 'cancelled' && Date.now() - o.createdAt < 12 * 36e5 && (o.status !== 'served' || !paidish(o));
   const readyAt = (o) => { const l = (o.log || []).find((x) => x.s === 'ready'); return l ? l.at : 0; };
   const untilOf = (o) => readyAt(o) || (o.status === 'served' || o.status === 'cancelled' ? ((o.log || []).slice(-1)[0] || {}).at || 0 : 0);
-  function timer(o, cls = 'since') { const u = untilOf(o); return `<span class="${cls}" data-since="${o.createdAt}"${u ? ` data-until="${u}"` : ''}>${UI.mmss(o.createdAt, u || undefined)}</span>`; }
+  // the timer waits while the café accepts the order, then runs from the moment it was accepted until it is ready
+  const startOf = (o) => { const a = D.stages(o).accepted; return a ? a.at : o.createdAt; };
+  function timer(o, cls = 'since') { const u = untilOf(o), t = o.status === 'new' ? o.createdAt : startOf(o); return `<span class="${cls}" data-since="${t}"${u ? ` data-until="${u}"` : ''}>${UI.mmss(t, u || undefined)}</span>`; }
+  const runner = (o) => (o.status === 'ready' && o.run && D.isDine(o) ? String(o.run.name || '').trim().split(/\s+/)[0] : '');
   function stText(o) {
     const p = o.pay || {};
-    if (o.status === 'cancelled') return ['bad', 'Cancelled'];
-    if (o.status === 'ready') return ['ok', o.type === 'takeaway' ? 'Ready to collect' : o.type === 'delivery' ? 'On the way' : 'Ready'];
+    if (o.status === 'cancelled') return ['bad', o.why ? 'Declined' : 'Cancelled'];
+    if (o.status === 'ready') return ['ok', o.type === 'takeaway' ? 'Ready to collect' : o.type === 'delivery' ? 'On the way' : runner(o) ? 'Coming to you' : 'Ready'];
     if (o.status === 'served') return paidish(o) || p.status === 'pending' ? ['', doneWord(o)] : ['warn', o.type === 'delivery' ? 'Payment due' : 'Pay at the counter'];
     if (o.status === 'preparing') return ['info', 'Preparing'];
-    return ['new', 'Order received'];
+    return ['new', 'Waiting to be accepted'];
   }
   function msgOf(o) {
     const p = o.pay || {}, done = p.status === 'paid', ta = o.type === 'takeaway';
-    if (o.status === 'cancelled') return 'This order was cancelled. Please ask the staff if you need help.';
+    if (o.status === 'cancelled') return `${o.why ? `The café couldn’t take this order: ${o.why.replace(/[.!]+$/, '')}.` : 'This order was cancelled.'} ${p.status === 'refunded' ? 'Your payment will be returned.' : 'Please ask the staff if you need help.'}`;
+    if (o.status === 'new') return 'Your order has reached the café. Once the counter accepts it, the kitchen starts on it and the timer starts.';
+    if (runner(o)) return `${runner(o)} is bringing it to your table.${done ? '' : ' Pay at the counter before you leave.'}`;
     if (p.status === 'refunded') return 'This order was refunded.';
     if (p.status === 'pending' && o.status !== 'ready') return 'Your UPI payment is being confirmed by the staff.';
     if (o.type === 'delivery') {
@@ -6473,7 +6739,7 @@ const Cust = (() => {
   }
 
   /* orders and tracking */
-  const STEPS = [['new', 'Placed'], ['preparing', 'Preparing'], ['ready', 'Ready'], ['served', 'Done']];
+  const STEPS = [['new', 'Placed'], ['preparing', 'Accepted'], ['ready', 'Ready'], ['served', 'Done']];
   function trackCard(o, inSheet) {
     const [k, t] = stText(o);
     const idx = o.status === 'cancelled' ? -1 : Math.max(0, STEPS.findIndex((s) => s[0] === o.status));
@@ -6482,7 +6748,7 @@ const Cust = (() => {
     return `<article class="track ${k}"${inSheet ? '' : ` data-order="${esc(o.id)}" role="button" tabindex="0" aria-label="Order ${esc(o.id)}, token ${esc(o.token || '')}"`}>
       <div class="tk">
         <div class="tk-num"><small>Token</small><b>${esc(o.token || '–')}</b></div>
-        <div class="tk-st"><span class="st-pill ${k}">${esc(t)}</span><div class="tk-time">${icon('timer', 'sm')}${timer(o, 'tk-clock')}<small>${o.status === 'cancelled' ? '' : running ? 'waiting' : 'to prepare'}</small></div><small class="tk-where">${esc(whereOf(o))} · ${esc(o.id)}</small></div>
+        <div class="tk-st"><span class="st-pill ${k}">${esc(t)}</span><div class="tk-time">${icon('timer', 'sm')}${timer(o, 'tk-clock')}<small>${o.status === 'cancelled' ? '' : o.status === 'new' ? 'waiting' : running ? 'since accepted' : 'to prepare'}</small></div><small class="tk-where">${esc(whereOf(o))} · ${esc(o.id)}</small></div>
       </div>
       ${o.status === 'cancelled' ? '' : `<ol class="steps">${STEPS.map((s, i) => `<li class="${i < idx || (i === idx && o.status === 'served') ? 'done' : i === idx ? 'now' : ''}"><i></i><span>${label(s)}</span></li>`).join('')}</ol>`}
       <p class="tk-msg">${esc(msgOf(o))}</p>
@@ -6895,7 +7161,8 @@ const Cust = (() => {
       id: ids.id, no, inv: ids.inv, token, createdAt: now, table: cart.type === 'dine-in' ? cart.table : null, type: cart.type,
       source: 'portal', customer: who(), phone: me ? me.phone : addr ? addr.phone || null : null, custName: me ? me.name || '' : addr ? addr.name : '',
       items: lines.map((l) => ({ id: l.id, name: l.name, price: l.price, base: l.base, qty: l.qty, note: l.note, veg: l.veg, model: l.model, ex: l.ex })),
-      status: 'new', log: [{ s: 'new', at: now }], use: D.consumption(cart.lines, X().menuById), pay, note: '',
+      // the counter accepts it, unless the café sends guests' orders straight to the kitchen
+      status: D.autoAccept(s) ? 'preparing' : 'new', log: D.autoAccept(s) ? [{ s: 'new', at: now }, { s: 'preparing', at: now, by: 'auto', name: '' }] : [{ s: 'new', at: now }], use: D.consumption(cart.lines, X().menuById), pay, note: '',
       pickupAt: takeaway && +cart.pickup ? now + cart.pickup * 60000 : null, branch: br,
     }, b);
     if (addr) order.addr = addr;
@@ -7124,17 +7391,18 @@ const Cust = (() => {
   // alert: false while another screen (the billing software) is open in this tab, so only remember the state
   function watchMine(alert) {
     for (const o of myOrders()) {
-      const prev = lastSeen[o.id], prevPay = lastSeen[o.id + ':pay'], pay = o.pay && o.pay.status;
+      const prev = lastSeen[o.id], prevPay = lastSeen[o.id + ':pay'], pay = o.pay && o.pay.status, run = runner(o);
       if (prev !== undefined && alert) {
         if (prev !== o.status) {
           if (o.status === 'ready') onReady(o);
+          else if (o.status === 'preparing' && prev === 'new') { toast(`Token ${o.token}: your order is accepted. The kitchen is making it now.`, 'ok', 4200); UI.vibrate(90); UI.chime('new'); }
           else if (o.status === 'preparing') toast(`Token ${o.token}: the kitchen is preparing your order`, 'info', 3200);
           else if (o.status === 'served') toast(o.type === 'takeaway' ? 'Collected. Enjoy!' : o.type === 'delivery' ? 'Delivered. Enjoy!' : 'Served. Enjoy your meal!', 'ok', 3000);
-          else if (o.status === 'cancelled') { toast(`Order ${o.id} was cancelled. Please ask the staff.`, 'warn', 5000); UI.vibrate(200); }
-        }
+          else if (o.status === 'cancelled') { toast(o.why ? `The café couldn’t take token ${o.token}: ${o.why}` : `Order ${o.id} was cancelled. Please ask the staff.`, 'warn', 6000); UI.vibrate(200); }
+        } else if (run && lastSeen[o.id + ':run'] !== run) toast(`${run} is bringing token ${o.token} to your table`, 'ok', 3600);
         if (prevPay !== pay && pay === 'paid') onPaid(o);
       }
-      lastSeen[o.id] = o.status; lastSeen[o.id + ':pay'] = pay;
+      lastSeen[o.id] = o.status; lastSeen[o.id + ':pay'] = pay; lastSeen[o.id + ':run'] = run;
     }
   }
   async function loadMe() {
@@ -7272,7 +7540,7 @@ const Cust = (() => {
   }
   function leave() { if (VR.isOpen()) VR.close(); clearInterval(ticker); document.body.classList.remove('c-mode'); }
   // after the data layer is up: follow this guest's orders and remember what they look like now
-  function ready() { watchPhone(); for (const o of myOrders()) { lastSeen[o.id] = o.status; lastSeen[o.id + ':pay'] = o.pay && o.pay.status; } }
+  function ready() { watchPhone(); for (const o of myOrders()) { lastSeen[o.id] = o.status; lastSeen[o.id + ':pay'] = o.pay && o.pay.status; lastSeen[o.id + ':run'] = runner(o); } }
   function setInstall(e) { installEvt = e; if (document.body.classList.contains('c-mode')) refresh(); }
   if (window.matchMedia) for (const w of [720, 1024]) { const mql = window.matchMedia(`(min-width: ${w}px)`); const fn = () => { if (root && document.body.classList.contains('c-mode')) render(); }; if (mql.addEventListener) mql.addEventListener('change', fn); else if (mql.addListener) mql.addListener(fn); }
   return { mount, show, onData, leave, ready, setInstall, get view() { return view; }, get signedIn() { return !!me; } };
@@ -7343,24 +7611,29 @@ const Staff = (() => {
   const C = { upi: '#1570EF', card: '#0B0B0C', cash: '#22884F', bar: '#1C1C1E', barSoft: '#D9D9DC', grid: '#EFEFF1', axis: '#A1A1A6', base: '#E3E3E6' };
   const PAY = { cash: 'Cash', upi: 'UPI', card: 'Card', counter: 'At the counter' };
   const PAGES = [
-    ['overview', 'grid', 'All branches'], ['orders', 'bell', 'Orders'], ['kitchen', 'chef', 'Kitchen'], ['pos', 'register', 'Billing'], ['bills', 'receipt', 'Bills'], ['today', 'home', 'Today'], ['close', 'wallet', 'Day close'],
+    ['overview', 'grid', 'All branches'], ['orders', 'bell', 'Orders'], ['kitchen', 'chef', 'Kitchen'], ['waiter', 'service', 'Waiter'], ['live', 'timer', 'Live orders'], ['pos', 'register', 'Billing'], ['bills', 'receipt', 'Bills'], ['today', 'home', 'Today'], ['close', 'wallet', 'Day close'],
     ['menu', 'utensils', 'Menu'], ['stock', 'box', 'Stock'], ['buy', 'truck', 'Purchasing'], ['customers', 'users', 'Customers'], ['reports', 'chart', 'Reports'],
     ['tables', 'qr', 'Tables & QR'], ['team', 'badge', 'Team'], ['branches', 'store', 'Branches'], ['activity', 'list', 'Activity'], ['setup', 'sliders', 'Setup'],
   ];
   // the pages each role opens. Menu is the stock in/out switches for everyone but the owner, who also edits dishes and prices.
   const ACCESS = {
     owner: PAGES.map((p) => p[0]),
-    region: ['overview', 'orders', 'kitchen', 'pos', 'bills', 'today', 'close', 'menu', 'stock', 'buy', 'customers', 'reports', 'tables', 'team', 'activity', 'setup'],
-    manager: ['orders', 'kitchen', 'pos', 'bills', 'today', 'close', 'menu', 'stock', 'buy', 'customers', 'reports', 'tables', 'team', 'activity', 'setup'],
-    cashier: ['orders', 'kitchen', 'pos', 'bills', 'close', 'menu'],
-    kitchen: ['kitchen', 'menu'],
+    region: ['overview', 'orders', 'kitchen', 'waiter', 'live', 'pos', 'bills', 'today', 'close', 'menu', 'stock', 'buy', 'customers', 'reports', 'tables', 'team', 'activity', 'setup'],
+    manager: ['orders', 'kitchen', 'waiter', 'live', 'pos', 'bills', 'today', 'close', 'menu', 'stock', 'buy', 'customers', 'reports', 'tables', 'team', 'activity', 'setup'],
+    cashier: ['orders', 'kitchen', 'waiter', 'live', 'pos', 'bills', 'close', 'menu'],
+    kitchen: ['kitchen', 'live', 'menu'],
+    waiter: ['waiter', 'live'],
     purchase: ['buy', 'stock'],
   };
-  const ALIAS = { billing: 'pos', expenses: 'close', dayclose: 'close', purchasing: 'buy', kds: 'kitchen', staff: 'team' };
+  const ALIAS = { billing: 'pos', expenses: 'close', dayclose: 'close', purchasing: 'buy', kds: 'kitchen', staff: 'team', serve: 'waiter', waiters: 'waiter', captain: 'waiter', flow: 'live', board: 'live' };
   const href = (p) => '#staff' + (p === 'orders' ? '' : '-' + p);
   let root = null, page = 'orders', unlocked = false, navOpen = false, ticker = 0, pinBuf = '', audioOk = false;
   let custUnwatch = null, custAdapter = null, drawer = null, cdlg = null, soundOn = true, primed = false, lastPage = '', jumpIO = null;
-  const seen = new Set(), payWas = new Map(), seenCalls = new Set();
+  const seen = new Set(), payWas = new Map(), seenCalls = new Set(), stWas = new Map();
+  // the order flow on this device: when it last rang for orders waiting to be accepted, orders it accepted by itself,
+  // ready orders it has reminded waiters about, the screen kept on for a waiter
+  let lastRing = 0, wakeLock = null;
+  const autoTried = new Set(), passNag = new Map();
   const pos = { lines: [], type: 'dine-in', table: '', disc: '', discMode: 'pct', cat: 'All', q: '', phone: '', name: '', addr: '', usePts: false, useRew: false };
   const qf = { src: 'all' }, bf = { range: 'today', status: 'all', src: 'all', q: '' }, mf = { q: '', cat: 'All' }, sf = { tab: 'items', q: '' }, rf = { range: '7d' }, cf = { q: '', seg: 'all', sort: 'last' };
   // the person signed in on this device ({ id, name, role, branch, region }) and the branch the pages show
@@ -7397,10 +7670,39 @@ const Staff = (() => {
     return `<div class="tkt-addr">${icon('pin', 'sm')}<span class="grow"><b>${esc(a.name || o.custName || 'Guest')}</b><span>${esc(txt || 'No address given')}</span></span>
       ${ph ? `<a class="icon-b" href="tel:+91${ph}" aria-label="Call ${esc(a.name || 'the guest')}" title="Call">${icon('phone', 'sm')}</a>` : ''}${txt ? `<a class="icon-b" href="${esc(map)}" target="_blank" rel="noopener" aria-label="Open the address on a map" title="Map">${icon('ext', 'sm')}</a>` : ''}</div>`;
   }
-  const srcOf = (o) => ({ counter: 'Counter', online: 'Online app', table: 'Table QR' }[srcKey(o)]);
+  const srcOf = (o) => (o.source === 'waiter' ? 'Waiter' : { counter: 'Counter', online: 'Online app', table: 'Table QR' }[srcKey(o)]);
   const readyAt = (o) => { let at = 0; for (const x of o.log || []) if (x.s === 'ready') at = x.at; return at; };
   const doneAt = (o) => (o.status === 'new' || o.status === 'preparing' ? 0 : readyAt(o) || (o.status === 'served' || o.status === 'cancelled' ? ((o.log || []).slice(-1)[0] || {}).at || 0 : 0));
   const waitMs = () => Math.max(1, Number(set().waitAlert) || 15) * 60000;
+  /* the order flow: each step's own timer. Waiting to be accepted turns red after 2 minutes, cooking after the wait
+     alert, a ready dine-in order left at the pass after passAlert; a waiter carrying an order has no limit */
+  const ACCEPT_LATE = 2 * 60000;
+  const passMs = () => Math.max(1, Number(set().passAlert) || 2) * 60000;
+  const firstOf = (n) => String(n || '').trim().split(/\s+/)[0] || '';
+  function clockOf(o) {
+    const k = D.stageOf(o), since = D.stageSince(o), dine = D.isDine(o), st = D.stages(o);
+    if (k === 'waiting') return { since, late: ACCEPT_LATE, warn: ACCEPT_LATE / 2, label: 'to accept' };
+    if (k === 'kitchen') return { since, late: waitMs(), warn: waitMs() * 0.66, label: 'in the kitchen' };
+    if (k === 'pass') return dine ? { since, late: passMs(), warn: passMs() / 2, label: 'at the pass' } : { since, late: 0, label: o.type === 'delivery' ? 'out for delivery' : 'ready to collect' };
+    if (k === 'carrying') return { since, late: 0, label: `with ${firstOf(o.run.name) || 'a waiter'}` };
+    const end = (st.served || st.cancelled || st.ready || {}).at || since;
+    return { since: o.createdAt, until: end, late: 0, label: k === 'cancelled' ? 'cancelled' : 'in all' };
+  }
+  const flagOf = (c, now = Date.now()) => (c.until || !c.late ? '' : now - c.since >= c.late ? ' late' : now - c.since >= (c.warn || c.late * 0.66) ? ' warn' : '');
+  // a running timer: data-warn and data-late (ms) colour it; 0 never does
+  const tmHtml = (c, cls = '') => `<b class="tm${cls ? ' ' + cls : ''}${flagOf(c)}" data-since="${c.since}"${c.until ? ` data-until="${c.until}"` : ''} data-late="${c.late || 0}"${c.late ? ` data-warn="${Math.round(c.warn || c.late * 0.66)}"` : ''}>${UI.mmss(c.since, c.until || undefined)}</b>`;
+  // the order's steps so far, each with its time and who did it: placed, accepted, ready, taken by a waiter, served
+  function trail(o, short = false) {
+    const st = D.stages(o), t = (e) => esc(D.time12(e.at)), nm = (e) => (e.name && e.by !== 'auto' ? ` · ${esc(short ? firstOf(e.name) : e.name)}` : e.by === 'auto' ? ' · by itself' : '');
+    const steps = [];
+    steps.push(`<span>${o.source === 'waiter' ? 'Taken' : 'Placed'} ${t(st.placed)}${st.placed.name ? ` · ${esc(short ? firstOf(st.placed.name) : st.placed.name)}` : ''}</span>`);
+    if (st.accepted && o.source === 'portal') steps.push(`<span>Accepted ${t(st.accepted)}${nm(st.accepted)}</span>`);
+    if (st.ready) steps.push(`<span>${o.type === 'delivery' ? 'Sent out' : 'Ready'} ${t(st.ready)}${nm(st.ready)}</span>`);
+    if (st.picked && !st.served) steps.push(`<span class="go">${esc(firstOf(st.picked.name) || 'A waiter')} is taking it</span>`);
+    if (st.served) steps.push(`<span>${esc(doneWord(o))} ${t(st.served)}${st.picked && st.picked.name ? ` · ${esc(short ? firstOf(st.picked.name) : st.picked.name)}` : nm(st.served)}</span>`);
+    if (st.cancelled) steps.push(`<span class="bad">${o.status === 'cancelled' && st.cancelled.why ? 'Declined' : 'Cancelled'} ${t(st.cancelled)}${st.cancelled.name ? ` · ${esc(st.cancelled.name)}` : ''}</span>`);
+    return `<p class="trail">${steps.join('')}</p>`;
+  }
   const hasApp = (o) => o.source === 'portal' || (!!o.phone && (S().customers || []).some((c) => c.phone === o.phone));
   const inQueue = (o) => o.status !== 'cancelled' && (['new', 'preparing', 'ready'].includes(o.status) || (o.status === 'served' && owing(o) && Date.now() - o.createdAt < 24 * 36e5));
   const stockIssues = () => Object.values(X().stockMap).filter((s) => s.state === 'low' || s.state === 'out');
@@ -7431,7 +7733,7 @@ const Staff = (() => {
   const isOwner = () => role() === 'owner';
   const scope = () => D.scopeOf(me);
   const allowed = (p) => (ACCESS[role()] || []).includes(p) && (p !== 'overview' || scope().length > 1);
-  const landing = () => ({ region: scope().length > 1 ? 'overview' : 'orders', kitchen: 'kitchen', purchase: 'buy' }[role()] || 'orders');
+  const landing = () => ({ region: scope().length > 1 ? 'overview' : 'orders', kitchen: 'kitchen', purchase: 'buy', waiter: 'waiter' }[role()] || 'orders');
   const pinDots = (n) => [0, 1, 2, 3].map((i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('');
   const pinKeys = (attr) => `${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button type="button" ${attr}="${n}">${n}</button>`).join('')}<button type="button" ${attr}="clr" aria-label="Clear">${icon('x')}</button><button type="button" ${attr}="0">0</button><button type="button" ${attr}="del" aria-label="Delete">${icon('back')}</button>`;
   const initials = (n) => String(n || '?').trim().split(/\s+/).slice(0, 2).map((w) => w.charAt(0).toUpperCase()).join('') || '?';
@@ -7551,11 +7853,11 @@ const Staff = (() => {
   /* ---------------- shell: side rail, the two billing modes, tools ---------------- */
   function counts() {
     const st = S(), q = st.orders.filter(inQueue);
-    return { q: q.length, nNew: q.filter((o) => o.status === 'new').length, cook: q.filter((o) => o.status === 'new' || o.status === 'preparing').length, low: stockIssues().length, out: st.menu.filter((d) => d.soldOut && d.active !== false).length };
+    return { q: q.length, nNew: q.filter((o) => o.status === 'new').length, cook: q.filter((o) => o.status === 'preparing').length, pass: q.filter((o) => o.status === 'ready' && !o.run && D.isDine(o)).length + D.openCalls(st.calls).length, low: stockIssues().length, out: st.menu.filter((d) => d.soldOut && d.active !== false).length };
   }
   function railLinks(c) {
     const waitPo = allowed('buy') && isMgr() ? (G().purchases || []).filter((x) => x.status === 'waiting' && D.bOf(x) === curBranch).length : 0;
-    const badge = (k) => (k === 'orders' && c.nNew ? `<b class="s-badge">${c.nNew}</b>` : k === 'kitchen' && c.cook ? `<b class="s-badge">${c.cook}</b>` : k === 'stock' && c.low ? `<b class="s-badge warn">${c.low}</b>` : k === 'menu' && c.out ? `<b class="s-badge mute">${c.out}</b>` : k === 'buy' && waitPo ? `<b class="s-badge warn">${waitPo}</b>` : '');
+    const badge = (k) => (k === 'orders' && c.nNew ? `<b class="s-badge">${c.nNew}</b>` : k === 'kitchen' && c.cook ? `<b class="s-badge">${c.cook}</b>` : k === 'waiter' && c.pass ? `<b class="s-badge">${c.pass}</b>` : k === 'stock' && c.low ? `<b class="s-badge warn">${c.low}</b>` : k === 'menu' && c.out ? `<b class="s-badge mute">${c.out}</b>` : k === 'buy' && waitPo ? `<b class="s-badge warn">${waitPo}</b>` : '');
     return PAGES.filter(([k]) => allowed(k)).map(([k, ic, l]) => `<a href="${href(k)}" class="${page === k ? 'on' : ''}" title="${l}" ${page === k ? 'aria-current="page"' : ''}>${icon(ic)}<span>${l}</span>${badge(k)}</a>`).join('');
   }
   function modeTabs(c) {
@@ -7647,13 +7949,13 @@ const Staff = (() => {
     if (!allowed(page)) { page = landing(); try { history.replaceState(null, '', href(page)); } catch (e) { /* ignore */ } }
     if (S().ready && custAdapter !== D.api.adapter) { if (custUnwatch) custUnwatch(); const u1 = D.api.watchCustomers(), u2 = D.api.watchBooks(); custUnwatch = () => { u1(); u2(); }; custAdapter = D.api.adapter; }
     const y = lastPage === page ? window.scrollY : 0; lastPage = page;
-    const pages = { overview, orders, kitchen, pos: billing, bills, today, close: closePage, menu: menuPage, stock: stockPage, buy: buyPage, customers, reports, tables, team, branches: branchesPage, activity, setup };
+    const pages = { overview, orders, kitchen, waiter: waiterPage, live, pos: billing, bills, today, close: closePage, menu: menuPage, stock: stockPage, buy: buyPage, customers, reports, tables, team, branches: branchesPage, activity, setup };
     const body = S().ready ? (pages[page] || orders)() : `<div class="empty"><span class="empty-ic spin">${icon('cup')}</span><h2>Loading café data</h2></div>`;
     root.innerHTML = shell(modeBanner() + body);
     bindCharts(); watchJump();
     window.scrollTo(0, y);
   }
-  // every second: running timers (amber, then red after the wait alert), the clock
+  // every second: running timers (amber, then red when their step runs late), the clock, and the order flow's duties
   function tick() {
     if (!root || !unlocked || !document.body.classList.contains('s-mode')) return;
     const now = Date.now(), wm = waitMs();
@@ -7661,12 +7963,43 @@ const Staff = (() => {
       const t = +el.dataset.since, u = +el.dataset.until || 0;
       el.textContent = UI.mmss(t, u || undefined);
       if (!u) {
-        const age = now - t, warn = age >= wm * 0.66 && age < wm, late = age >= wm;
+        // data-late is the limit in ms (0: none); without it, the wait alert
+        const lim = el.dataset.late != null ? +el.dataset.late : wm; if (!lim) continue;
+        const age = now - t, w = el.dataset.warn != null ? +el.dataset.warn : lim * 0.66, late = age >= lim, warn = !late && age >= w;
         el.classList.toggle('warn', warn); el.classList.toggle('late', late);
-        const card = el.closest('.tkt,.kds-t'); if (card) { card.classList.toggle('warn', warn); card.classList.toggle('late', late); if (card.classList.contains('fresh') && age > 90000) card.classList.remove('fresh'); }
+        const card = el.closest('.tkt,.kds-t,.wr-card,.lv-r'); if (card) { card.classList.toggle('warn', warn); card.classList.toggle('late', late); if (card.classList.contains('fresh') && age > 90000) card.classList.remove('fresh'); }
       }
     }
     const c = $('[data-clock]', root); if (c) c.textContent = D.time12(now);
+    flowDuties(now);
+  }
+  /* what this device does for the order flow, from the role and the page it shows:
+     the counter rings every 30 seconds while an order waits to be accepted, and accepts it by itself after acceptAfter
+     minutes when that is set; a waiter's phone rings again for a ready order still at the pass after passAlert minutes */
+  const devMode = () => (page === 'kitchen' ? 'kitchen' : page === 'waiter' ? 'waiter' : role() === 'kitchen' ? 'kitchen' : role() === 'waiter' ? 'waiter' : allowed('orders') ? 'counter' : '');
+  function flowDuties(now) {
+    if (!S().ready) return;
+    const mode = devMode(), list = S().orders;
+    if (mode === 'counter') {
+      const waiting = list.filter((o) => o.status === 'new' && now - o.createdAt < 3 * 36e5);
+      if (waiting.length && soundOn && now - lastRing >= 30000 && waiting.some((o) => now - o.createdAt >= 25000)) { lastRing = now; UI.chime('new'); }
+      const after = Math.max(0, Number(set().acceptAfter) || 0) * 60000;
+      if (after) for (const o of waiting) {
+        if (o.source !== 'portal' || now - o.createdAt < after || autoTried.has(o.id)) continue;
+        autoTried.add(o.id);
+        D.api.patchOrder(o.id, { status: 'preparing', log: [...(o.log || []), { s: 'preparing', at: now, by: 'auto', name: '' }] }).catch(() => {});
+      }
+    }
+    if (mode === 'waiter') {
+      const pm = passMs();
+      for (const o of list) {
+        if (o.status !== 'ready' || o.run || !D.isDine(o)) continue;
+        const since = D.stageSince(o), n = Math.floor((now - since) / pm);
+        if (n < 1 || n > 3 || (passNag.get(o.id) || 0) >= n) continue;
+        passNag.set(o.id, n);
+        readyAlert(o, true);
+      }
+    }
   }
 
   // phones: the bar that jumps to the bill hides while the bill is on screen
@@ -7722,9 +8055,10 @@ const Staff = (() => {
 
   /* ---------------- online and QR orders: the queue ---------------- */
   const LANE_NOTE = {
-    new: 'New orders from table QR codes, the online app and the counter appear here with their token and a running timer.',
-    preparing: 'Press Start when the kitchen picks up a ticket.',
-    ready: 'Press Ready and the guest’s phone is alerted to collect or wait for the order.',
+    new: 'Orders from table QR codes and the online app wait here until you accept them. Accepting tells the guest and sends the order to the kitchen.',
+    newAuto: 'Orders from the app go straight to the kitchen. To check each one first, turn on accepting in Setup.',
+    preparing: 'Accepted orders, and bills from the counter and waiters, cook here until the kitchen presses Ready.',
+    ready: 'Ready orders wait at the pass for a waiter, or for the guest to collect. The guest’s phone is alerted.',
     pay: 'Served orders that still need payment wait here.',
   };
   function orders() {
@@ -7737,58 +8071,97 @@ const Staff = (() => {
     const oldest = waiting.length ? Math.min(...waiting.map((o) => o.createdAt)) : 0;
     const due = list.filter(owing);
     const cnt = (k) => all.filter((o) => k === 'all' || srcKey(o) === k).length;
-    const lane = (k, t, f) => { const l = list.filter(f); return `<section class="lane lane-${k}" aria-label="${t}"><h2><span>${t}</span><b>${l.length}</b></h2><div class="lane-b">${l.length ? l.map(ticket).join('') : `<p class="lane-none">${LANE_NOTE[k]}</p>`}</div></section>`; };
+    const lane = (k, t, f) => { const l = list.filter(f); return `<section class="lane lane-${k}" aria-label="${t}"><h2><span>${t}</span><b>${l.length}</b></h2><div class="lane-b">${l.length ? l.map(ticket).join('') : `<p class="lane-none">${LANE_NOTE[k === 'new' && D.autoAccept(set()) ? 'newAuto' : k]}</p>`}</div></section>`; };
     const done = S().orders.filter((o) => o.createdAt >= sod && o.status === 'served' && paid(o)).slice(0, 12);
     const alertsBtn = UI.canNotify() && Notification.permission === 'default' ? `<button class="btn ghost sm" data-a="alerts">${icon('bell', 'sm')}Desktop alerts</button>` : '';
     const tw = set().takeaway !== false, twOpen = D.openState(set()).open;
     const twBtn = `<button class="btn ghost sm tw-btn${tw && twOpen ? '' : ' off'}" data-a="takeaway" aria-pressed="${tw}" title="${tw ? 'Pause online takeaway and delivery orders' : 'Take online orders again'}"><i></i>${tw ? (twOpen ? 'Online orders on' : 'Online orders closed now') : 'Online orders paused'}</button>`;
-    return head('Online &amp; QR orders', `Oldest first. Timers turn amber, then red after ${esc(set().waitAlert || 15)} minutes. Ready alerts the guest’s phone; Paid sends the bill to their app.`,
-        `<div class="seg" role="group" aria-label="Show orders from">${[['all', 'All'], ['table', 'Table QR'], ['online', 'Online'], ['counter', 'Counter']].map(([k, l]) => `<button data-qf="${k}" aria-pressed="${qf.src === k}">${l}<small>${cnt(k)}</small></button>`).join('')}</div>${twBtn}${alertsBtn}`) +
+    const toAccept = list.filter((o) => o.status === 'new').length;
+    return head('Online &amp; QR orders', `Oldest first. ${D.autoAccept(set()) ? '' : 'Accept each new order: the guest is told and the kitchen gets it. '}Each timer shows its own step and turns red when that step runs late. Ready alerts the waiters and the guest’s phone; Paid sends the bill to their app.`,
+        `<div class="seg" role="group" aria-label="Show orders from">${[['all', 'All'], ['table', 'Tables'], ['online', 'Online'], ['counter', 'Counter']].map(([k, l]) => `<button data-qf="${k}" aria-pressed="${qf.src === k}">${l}<small>${cnt(k)}</small></button>`).join('')}</div>${twBtn}${alertsBtn}`) +
       `${callStrip()}<div class="q-stats">
-        <div><small>In the queue</small><b>${list.length}</b></div>
+        <div><small>${toAccept ? 'To accept' : 'In the queue'}</small><b class="${toAccept ? 'q-hot' : ''}">${toAccept || list.length}</b></div>
         <div><small>Longest wait</small><b>${oldest ? `<span class="tm" data-since="${oldest}">${UI.mmss(oldest)}</span>` : '–'}</b></div>
         <div><small>Average time to ready today</small><b>${avg != null ? mins(avg) : '–'}</b></div>
         <div><small>To collect</small><b class="money">${D.money(sumBy(due, (o) => o.total))}</b></div>
       </div>
-      <div class="board">${lane('new', 'New', (o) => o.status === 'new')}${lane('preparing', 'Preparing', (o) => o.status === 'preparing')}${lane('ready', 'Ready', (o) => o.status === 'ready')}${lane('pay', 'To pay', (o) => o.status === 'served')}</div>
+      <div class="board">${lane('new', 'To accept', (o) => o.status === 'new')}${lane('preparing', 'In the kitchen', (o) => o.status === 'preparing')}${lane('ready', 'Ready', (o) => o.status === 'ready')}${lane('pay', 'To pay', (o) => o.status === 'served')}</div>
       ${done.length ? `<div class="s-box done-row"><h2>Done today <small>Paid and served</small></h2><div class="chips-s">${done.map((o) => `<button class="chip-s" data-bill="${esc(o.id)}"><b>${esc(o.token || '–')}</b>${esc(whereOf(o))} · ${D.money(o.total)}</button>`).join('')}</div></div>` : ''}`;
   }
   function ticket(o) {
-    const p = o.pay || {}, u = doneAt(o), age = Date.now() - o.createdAt, wm = waitMs(), running = !u;
-    const flag = running ? (age >= wm ? ' late' : age >= wm * 0.66 ? ' warn' : '') : '';
+    const p = o.pay || {}, age = Date.now() - o.createdAt, ck = clockOf(o), flag = flagOf(ck);
     const fresh = o.status === 'new' && age < 90000 ? ' fresh' : '';
     const payChip = paid(o) ? chip('ok', `${icon('check', 'sm')}Paid · ${PAY[p.method] || ''}`) : p.status === 'pending' ? chip('warn', `${icon('upi', 'sm')}UPI to confirm`) : chip('bad', 'Not paid');
     const id = esc(o.id), del = o.type === 'delivery', acts = [];
-    if (o.status === 'new') acts.push(`<button class="btn sm ghost" data-next="${id}" data-to="preparing">Start</button>`);
-    if (o.status === 'new' || o.status === 'preparing') acts.push(`<button class="btn sm" data-next="${id}" data-to="ready">${icon(del ? 'scooter' : 'bell', 'sm')}${del ? 'Send out' : 'Ready'}</button>`);
+    if (o.status === 'new') acts.push(`<button class="btn sm ghost" data-decline="${id}">Decline</button><button class="btn sm ok" data-accept="${id}">${icon('check', 'sm')}Accept</button>`);
+    if (o.status === 'preparing') acts.push(`<button class="btn sm" data-next="${id}" data-to="ready">${icon(del ? 'scooter' : 'bell', 'sm')}${del ? 'Send out' : 'Ready'}</button>`);
     if (o.status === 'ready') acts.push(`<button class="btn sm ${paid(o) ? '' : 'ghost'}" data-next="${id}" data-to="served">${doneWord(o)}</button>`);
-    if (!paid(o)) acts.push(`<button class="btn sm ${p.status === 'pending' ? 'warn' : 'ok'}" data-collect="${id}">${p.status === 'pending' ? 'Confirm UPI' : `${icon('check', 'sm')}Paid`}</button>`);
+    if (!paid(o) && o.status !== 'new') acts.push(`<button class="btn sm ${p.status === 'pending' ? 'warn' : 'ok'}" data-collect="${id}">${p.status === 'pending' ? 'Confirm UPI' : `${icon('check', 'sm')}Paid`}</button>`);
     return `<article class="tkt s-${o.status}${flag}${fresh}" data-tkt="${id}">
       <button class="tkt-h" data-bill="${id}" aria-label="Token ${esc(o.token || '')}, ${esc(whereOf(o))}, order ${id}. Details">
         <span class="tkt-tok"><small>Token</small><b>${esc(o.token || '–')}</b></span>
-        <span class="tkt-who"><b>${esc(whereOf(o))}</b><small>${esc(srcOf(o))} · ${esc(D.time12(o.createdAt))}</small>${o.custName || o.phone ? `<small class="cu">${icon('user', 'sm')}${esc(o.custName || 'Guest')}${o.phone ? ' · ' + esc(mask(o.phone)) : ''}</small>` : ''}</span>
-        <span class="tkt-time"><b class="tm${flag}" data-since="${o.createdAt}"${u ? ` data-until="${u}"` : ''}>${UI.mmss(o.createdAt, u || undefined)}</b><small>${running ? 'waiting' : 'to get ready'}</small></span>
+        <span class="tkt-who"><b>${esc(whereOf(o))}</b><small>${esc(srcOf(o))}${o.source === 'waiter' && o.by ? ` · ${esc(firstOf(o.by))}` : ''} · ${esc(D.time12(o.createdAt))}</small>${o.custName || o.phone ? `<small class="cu">${icon('user', 'sm')}${esc(o.custName || 'Guest')}${o.phone ? ' · ' + esc(mask(o.phone)) : ''}</small>` : ''}</span>
+        <span class="tkt-time">${tmHtml(ck)}<small>${esc(ck.label)}</small></span>
       </button>
       <ul class="tkt-items">${(o.items || []).map((l) => `<li><b>${l.qty}×</b><span>${esc(l.name)}${(l.ex || []).length ? `<small>+ ${esc(l.ex.map((x) => x.name).join(', '))}</small>` : ''}${l.note ? `<small class="note">${esc(l.note)}</small>` : ''}</span></li>`).join('')}</ul>
       ${o.pickupAt && o.status !== 'served' ? `<div class="tkt-pick">${icon('clock', 'sm')}Pick up around ${esc(D.time12(o.pickupAt))}</div>` : ''}
       ${del ? addrBlock(o) : ''}
       ${prefOf(o.phone) ? `<div class="tkt-pick pref">${icon('info', 'sm')}${esc(prefOf(o.phone))}</div>` : ''}
       ${o.stampUse ? `<div class="tkt-pick">${icon('gift', 'sm')}Stamp card reward, ${D.money(o.stampOff || 0)} off</div>` : ''}
+      ${o.status !== 'new' ? trail(o, true) : ''}
       <div class="tkt-pay"><b class="money">${D.money(o.total)}</b>${payChip}<span class="tkt-tools">
         <button class="icon-b" data-kot="${id}" aria-label="Kitchen ticket for token ${esc(o.token || '')}" title="Kitchen ticket">${icon(UI.canPrint() ? 'print' : 'download', 'sm')}</button>
         <button class="icon-b danger" data-cancel="${id}" aria-label="Cancel token ${esc(o.token || '')}" title="Cancel order">${icon('trash', 'sm')}</button></span></div>
       <div class="tkt-acts">${acts.join('')}</div>
     </article>`;
   }
+  // a step in the log says who did it and when
+  const step = (s, extra = {}) => Object.assign({ s, at: Date.now(), by: me ? me.id : '', name: me ? me.name : '' }, extra);
   async function advance(id, to) {
     const o = S().orders.find((x) => x.id === id); if (!o || o.status === to) return;
     const t = o.token ? `Token ${o.token}` : id, guest = hasApp(o);
+    // served by someone at the counter: they took it, unless a waiter already had it
+    const run = to === 'served' && D.isDine(o) && !o.run ? { run: { by: me.id, name: me.name, at: Date.now() } } : {};
     try {
-      await D.api.patchOrder(id, { status: to, log: [...(o.log || []), { s: to, at: Date.now() }] });
-      if (to === 'preparing') toast(`${t}: preparing`, 'ok', 2200);
+      await D.api.patchOrder(id, Object.assign({ status: to, log: [...(o.log || []), step(to)] }, run));
+      if (to === 'preparing') toast(`${t} accepted. The kitchen has it${guest ? ' and the guest is told' : ''}.`, 'ok', 2600);
       else if (to === 'ready') toast(o.type === 'delivery' ? `${t} is out for delivery.${guest ? ' The guest’s phone has been alerted.' : ''}` : guest ? `${t} is ready. The guest’s phone has been alerted.` : `${t} is ready. Call it out at the counter.`, 'ok', 3600);
       else toast(`${t} ${doneWord(o).toLowerCase()}${paid(o) ? '' : '. Payment is still due under To pay.'}`, paid(o) ? 'ok' : 'warn', 3600);
     } catch (e) { /* handled globally */ }
+  }
+  // the counter accepts an order from the guest app or a table QR code: the guest is told and the kitchen gets it
+  const accept = (id) => advance(id, 'preparing');
+  // or declines it with a reason the guest sees. A paid order is refunded, which needs a manager.
+  async function decline(id) {
+    const o = S().orders.find((x) => x.id === id); if (!o || o.status !== 'new') return;
+    const wasPaid = paid(o), t = o.token ? `token ${o.token}` : id;
+    const why = await new Promise((resolve) => {
+      let done = false;
+      const m = modal({
+        title: `Decline ${t}?`, cls: 'decline-dialog',
+        body: `<p class="muted">${esc(whereOf(o))} · ${esc((o.items || []).map((l) => `${l.qty}× ${l.name}`).join(', '))}</p>
+          <p class="dc-h">Tell the guest why</p><div class="dc-list" role="radiogroup" aria-label="Reason">${D.DECLINE.map((r, i) => `<label class="dc-r"><input type="radio" name="dcw" value="${esc(r)}" ${i === 0 ? 'checked' : ''}><span>${esc(r)}</span></label>`).join('')}
+          <label class="dc-r"><input type="radio" name="dcw" value=""><span>Something else</span></label></div>
+          <input class="in" data-dcother maxlength="80" placeholder="Your reason, in a few words" hidden>
+          ${wasPaid ? `<p class="dc-warn">${icon('alert', 'sm')}<span>This order is paid (${esc(PAY[(o.pay || {}).method] || 'online')}), so it will be marked as refunded. Give the money back.</span></p>` : ''}`,
+        actions: [{ label: 'Keep order', cls: 'ghost' }, { label: 'Decline order', cls: 'danger', onClick: (mm) => {
+          const r = $('input[name=dcw]:checked', mm.el), other = $('[data-dcother]', mm.el).value.trim().replace(/\s+/g, ' ').slice(0, 80);
+          const w = r && r.value ? r.value : other;
+          if (!w) { toast('Give a reason for the guest', 'warn'); return false; }
+          done = true; resolve(w);
+        } }],
+        onClose: () => { if (!done) resolve(null); },
+      });
+      m.el.addEventListener('change', (e) => { if (e.target.name === 'dcw') { const i = $('[data-dcother]', m.el); i.hidden = !!e.target.value; if (!e.target.value) i.focus(); } });
+    });
+    if (!why) return;
+    const by = wasPaid ? await approve(`Refunding order ${id}`) : me; if (!by) return;
+    const cur = S().orders.find((x) => x.id === id); if (!cur || cur.status !== 'new') { toast('Someone else answered this order already', 'info'); return; }
+    try {
+      await D.api.patchOrder(id, { status: 'cancelled', why, log: [...(cur.log || []), step('cancelled', { by: by.id, name: by.name, why })], pay: Object.assign({}, cur.pay, wasPaid ? { status: 'refunded', refundAt: Date.now(), refundBy: by.name } : {}) });
+    } catch (e) { return; }
+    audit('cancel', `Declined ${id}${o.token ? `, token ${o.token}` : ''}: ${why}${wasPaid ? `. Refunded ${D.money(o.total)}` : ''}${by.id !== me.id ? `. Approved by ${by.name}` : ''}`);
+    toast(`${o.token ? `Token ${o.token}` : id} declined. The guest sees why.`, 'info', 3000);
   }
   async function cancelOrder(id) {
     const o = S().orders.find((x) => x.id === id); if (!o) return;
@@ -7796,7 +8169,7 @@ const Staff = (() => {
     const ok = await confirmBox(`Cancel order ${id}${o.token ? ` (token ${o.token})` : ''}? Its ingredients go back into stock.${wasPaid ? ' It was already paid, so it will be marked as refunded.' : ''}`, { title: 'Cancel this order?', ok: 'Cancel order', cancel: 'Keep order', danger: true });
     if (!ok) return;
     const by = await approve(`Cancelling order ${id}`); if (!by) return;
-    await D.api.patchOrder(id, { status: 'cancelled', log: [...(o.log || []), { s: 'cancelled', at: Date.now(), by: by.name }], pay: Object.assign({}, o.pay, wasPaid ? { status: 'refunded', refundAt: Date.now(), refundBy: by.name } : {}) });
+    await D.api.patchOrder(id, { status: 'cancelled', log: [...(o.log || []), step('cancelled', { by: by.id, name: by.name })], pay: Object.assign({}, o.pay, wasPaid ? { status: 'refunded', refundAt: Date.now(), refundBy: by.name } : {}) });
     audit('cancel', `Cancelled ${id}${o.token ? `, token ${o.token}` : ''}, ${D.money(o.total)}${wasPaid ? ', refunded' : ''}${by.id !== me.id ? `. Approved by ${by.name}` : ''}`);
     toast(`${id} cancelled`);
   }
@@ -8271,7 +8644,8 @@ const Staff = (() => {
         id: ids.id, no, inv: ids.inv, token, createdAt: now, table: pos.type === 'dine-in' && pos.table ? +pos.table : null, type: pos.type, source: 'pos', customer: null,
         phone: cu ? cu.phone : null, custName: name,
         items: lines.map((l) => ({ id: l.id, name: l.name, price: l.price, base: l.base, qty: l.qty, note: l.note, veg: l.veg, model: l.model, ex: l.ex })),
-        status: 'new', log: [{ s: 'new', at: now }], use: D.consumption(pos.lines, X().menuById), pay, note: '', branch: curBranch, by: me ? me.name : '',
+        // billed at the counter: accepted at once, straight to the kitchen
+        status: 'preparing', log: [{ s: 'new', at: now }, { s: 'preparing', at: now, by: me ? me.id : '', name: me ? me.name : '' }], use: D.consumption(pos.lines, X().menuById), pay, note: '', branch: curBranch, by: me ? me.name : '', byId: me ? me.id : '',
       }, b);
       delete order.freeDel;
       const pct = manualPct();
@@ -8331,7 +8705,7 @@ const Staff = (() => {
     if (o.status === 'cancelled') return chip('', p.status === 'refunded' ? 'Refunded' : 'Cancelled');
     return p.status === 'paid' ? chip('ok', PAY[p.method] || 'Paid') : p.status === 'pending' ? chip('warn', 'UPI to confirm') : p.status === 'refunded' ? chip('', 'Refunded') : chip('bad', 'Not paid');
   }
-  const stChip = (o) => { const m = { new: ['new', 'New'], preparing: ['info', 'Preparing'], ready: ['ok', o.type === 'delivery' ? 'On the way' : 'Ready'], served: ['', doneWord(o)], cancelled: ['bad', 'Cancelled'] }[o.status] || ['', o.status]; return chip(m[0], m[1]); };
+  const stChip = (o) => { const m = { new: ['new', 'To accept'], preparing: ['info', 'In the kitchen'], ready: ['ok', o.type === 'delivery' ? 'On the way' : o.run ? `${firstOf(o.run.name) || 'A waiter'} has it` : 'Ready'], served: ['', doneWord(o)], cancelled: ['bad', o.why ? 'Declined' : 'Cancelled'] }[o.status] || ['', o.status]; return chip(m[0], m[1]); };
   function bills() {
     const list = billsFiltered(), tot = sumBy(list.filter(sales), (o) => o.total);
     const pills = (key, opts) => `<div class="pills">${opts.map(([k, l]) => `<button class="pill" data-${key}="${k}" aria-pressed="${bf[{ br: 'range', bs: 'status', bsrc: 'src' }[key]] === k}">${l}</button>`).join('')}</div>`;
@@ -8355,13 +8729,15 @@ const Staff = (() => {
     acts.push({ label: 'Kitchen ticket', icon: UI.canPrint() ? 'print' : 'download', cls: 'ghost', close: false, onClick: () => kot(o) });
     acts.push({ label: UI.canPrint() ? 'Print bill' : 'Download bill', icon: UI.canPrint() ? 'print' : 'download', cls: 'ghost', close: false, onClick: () => printBill(o) });
     if (canCollect) acts.push({ label: p.status === 'pending' ? 'Confirm UPI' : 'Collect payment', cls: 'ok', onClick: () => { setTimeout(() => collect(o.id), 30); } });
-    const LOG = { new: 'Placed', preparing: 'Preparing', ready: o.type === 'delivery' ? 'Sent out' : 'Ready', served: doneWord(o), cancelled: 'Cancelled' };
+    const LOG = { new: o.source === 'waiter' ? 'Taken by a waiter' : 'Placed', preparing: o.source === 'portal' ? 'Accepted' : 'To the kitchen', ready: o.type === 'delivery' ? 'Sent out' : 'Ready', served: doneWord(o), cancelled: o.why ? 'Declined' : 'Cancelled', run: 'Taken from the pass' };
+    const steps = [...(o.log || []), ...(o.run && o.run.at ? [{ s: 'run', at: o.run.at, name: o.run.name || '' }] : [])].sort((a, b) => (a.at || 0) - (b.at || 0));
+    const logName = (l) => (l.by === 'auto' ? 'by itself' : l.name || (l.s === 'cancelled' ? l.by : '') || (l.s === 'new' && (o.source === 'pos' || o.source === 'waiter') ? o.by : '') || '');
     modal({
       title: `Token ${o.token || '–'} · ${o.id}`, wide: true, cls: 'bill-dialog',
       body: `<div class="bd"><div class="bd-side">
           <div class="rd-tok"><span class="tok-big"><small>Token</small><b>${esc(o.token || '–')}</b></span><span class="grow"><b>${esc(whereOf(o))}</b><small>${esc(srcOf(o))}</small>${o.custName || o.phone ? `<small>${esc(o.custName || 'Guest')}${o.phone ? ' · ' + esc(D.fmtPhone(o.phone)) : ''}</small>` : ''}</span></div>
           <div class="row wrap" style="gap:6px">${stChip(o)}${payCell(o)}${o.demo ? chip('', 'Sample') : ''}</div>
-          <ol class="bd-log">${(o.log || []).map((l) => `<li><b>${esc(LOG[l.s] || l.s)}</b><span>${esc(D.time12(l.at))}${l.s !== 'new' ? ` · ${esc(UI.mmss(o.createdAt, l.at))} after ordering` : ''}</span></li>`).join('')}${p.status === 'paid' && p.at ? `<li class="paid"><b>Paid by ${esc(PAY[p.method] || '')}</b><span>${esc(D.time12(p.at))}${p.change ? ` · change ${esc(D.money(p.change))}` : ''}</span></li>` : ''}</ol>
+          <ol class="bd-log">${steps.map((l) => `<li><b>${esc(l.recall ? 'Recalled to the kitchen' : LOG[l.s] || l.s)}${logName(l) ? ` <span class="faint">${esc(logName(l))}</span>` : ''}</b><span>${esc(D.time12(l.at))}${l.s !== 'new' ? ` · ${esc(UI.mmss(o.createdAt, l.at))} after ordering` : ''}${l.why ? ` · ${esc(l.why)}` : ''}</span></li>`).join('')}${p.status === 'paid' && p.at ? `<li class="paid"><b>Paid by ${esc(PAY[p.method] || '')}</b><span>${esc(D.time12(p.at))}${p.change ? ` · change ${esc(D.money(p.change))}` : ''}</span></li>` : ''}</ol>
           ${o.pickupAt ? `<p class="fine">${icon('clock', 'sm')} Pick up around ${esc(D.time12(o.pickupAt))}</p>` : ''}
           ${o.rating ? `<div class="bd-rate">${starsOf(o.rating.stars)}${o.rating.text ? `<p>“${esc(o.rating.text)}”</p>` : ''}<small>Guest’s rating, ${esc(D.dateShort(o.rating.at))}, ${esc(D.time12(o.rating.at))}</small></div>` : ''}
         </div><div class="bd-bill">${Invoice.lines(o)}</div></div>`,
@@ -9197,7 +9573,12 @@ const Staff = (() => {
           <div class="field"><span>Closed on</span><div class="days" role="group" aria-label="Closed on">${D.WEEKDAYS.map((w, i) => `<label class="day"><input type="checkbox" name="closedOn" value="${i}" ${(s.closedOn || []).map(Number).includes(i) ? 'checked' : ''}><span>${w.slice(0, 3)}</span></label>`).join('')}</div></div>
           <small class="faint">Online takeaway orders come in only while you are open. Leave both times empty to take them all day; a closing time after midnight works too. Table orders and counter billing always work.</small>
           ${own ? `${sw('timeMenus', 'Serve dishes only in their set hours', s.timeMenus !== false)}
-          ${f('waitAlert', 'Turn a waiting ticket red after (minutes)', 'inputmode="numeric" maxlength="3"')}` : ''}</div>
+          ${f('waitAlert', 'Turn a ticket in the kitchen red after (minutes)', 'inputmode="numeric" maxlength="3"')}` : ''}</div>
+        ${own ? `<div class="s-box"><h2>Order flow <small>Counter, kitchen and waiters</small></h2>
+          <label class="field"><span>Orders from table QR codes and the online app</span><select class="in" name="acceptMode"><option value="counter" ${s.acceptMode !== 'auto' ? 'selected' : ''}>Wait for the counter to accept them</option><option value="auto" ${s.acceptMode === 'auto' ? 'selected' : ''}>Go straight to the kitchen</option></select></label>
+          <div class="grid2">${f('acceptAfter', 'Accept by itself after (minutes)', 'inputmode="numeric" maxlength="2" placeholder="0 for never"')}${f('passAlert', 'Alert the waiters again after (minutes at the pass)', 'inputmode="numeric" maxlength="2"')}</div>
+          ${sw('waiterDirect', 'Orders taken by waiters go straight to the kitchen', s.waiterDirect !== false)}
+          <small class="faint">Accepting tells the guest their order is confirmed and starts the kitchen’s timer; the counter’s screen rings every 30 seconds until someone does. Bills made at the counter always go straight to the kitchen. When the kitchen presses Ready, every waiter’s phone rings, and the first to tap Pick up takes it.</small></div>` : ''}
         <div class="s-box"><h2>Delivery${where}</h2>${sw('delivery', 'Deliver online orders', s.delivery !== false)}
           <div class="grid2">${f('deliveryFee', 'Delivery charge (₹)', 'inputmode="numeric"')}${f('deliveryFree', 'Free delivery from (₹ of dishes)', 'inputmode="numeric" placeholder="0 always charges"')}</div>
           <div class="grid2">${f('deliveryMin', 'Smallest order for delivery (₹)', 'inputmode="numeric"')}${f('deliveryKm', 'Deliver within (km)', 'inputmode="decimal" placeholder="0 for no limit"')}</div>
@@ -9244,6 +9625,7 @@ const Staff = (() => {
     put('delivery', () => v('delivery')); put('deliveryFee', () => num('deliveryFee', 0, 10000, 40)); put('deliveryFree', () => num('deliveryFree', 0, 100000, 0)); put('deliveryMin', () => num('deliveryMin', 0, 100000, 0));
     put('deliveryKm', () => Math.max(0, Math.min(100, Math.round((parseFloat(v('deliveryKm')) || 0) * 10) / 10))); put('lat', () => coord('lat', 90)); put('lng', () => coord('lng', 180));
     put('zomatoUrl', () => v('zomatoUrl')); put('swiggyUrl', () => v('swiggyUrl'));
+    put('acceptMode', () => (v('acceptMode') === 'auto' ? 'auto' : 'counter')); put('acceptAfter', () => num('acceptAfter', 0, 60, 0)); put('passAlert', () => num('passAlert', 1, 30, 2)); put('waiterDirect', () => v('waiterDirect'));
     put('discMax', () => num('discMax', 0, 100, 10)); put('poApprove', () => num('poApprove', 0, 10000000, 5000)); put('ownerName', () => v('ownerName').replace(/\s+/g, ' ').slice(0, 40));
     if ((patch.lat == null) !== (patch.lng == null)) return toast('Enter both the latitude and the longitude, or leave both empty', 'warn');
     for (const k of ['zomatoUrl', 'swiggyUrl']) if (patch[k] && !/^https:\/\/[^\s]+\.[^\s]+$/i.test(patch[k])) return toast(`The ${k === 'zomatoUrl' ? 'Zomato' : 'Swiggy'} link should start with https://`, 'warn');
@@ -9358,39 +9740,50 @@ const Staff = (() => {
   const stationLines = (o) => (o.items || []).map((l, i) => ({ l, i })).filter(({ l }) => kStation === 'all' || lineSt(l) === kStation);
   const readyMsg = (o) => { const t = o.token ? `Token ${o.token}` : o.id, guest = hasApp(o); return o.type === 'delivery' ? `${t} is out for delivery.${guest ? ' The guest’s phone has been alerted.' : ''}` : guest ? `${t} is ready. The guest’s phone has been alerted.` : `${t} is ready. Call it out at the counter.`; };
   function kitchen() {
-    const now = Date.now(), live = S().orders.filter((o) => o.status === 'new' || o.status === 'preparing').sort((a, b) => a.createdAt - b.createdAt);
+    // the kitchen cooks accepted orders only; orders still waiting for the counter show above, so nothing comes as a surprise
+    const now = Date.now(), live = S().orders.filter((o) => o.status === 'preparing').sort((a, b) => D.stageSince(a) - D.stageSince(b));
+    const waiting = S().orders.filter((o) => o.status === 'new' && now - o.createdAt < 3 * 36e5).sort((a, b) => a.createdAt - b.createdAt);
     const tickets = live.filter((o) => stationLines(o).length), stName = (D.STATIONS.find((s) => s[0] === kStation) || D.STATIONS[0])[1];
     const todo = {}; for (const o of tickets) { const p = o.prep || {}; for (const { l, i } of stationLines(o)) if (!p[i]) todo[l.name] = (todo[l.name] || 0) + l.qty; }
     const ad = Object.entries(todo).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-    const recent = S().orders.filter((o) => o.status === 'ready' && now - readyAt(o) < 30 * 60000).sort((a, b) => readyAt(b) - readyAt(a)).slice(0, 10);
+    // the pass: ready orders waiting for a waiter (or the guest), and who is taking them
+    const pass = S().orders.filter((o) => o.status === 'ready' && now - readyAt(o) < 3 * 36e5).sort((a, b) => readyAt(a) - readyAt(b));
     const cnt = (k) => live.filter((o) => (o.items || []).some((l) => k === 'all' || lineSt(l) === k)).length;
-    return head('Kitchen', `Oldest first. Tap a dish when it is made; when every dish is done the ticket goes to Ready and the guest is told. Timers turn red after ${esc(set().waitAlert || 15)} minutes.`,
+    return head('Kitchen', `Accepted orders, oldest first. Tap a dish when it is made; when every dish is done the ticket goes to Ready and the waiters and the guest are told. Timers run from the moment an order is accepted and turn red after ${esc(set().waitAlert || 15)} minutes.`,
         `<div class="seg" role="group" aria-label="Station">${D.STATIONS.map(([k, l]) => `<button data-kst="${k}" aria-pressed="${kStation === k}">${esc(l)}<small>${cnt(k)}</small></button>`).join('')}</div>`) +
+      (waiting.length ? `<div class="kds-wait" role="note" aria-label="Waiting for the counter">${icon('clock', 'sm')}<span class="kds-all-h">Waiting for the counter</span>${waiting.map((o) => `<span class="kds-wt"><b>${esc(o.token || '–')}</b>${esc(whereOf(o))} · ${plural(sumBy(o.items || [], (l) => l.qty), 'dish', 'dishes')} · <span class="tm" data-since="${o.createdAt}" data-late="0">${UI.mmss(o.createdAt)}</span></span>`).join('')}</div>` : '') +
       (ad.length ? `<div class="kds-all" role="note" aria-label="Still to make"><span class="kds-all-h">${icon('chef', 'sm')}To make</span>${ad.map(([nm, q]) => `<span class="kds-ad"><b>${q}</b>${esc(nm)}</span>`).join('')}</div>` : '') +
-      `<div class="kds">${tickets.length ? tickets.map(kdsCard).join('') : `<div class="s-box kds-none">${emptyBox('chef', kStation === 'all' ? 'No tickets' : `Nothing for ${stName}`, 'New orders from the counter, table QR codes and the online app appear here with a running timer.')}</div>`}</div>` +
-      (recent.length ? `<div class="s-box kds-done"><h2>Ready in the last 30 minutes <small>Recall a ticket sent too soon</small></h2><div class="chips-s">${recent.map((o) => `<button class="chip-s" data-krecall="${esc(o.id)}" title="Send back to the kitchen"><b>${esc(o.token || '–')}</b>${esc(whereOf(o))} · ${esc(UI.ago(readyAt(o)))} ago · Recall</button>`).join('')}</div></div>` : '');
+      `<div class="kds">${tickets.length ? tickets.map(kdsCard).join('') : `<div class="s-box kds-none">${emptyBox('chef', kStation === 'all' ? 'No tickets' : `Nothing for ${stName}`, 'Orders appear here the moment they are accepted at the counter, billed at the counter or taken by a waiter, with a running timer.')}</div>`}</div>` +
+      (pass.length ? `<div class="s-box kds-done"><h2>At the pass <small>Ready orders and who is taking them. Recall one sent too soon.</small></h2><div class="pass">${pass.map(passCard).join('')}</div></div>` : '');
+  }
+  // a ready order at the pass: how long it has waited, and the waiter taking it
+  function passCard(o) {
+    const ck = clockOf(o), dine = D.isDine(o), id = esc(o.id);
+    const who = o.run ? `${icon('service', 'sm')}${esc(o.run.name || 'A waiter')} is taking it` : dine ? `${icon('clock', 'sm')}Waiting for a waiter` : o.type === 'delivery' ? `${icon('scooter', 'sm')}Out for delivery` : `${icon('takeaway', 'sm')}Waiting for the guest`;
+    return `<div class="pass-c${o.run ? ' run' : ''}${flagOf(ck)}"><span class="pass-tok">${esc(o.token || '–')}</span><span class="grow"><b>${esc(whereOf(o))}</b><small class="pass-who">${who}</small></span>
+      <span class="pass-t">${tmHtml(ck)}<small>${esc(ck.label)}</small></span><button class="btn xs ghost" data-krecall="${id}" title="Send back to the kitchen">Recall</button></div>`;
   }
   function kdsCard(o) {
-    const age = Date.now() - o.createdAt, wm = waitMs(), flag = age >= wm ? ' late' : age >= wm * 0.66 ? ' warn' : '';
+    const ck = clockOf(o), flag = flagOf(ck), st = D.stages(o), acc = st.accepted;
     const p = o.prep || {}, lines = stationLines(o), others = (o.items || []).length - lines.length, done = lines.filter(({ i }) => p[i]).length, id = esc(o.id), note = prefOf(o.phone);
+    const from = o.source === 'portal' ? (acc ? `${srcOf(o)} · accepted ${D.time12(acc.at)}${acc.by === 'auto' ? '' : acc.name ? ` by ${firstOf(acc.name)}` : ''}` : srcOf(o)) : `${srcOf(o)}${o.by ? ` · ${firstOf(o.by)}` : ''} · ${D.time12(o.createdAt)}`;
     // the button finishes the whole order when every other dish is done already
     const last = (o.items || []).every((l, i) => p[i] || lines.some((x) => x.i === i)), del = o.type === 'delivery';
     return `<article class="kds-t s-${o.status}${flag}" data-kt="${id}">
-      <header class="kds-h"><span class="kds-tok"><small>Token</small><b>${esc(o.token || '–')}</b></span><span class="grow"><b>${esc(whereOf(o))}</b><small>${esc(srcOf(o))} · ${esc(D.time12(o.createdAt))}${o.pickupAt ? ` · pick up ${esc(D.time12(o.pickupAt))}` : ''}</small></span><b class="tm${flag}" data-since="${o.createdAt}">${UI.mmss(o.createdAt)}</b></header>
+      <header class="kds-h"><span class="kds-tok"><small>Token</small><b>${esc(o.token || '–')}</b></span><span class="grow"><b>${esc(whereOf(o))}</b><small>${esc(from)}${o.pickupAt ? ` · pick up ${esc(D.time12(o.pickupAt))}` : ''}</small></span>${tmHtml(ck)}</header>
       ${note ? `<div class="kds-note">${icon('alert', 'sm')}<span>${esc(note)}</span></div>` : ''}
       <ul class="kds-ls">${lines.map(({ l, i }) => `<li><button class="kds-l${p[i] ? ' done' : ''}" data-kbump="${id}" data-ki="${i}" aria-pressed="${!!p[i]}"><b class="q">${l.qty}×</b><span class="grow"><span class="nm">${esc(l.name)}</span>${(l.ex || []).length ? `<small>+ ${esc(l.ex.map((x) => x.name).join(', '))}</small>` : ''}${l.note ? `<small class="note">${esc(l.note)}</small>` : ''}</span><span class="ck">${icon('check', 'sm')}</span></button></li>`).join('')}</ul>
       ${others ? `<p class="kds-more">${plural(others, 'more dish', 'more dishes')} at other stations</p>` : ''}
-      <footer class="kds-f"><span class="kds-prog grow">${done} of ${lines.length} done</span>${o.status === 'new' ? `<button class="btn sm ghost" data-next="${id}" data-to="preparing">Start</button>` : ''}<button class="btn sm" data-kdone="${id}">${icon(last ? (del ? 'scooter' : 'bell') : 'check', 'sm')}${last ? (del ? 'Send out' : 'Ready') : 'Done here'}</button></footer>
+      <footer class="kds-f"><span class="kds-prog grow">${done} of ${lines.length} done</span><button class="btn sm" data-kdone="${id}">${icon(last ? (del ? 'scooter' : 'bell') : 'check', 'sm')}${last ? (del ? 'Send out' : 'Ready') : 'Done here'}</button></footer>
     </article>`;
   }
   // dishes made (or tapped again to undo); the last one sends the ticket to Ready, which alerts the guest
   async function kSet(id, idxs, on) {
-    const o = S().orders.find((x) => x.id === id); if (!o || !['new', 'preparing'].includes(o.status)) return;
+    const o = S().orders.find((x) => x.id === id); if (!o || o.status !== 'preparing') return;
     const now = Date.now(), p = Object.assign({}, o.prep || {});
     for (const i of idxs) { if (on) p[i] = p[i] || now; else delete p[i]; }
     const all = (o.items || []).every((l, i) => p[i]), log = [...(o.log || [])]; let to = o.status;
-    if (to === 'new' && Object.keys(p).length) { to = 'preparing'; log.push({ s: 'preparing', at: now }); }
-    if (all) { to = 'ready'; log.push({ s: 'ready', at: now }); }
+    if (all) { to = 'ready'; log.push(step('ready', { at: now })); }
     try { await D.api.patchOrder(id, Object.assign({ prep: p }, to !== o.status ? { status: to, log } : {})); } catch (e) { return; }
     if (to === 'ready') toast(readyMsg(o), 'ok', 3600);
   }
@@ -9398,9 +9791,291 @@ const Staff = (() => {
   const kDone = (id) => { const o = S().orders.find((x) => x.id === id); if (o) kSet(id, stationLines(o).map((x) => x.i), true); };
   async function kRecall(id) {
     const o = S().orders.find((x) => x.id === id); if (!o || o.status !== 'ready') return;
-    try { await D.api.patchOrder(id, { status: 'preparing', log: [...(o.log || []), { s: 'preparing', at: Date.now(), recall: true }] }); } catch (e) { return; }
+    // back in the kitchen, and the waiter taking it lets go; untick the dishes to make again
+    try { await D.api.patchOrder(id, { status: 'preparing', run: null, log: [...(o.log || []), step('preparing', { recall: true })] }); } catch (e) { return; }
     audit('kitchen', `Recalled token ${o.token || o.id} to the kitchen`);
     toast(`Token ${o.token || id} is back in the kitchen`, 'info', 2600);
+  }
+
+  /* ---------------- waiter: ready orders to serve, calls from tables, the tables, and orders taken at the table ---------------- */
+  // To serve (ready orders, calls, what is cooking), Tables (each table's state), New order (taken at the table)
+  const wf = { tab: 'serve', mine: false, review: false, q: '', cat: 'All' };
+  try { wf.mine = localStorage.getItem('km.w.mine') === '1'; } catch (e) { /* ignore */ }
+  // the order a waiter is taking: kept for the browser tab, so a reload or a call away doesn't lose it
+  const wo = { table: 0, lines: [], name: '' };
+  try { const w0 = JSON.parse(sessionStorage.getItem('km.worder') || 'null'); if (w0 && Array.isArray(w0.lines)) Object.assign(wo, { table: +w0.table || 0, lines: w0.lines, name: String(w0.name || '') }); } catch (e) { /* ignore */ }
+  const saveWo = () => { try { sessionStorage.setItem('km.worder', JSON.stringify(wo)); } catch (e) { /* ignore */ } };
+  // the tables of the waiter signed in ("1-6, 9" on their account); none means every table
+  const myTables = () => { const p = me && (G().staff || []).find((x) => x.id === me.id); return D.tableList(p && p.tables); };
+  const tableCount = () => Math.max(1, Math.min(99, parseInt(set().tables, 10) || 12));
+  const forMe = (t) => { const m = myTables(); return !wf.mine || !m.length || m.includes(Number(t)); };
+  const nowOrders = () => S().orders.filter((o) => o.status !== 'cancelled' && Date.now() - o.createdAt < 12 * 36e5);
+  // a table's live orders: not served yet, or served and still to pay
+  const tableOrders = (n) => nowOrders().filter((o) => D.isDine(o) && Number(o.table) === n && (['new', 'preparing', 'ready'].includes(o.status) || (o.status === 'served' && owing(o))));
+  function tableState(n) {
+    const l = tableOrders(n), calls = D.openCalls(S().calls).filter((c) => Number(c.table) === n);
+    const has = (f) => l.filter(f);
+    let k = 'free', label = 'Free', since = 0;
+    const rd = has((o) => o.status === 'ready' && !o.run), run = has((o) => o.status === 'ready' && o.run), ck = has((o) => o.status === 'preparing'), wt = has((o) => o.status === 'new'), due = has((o) => o.status === 'served');
+    if (rd.length) { k = 'ready'; label = 'Ready'; since = Math.min(...rd.map(D.stageSince)); }
+    else if (run.length) { k = 'carrying'; label = firstOf(run[0].run.name) || 'On the way'; }
+    else if (ck.length) { k = 'cooking'; label = 'Cooking'; since = Math.min(...ck.map(D.stageSince)); }
+    else if (wt.length) { k = 'waiting'; label = 'To accept'; since = Math.min(...wt.map((o) => o.createdAt)); }
+    else if (due.length) { k = 'eating'; label = `${D.money(sumBy(due, (o) => o.total))} due`; }
+    return { k, label, since, calls, orders: l };
+  }
+  async function pickUp(id) {
+    const o = S().orders.find((x) => x.id === id); if (!o || o.status !== 'ready') return;
+    if (o.run && o.run.by !== me.id) { toast(`${firstOf(o.run.name) || 'Someone'} is taking it already`, 'info', 2400); return; }
+    try { await D.api.patchOrder(id, { run: { by: me.id, name: me.name, at: Date.now() } }); } catch (e) { return; }
+    toast(`Token ${o.token || id}: take it to ${whereOf(o)}`, 'ok', 2400);
+  }
+  async function letGo(id) {
+    const o = S().orders.find((x) => x.id === id); if (!o || !o.run) return;
+    try { await D.api.patchOrder(id, { run: null }); } catch (e) { return; }
+    toast(`Token ${o.token || id} is back at the pass for someone else`, 'info', 2600);
+  }
+  async function serveIt(id) {
+    const o = S().orders.find((x) => x.id === id); if (!o || o.status !== 'ready') return;
+    const now = Date.now();
+    try { await D.api.patchOrder(id, Object.assign({ status: 'served', log: [...(o.log || []), step('served', { at: now })] }, o.run ? {} : { run: { by: me.id, name: me.name, at: now } })); } catch (e) { return; }
+    toast(`Token ${o.token || id} served at ${whereOf(o)}`, 'ok', 2200);
+  }
+  // a call from a table: "On my way" tells the other waiters someone has it; Done closes it
+  async function callGo(id) {
+    const c = (S().calls || []).find((x) => x.id === id); if (!c || c.status !== 'open') return;
+    if (c.run && c.run.by !== me.id) { toast(`${firstOf(c.run.name) || 'Someone'} is on the way already`, 'info', 2400); return; }
+    try { await D.api.patchCall(id, { run: { by: me.id, name: me.name, at: Date.now() } }); } catch (e) { return; }
+    toast(`On your way to table ${c.table}`, 'ok', 1800);
+  }
+  async function keepAwake(on) {
+    try {
+      if (!on) { if (wakeLock) await wakeLock.release(); wakeLock = null; }
+      else if ('wakeLock' in navigator) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { if (wakeLock && wakeLock.released) { wakeLock = null; updateWake(); } }); }
+    } catch (e) { wakeLock = null; toast('This phone won’t keep the screen on from here. Turn off auto-lock in its settings instead.', 'warn', 4000); }
+    updateWake();
+  }
+  const updateWake = () => { const b = $('[data-a=wake]', root); if (b) { b.setAttribute('aria-pressed', !!wakeLock); b.lastElementChild.textContent = wakeLock ? 'Screen stays on' : 'Keep screen on'; } };
+  let wantAwake = false;
+  // the browser lets go of the screen when the phone sleeps or the tab is hidden; take it again on return
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && wantAwake && !wakeLock && page === 'waiter') keepAwake(true); });
+
+  function waiterPage() {
+    const tabs = [['serve', 'To serve'], ['tables', 'Tables'], ['order', 'New order']], c = counts();
+    const mt = myTables(), ask = UI.canNotify() && Notification.permission === 'default';
+    const tools = `<div class="wr-tools">${mt.length ? `<button class="pill" data-wmine aria-pressed="${wf.mine}">My tables · ${esc(D.tablesText(mt))}</button>` : ''}
+      ${'wakeLock' in navigator ? `<button class="pill" data-a="wake" aria-pressed="${!!wakeLock}">${icon('sound', 'sm')}<span>${wakeLock ? 'Screen stays on' : 'Keep screen on'}</span></button>` : ''}
+      ${ask ? `<button class="pill" data-a="alerts">${icon('bell', 'sm')}Allow alerts</button>` : ''}</div>`;
+    const seg = `<div class="seg full wr-seg" role="tablist" aria-label="Waiter">${tabs.map(([k, l]) => `<button role="tab" data-wtab="${k}" aria-selected="${wf.tab === k}" aria-pressed="${wf.tab === k}">${l}${k === 'serve' && c.pass ? `<small class="wr-n">${c.pass}</small>` : k === 'order' && wo.lines.length ? `<small class="wr-n">${wo.lines.reduce((a, l) => a + l.qty, 0)}</small>` : ''}</button>`).join('')}</div>`;
+    const body = wf.tab === 'tables' ? waiterTables() : wf.tab === 'order' ? waiterOrder() : waiterServe();
+    return `<div class="waiter">${head('Waiter', wf.tab === 'order' ? 'Take an order at the table. It goes to the kitchen and the counter at once, and the bill is paid at the counter.' : wf.tab === 'tables' ? 'Every table at a glance. Tap one for its orders, calls and bill.' : 'Every waiter is alerted when an order is ready. Tap Pick up so the others know you have it, then Served at the table.')}${seg}${tools}${body}</div>`;
+  }
+  // a dish line on a waiter's card
+  const wItems = (o) => `<ul class="wr-items">${(o.items || []).map((l) => `<li><b>${l.qty}×</b><span>${esc(l.name)}${(l.ex || []).length ? `<small>+ ${esc(l.ex.map((x) => x.name).join(', '))}</small>` : ''}${l.note ? `<small class="note">${esc(l.note)}</small>` : ''}</span></li>`).join('')}</ul>`;
+  const wTno = (o) => `<span class="wr-tno"><small>${o.table ? 'Table' : 'Token'}</small><b>${esc(o.table || o.token || '–')}</b></span>`;
+  function wCard(o) {
+    const id = esc(o.id), ck = clockOf(o), st = D.stages(o), mineT = myTables().includes(Number(o.table)), myRun = o.run && o.run.by === me.id;
+    const by = st.ready && st.ready.name ? ` · made by ${esc(firstOf(st.ready.name))}` : '';
+    const acts = !o.run ? `<button class="btn ok" data-wpick="${id}">${icon('service', 'sm')}Pick up</button>`
+      : myRun ? `<button class="btn ghost" data-wlet="${id}">Let go</button><button class="btn" data-wserve="${id}">${icon('check', 'sm')}Served</button>`
+        : `<span class="wr-other">${icon('service', 'sm')}${esc(o.run.name || 'A waiter')} has it</span><button class="btn ghost sm" data-wserve="${id}">Served</button>`;
+    return `<article class="wr-card${o.run ? ' run' : ''}${myRun ? ' me' : ''}${flagOf(ck)}" data-wo="${id}">
+      <header>${wTno(o)}<span class="grow"><b>Token ${esc(o.token || '–')}${mineT ? ' <span class="chip ok">Your table</span>' : ''}</b><small>${esc(srcOf(o))}${by}</small></span><span class="wr-time">${tmHtml(ck)}<small>${esc(ck.label)}</small></span></header>
+      ${wItems(o)}${prefOf(o.phone) ? `<p class="wr-pref">${icon('info', 'sm')}${esc(prefOf(o.phone))}</p>` : ''}<footer>${acts}</footer></article>`;
+  }
+  function wCall(c) {
+    const id = esc(c.id), mineC = c.run && c.run.by === me.id;
+    return `<div class="call-c wr-call ${esc(c.kind)}${c.run ? ' run' : ''}"><span class="call-ic">${callIc(c.kind)}</span><span class="grow"><b>${esc(callTxt(c))}</b><small>${c.run ? `${esc(mineC ? 'You are' : `${firstOf(c.run.name) || 'Someone'} is`)} on the way · ` : ''}waiting <span class="tm" data-since="${c.at}" data-late="0">${UI.mmss(c.at)}</span></small></span>
+      ${c.run ? '' : `<button class="btn sm ghost" data-wcallgo="${id}">On my way</button>`}<button class="btn sm ok" data-calldone="${id}">${icon('check', 'sm')}Done</button></div>`;
+  }
+  // a compact row for orders on their way to the pass
+  function wRow(o) {
+    const ck = clockOf(o), p = o.prep || {}, n = (o.items || []).length, made = (o.items || []).filter((l, i) => p[i]).length, st = D.stages(o);
+    const sub = o.status === 'new' ? `Waiting for the counter to accept · ${o.source === 'waiter' ? `taken by ${esc(firstOf(o.by) || 'a waiter')}` : esc(srcOf(o))}` : `${made} of ${n} dishes made · ${st.accepted && st.accepted.by !== 'auto' && st.accepted.name && o.source === 'portal' ? `accepted by ${esc(firstOf(st.accepted.name))}` : esc(srcOf(o))}`;
+    return `<div class="wr-row${flagOf(ck)}">${wTno(o)}<span class="grow"><b>Token ${esc(o.token || '–')} · ${esc(plural(sumBy(o.items || [], (l) => l.qty), 'dish', 'dishes'))}</b><small>${sub}</small></span><span class="wr-time">${tmHtml(ck)}<small>${esc(ck.label)}</small></span></div>`;
+  }
+  function waiterServe() {
+    const all = nowOrders().filter((o) => D.isDine(o) && forMe(o.table)), calls = D.openCalls(S().calls).filter((c) => forMe(c.table));
+    const mt = myTables(), mineFirst = (a, b) => (mt.includes(Number(b.table)) - mt.includes(Number(a.table))) || D.stageSince(a) - D.stageSince(b);
+    const ready = all.filter((o) => o.status === 'ready' && !o.run).sort(mineFirst);
+    const going = all.filter((o) => o.status === 'ready' && o.run).sort((a, b) => ((b.run.by === me.id) - (a.run.by === me.id)) || a.run.at - b.run.at);
+    const cooking = all.filter((o) => o.status === 'preparing').sort((a, b) => D.stageSince(a) - D.stageSince(b));
+    const waiting = all.filter((o) => o.status === 'new').sort((a, b) => a.createdAt - b.createdAt);
+    const sec = (t, n, h) => `<section class="wr-sec"><h2>${t} <small>${n}</small></h2>${h}</section>`;
+    if (!ready.length && !going.length && !calls.length && !cooking.length && !waiting.length) return `<div class="s-box">${emptyBox('service', 'Nothing to serve right now', `Ready orders and calls from tables appear here with a sound${wf.mine ? ' for your tables' : ''}. Keep this page open.`)}</div>`;
+    return (calls.length ? sec('Calls from tables', calls.length, `<div class="calls wr-calls">${calls.map(wCall).join('')}</div>`) : '')
+      + sec('Ready at the pass', ready.length, ready.length ? `<div class="wr-grid">${ready.map(wCard).join('')}</div>` : '<p class="wr-none">Nothing waiting at the pass.</p>')
+      + (going.length ? sec('On the way to the table', going.length, `<div class="wr-grid">${going.map(wCard).join('')}</div>`) : '')
+      + (cooking.length ? sec('In the kitchen', cooking.length, `<div class="wr-rows">${cooking.map(wRow).join('')}</div>`) : '')
+      + (waiting.length ? sec('Waiting for the counter', waiting.length, `<div class="wr-rows">${waiting.map(wRow).join('')}</div>`) : '');
+  }
+  function waiterTables() {
+    const n = tableCount(), mt = myTables(), keys = { free: 0, waiting: 0, cooking: 0, ready: 0, carrying: 0, eating: 0 };
+    const tiles = Array.from({ length: n }, (_, i) => i + 1).filter(forMe).map((t) => {
+      const s = tableState(t); keys[s.k] += 1;
+      const call = s.calls[0];
+      return `<button class="wr-tbl st-${s.k}${mt.includes(t) ? ' mine' : ''}" data-wtbl="${t}" aria-label="Table ${t}: ${esc(s.label)}${s.calls.length ? `, ${esc(callTxt(call))}` : ''}"><b>${t}</b><small>${esc(s.label)}${s.since ? ` · <span class="tm" data-since="${s.since}" data-late="0">${UI.mmss(s.since)}</span>` : ''}</small>${call ? `<i class="wr-tcall" title="${esc(callTxt(call))}">${callIc(call.kind)}</i>` : ''}</button>`;
+    }).join('');
+    const legend = [['ready', 'Ready'], ['carrying', 'On the way'], ['cooking', 'Cooking'], ['waiting', 'To accept'], ['eating', 'Eating or to pay'], ['free', 'Free']].map(([k, l]) => `<span class="wr-lg st-${k}"><i></i>${l} <b>${keys[k]}</b></span>`).join('');
+    return `<div class="wr-legend">${legend}</div><div class="wr-tables">${tiles || '<p class="muted">No tables. Set how many under Setup.</p>'}</div>`;
+  }
+  // a table's orders, calls and bill
+  function tableSheet(t) {
+    let m = null;
+    const draw = () => {
+      if (!m) return;
+      const s = tableState(t), due = s.orders.filter((o) => owing(o)), done = nowOrders().filter((o) => D.isDine(o) && Number(o.table) === t && o.status === 'served' && !owing(o) && Date.now() - o.createdAt < 4 * 36e5);
+      $('.dialog-b', m.scrim).innerHTML = `${s.calls.map(wCall).join('')}
+        ${s.orders.length ? s.orders.map((o) => `<div class="wr-ts">${wTno(Object.assign({}, o, { table: 0 }))}<span class="grow"><b>${stChip(o)} ${esc(D.money(o.total))} ${paid(o) ? chip('ok', 'Paid') : chip('bad', 'Not paid')}</b>${wItems(o)}${trail(o, true)}</span>
+          <span class="wr-ts-a">${o.status === 'ready' && !o.run ? `<button class="btn sm ok" data-wpick="${esc(o.id)}">Pick up</button>` : ''}${o.status === 'ready' && o.run && o.run.by === me.id ? `<button class="btn sm" data-wserve="${esc(o.id)}">Served</button>` : ''}</span></div>`).join('') : `<p class="muted">No open orders at table ${t}.${done.length ? ` ${plural(done.length, 'order')} served and paid in the last 4 hours.` : ''}</p>`}
+        ${due.length ? `<p class="wr-due">${icon('receipt', 'sm')}<span>To pay at the counter: <b class="money">${D.money(sumBy(due, (o) => o.total))}</b></span></p>` : ''}
+        <div class="row wr-ts-f"><button class="btn" data-wneworder="${t}">${icon('plus', 'sm')}Add an order</button></div>`;
+    };
+    m = modal({ title: `Table ${t}`, cls: 'wr-sheet', foot: false, body: '', onClose: () => { tsDraw = null; } });
+    m.el.addEventListener('click', (e) => { const b = e.target.closest('[data-wpick],[data-wserve],[data-wcallgo],[data-calldone],[data-wneworder]'); if (b) { e.stopPropagation(); onClick({ target: b }); if (b.matches('[data-wneworder]')) m.close(); } });
+    tsDraw = draw; draw();
+  }
+  let tsDraw = null;
+
+  /* the waiter's order: pick a table, add dishes (with the same stock checks as the counter), review and send */
+  const woCount = () => wo.lines.reduce((a, l) => a + l.qty, 0);
+  function woItems() {
+    const out = [];
+    for (const l of wo.lines) {
+      const d = X().menuById[l.id]; if (!d) continue;
+      out.push({ id: d.id, name: d.name, price: D.lineUnit(d, l.ex), base: d.price, qty: l.qty, note: l.note || '', veg: d.veg, model: d.model, ex: D.pickExtras(d, l.ex).map((x) => ({ id: x.id, name: x.name, price: x.price })) });
+    }
+    return out;
+  }
+  const woBill = () => { const s = set(); return D.bill(woItems(), { rate: s.gstRate, incl: s.taxInclusive, disc: 0, fee: 0 }); };
+  function woAdd(id, note = '', ex = []) {
+    const d = X().menuById[id]; if (!d) return;
+    const s = status(d); if (!s.ok) { toast(`${d.name}: ${s.label}`, 'warn'); return; }
+    const reserve = D.consumption(wo.lines, X().menuById);
+    if (!D.dishStatus(d, X().stockMap, set(), new Date(), reserve).ok) { toast(`Not enough stock for another ${d.name}`, 'warn'); return; }
+    const out = D.pickExtras(d, ex).find((x) => !D.extraOk(x, X().stockMap, reserve)); if (out) { toast(`${out.name} has run out`, 'warn'); return; }
+    const key = D.lineKey(id, note, ex), l = wo.lines.find((x) => x.key === key);
+    if (l) l.qty += 1; else wo.lines.push({ key, id, qty: 1, note: String(note || '').trim(), ex: D.exIds(ex) });
+    saveWo(); drawWo();
+  }
+  function woBump(key, n) {
+    const l = wo.lines.find((x) => x.key === key); if (!l) return;
+    if (n > 0) { woAdd(l.id, l.note, l.ex); return; }
+    l.qty -= 1; if (l.qty <= 0) wo.lines = wo.lines.filter((x) => x !== l);
+    saveWo(); drawWo();
+  }
+  // redraw the order without losing the search box's focus
+  function drawWo() {
+    const box = $('[data-wobox]', root); if (!box) { render(); return; }
+    box.innerHTML = woInner();
+    const seg = $(`[data-wtab=order]`, root); if (seg) seg.innerHTML = `New order${woCount() ? `<small class="wr-n">${woCount()}</small>` : ''}`;
+  }
+  function woDishes() {
+    const ql = wf.q.trim().toLowerCase();
+    return S().menu.filter((d) => d.active !== false && !D.isOut(d, curBranch) && (ql ? (d.name + ' ' + (d.tags || []).join(' ')).toLowerCase().includes(ql) : wf.cat === 'All' || d.category === wf.cat))
+      .sort((a, b) => (a.sort || 0) - (b.sort || 0) || a.name.localeCompare(b.name));
+  }
+  function waiterOrder() {
+    if (!wo.table) {
+      const n = tableCount();
+      return `<div class="s-box"><h2>Which table?</h2><div class="wr-tables pick">${Array.from({ length: n }, (_, i) => i + 1).filter(forMe).map((t) => { const s = tableState(t); return `<button class="wr-tbl st-${s.k}" data-wpickt="${t}"><b>${t}</b><small>${esc(s.label)}</small></button>`; }).join('')}</div></div>`;
+    }
+    const cats = ['All', ...new Set(S().menu.filter((d) => d.active !== false && !D.isOut(d, curBranch)).map((d) => d.category))];
+    return `<div class="wr-order">
+      <div class="wr-otop"><button class="pill wr-otable" data-wpickt="0">${icon('table', 'sm')}Table ${wo.table} · change</button>
+        <label class="s-search">${icon('search')}<input type="search" data-wq value="${esc(wf.q)}" placeholder="Search dishes" aria-label="Search dishes"></label></div>
+      <div class="wr-cats" role="group" aria-label="Category">${cats.map((c) => `<button class="chip-c" data-wcat="${esc(c)}" aria-pressed="${wf.cat === c && !wf.q.trim()}">${esc(c)}</button>`).join('')}</div>
+      <div data-wobox>${woInner()}</div></div>`;
+  }
+  function woInner() {
+    const qty = (id) => wo.lines.filter((l) => l.id === id).reduce((a, l) => a + l.qty, 0), n = woCount();
+    if (wf.review && n) {
+      const b = woBill(), direct = set().waiterDirect !== false;
+      return `<div class="s-box wr-review"><h2>Table ${wo.table} <small>${plural(n, 'item')}</small></h2>
+        <div class="wr-lines">${wo.lines.map((l) => { const d = X().menuById[l.id]; if (!d) return ''; const ex = D.pickExtras(d, l.ex); return `<div class="wr-line"><span class="grow"><b>${vmark(d.veg, D.isEgg(d))}${esc(d.name)}</b>${ex.length ? `<small>+ ${esc(ex.map((x) => x.name).join(', '))}</small>` : ''}${l.note ? `<small class="note">${esc(l.note)}</small>` : ''}<button class="lnk wr-edit" data-wedit="${esc(l.key)}">${d.extras && d.extras.length ? 'Add-ons and note' : 'Add a note'}</button></span>
+          <span class="stepper"><button data-wdec="${esc(l.key)}" aria-label="One less ${esc(d.name)}">${icon('minus', 'sm')}</button><span>${l.qty}</span><button data-winc="${esc(l.key)}" aria-label="One more ${esc(d.name)}">${icon('plus', 'sm')}</button></span><span class="money">${D.money(Math.round(D.lineUnit(d, l.ex) * 100) * l.qty)}</span></div>`; }).join('')}</div>
+        <label class="field"><span>Guest’s name <small>optional</small></span><input class="in" data-wname value="${esc(wo.name)}" maxlength="40" placeholder="For the kitchen ticket and the bill"></label>
+        <div class="wr-sum"><span>Item total</span><b class="money">${D.money(b.sub)}</b><span>GST and round off</span><b class="money">${D.money(b.total - b.sub)}</b><span>Bill</span><b class="money big">${D.money(b.total)}</b></div>
+        <div class="wr-go"><button class="btn ghost" data-wback>${icon('chevL', 'sm')}Add more</button><button class="btn ok" data-wsend>${icon('chef', 'sm')}${direct ? 'Send to the kitchen' : 'Send to the counter'}</button></div>
+        <small class="faint">${direct ? 'It goes to the kitchen at once and shows at the counter, where the bill is paid.' : 'The counter accepts it, then it goes to the kitchen.'}</small></div>`;
+    }
+    const list = woDishes();
+    return `<div class="wr-dishes">${list.length ? list.map((d) => { const s = status(d), q = qty(d.id); return `<div class="wr-dish${s.ok ? '' : ' off'}"><span class="wr-dimg">${Viewer.pic(d)}</span><span class="grow"><b>${vmark(d.veg, D.isEgg(d))}${esc(d.name)}</b><small><span class="money">${D.rupees(d.price)}</span>${s.ok ? (s.low ? ` · ${s.portions} left` : '') : ` · ${esc(s.short || s.label)}`}</small></span>
+        ${q ? `<span class="stepper"><button data-wdecid="${esc(d.id)}" aria-label="One less ${esc(d.name)}">${icon('minus', 'sm')}</button><span>${q}</span><button data-wadd="${esc(d.id)}" aria-label="One more ${esc(d.name)}">${icon('plus', 'sm')}</button></span>` : `<button class="btn sm ghost" data-wadd="${esc(d.id)}" ${s.ok ? '' : 'aria-disabled="true"'}>${icon('plus', 'sm')}Add</button>`}</div>`; }).join('') : `<p class="muted">No dishes match.</p>`}</div>
+      ${n ? `<div class="wr-bar"><span><b>${plural(n, 'item')}</b> · <span class="money">${D.money(woBill().total)}</span></span><button class="btn" data-wreview>Review order ${icon('chevR', 'sm')}</button></div>` : ''}`;
+  }
+  function woEdit(key) {
+    const l = wo.lines.find((x) => x.key === key); if (!l) return;
+    const d = X().menuById[l.id]; if (!d) return;
+    modal({
+      title: d.name, cls: 'wr-edit-dlg',
+      body: `${(d.extras || []).length ? `<p class="dc-h">Add-ons</p><div class="dc-list">${d.extras.map((x) => `<label class="dc-r"><input type="checkbox" value="${esc(x.id)}" ${l.ex.includes(x.id) ? 'checked' : ''}><span>${esc(x.name)} <b class="money">+${D.rupees(x.price)}</b></span></label>`).join('')}</div>` : ''}
+        <label class="field"><span>Note for the kitchen</span><input class="in" data-wlnote value="${esc(l.note)}" maxlength="80" placeholder="Less spicy, no onion…"></label>`,
+      actions: [{ label: 'Cancel', cls: 'ghost' }, { label: 'Save', cls: '', onClick: (mm) => {
+        const ex = $$('input[type=checkbox]:checked', mm.el).map((x) => x.value), note = $('[data-wlnote]', mm.el).value.trim().slice(0, 80);
+        const out = D.pickExtras(d, ex).filter((x) => !l.ex.includes(x.id)).find((x) => !D.extraOk(x, X().stockMap, D.consumption(wo.lines, X().menuById)));
+        if (out) { toast(`${out.name} has run out`, 'warn'); return false; }
+        const key2 = D.lineKey(d.id, note, ex), other = wo.lines.find((x) => x.key === key2 && x !== l);
+        if (other) { other.qty += l.qty; wo.lines = wo.lines.filter((x) => x !== l); } else Object.assign(l, { key: key2, note, ex: D.exIds(ex) });
+        saveWo(); drawWo();
+      } }],
+    });
+  }
+  let woBusy = false;
+  async function woSend() {
+    if (woBusy || !wo.table || !wo.lines.length) return;
+    const items = woItems(), s = set(); if (!items.length) return;
+    // check the stock once more: someone may have sold the last portion meanwhile
+    for (const l of wo.lines) { const d = X().menuById[l.id]; if (!d || !status(d).ok) { toast(`${d ? d.name : 'A dish'} is no longer available. Take it off the order.`, 'warn', 3600); return; } }
+    woBusy = true;
+    try {
+      const b = woBill(), { no, token } = await D.api.nextNo(curBranch), now = Date.now(), ids = D.orderIds(no, s.prefix || 'VC', now), direct = s.waiterDirect !== false;
+      const first = { s: 'new', at: now, by: me.id, name: me.name };
+      const order = Object.assign({
+        id: ids.id, no, inv: ids.inv, token, createdAt: now, table: wo.table, type: 'dine-in', source: 'waiter', customer: null, phone: null, custName: wo.name.trim().replace(/\s+/g, ' ').slice(0, 40),
+        items, status: direct ? 'preparing' : 'new', log: direct ? [first, Object.assign({}, first, { s: 'preparing' })] : [first],
+        use: D.consumption(wo.lines, X().menuById), pay: { method: 'counter', status: 'unpaid' }, note: '', branch: curBranch, by: me.name, byId: me.id,
+      }, b);
+      await D.api.putOrder(order);
+      toast(`Token ${token} for table ${wo.table} ${direct ? 'is with the kitchen' : 'is waiting for the counter to accept'}`, 'ok', 3200);
+      Object.assign(wo, { table: 0, lines: [], name: '' }); wf.review = false; wf.q = ''; wf.tab = 'serve'; saveWo();
+      render();
+    } catch (e) { toast('Could not send the order. Try again.', 'bad'); } finally { woBusy = false; }
+  }
+
+  /* ---------------- live orders: every order today, each step with its time and who did it ---------------- */
+  const lf = { show: 'live' };
+  function live() {
+    const now = Date.now(), sod = D.startOfDay(now), today = S().orders.filter((o) => o.createdAt >= sod && !o.demo);
+    const liveL = S().orders.filter((o) => ['new', 'preparing', 'ready'].includes(o.status) && now - o.createdAt < 12 * 36e5);
+    const doneL = today.filter((o) => o.status === 'served' || o.status === 'cancelled');
+    const list = lf.show === 'live' ? liveL.slice().sort((a, b) => a.createdAt - b.createdAt) : (lf.show === 'done' ? doneL : today).slice().sort((a, b) => b.createdAt - a.createdAt);
+    const av = D.flowAverages(today), mm = (ms) => (ms == null ? '–' : UI.mmss(0, Math.max(1, ms)));
+    const by = (k) => liveL.filter((o) => D.stageOf(o) === k).length;
+    const canBill = allowed('orders') || allowed('bills');
+    const cell = (e, prev, label) => (e ? `<b>${esc(D.time12(e.at))}</b><small>${e.by === 'auto' ? 'by itself' : esc(firstOf(e.name) || label || '')}${prev && e.at >= prev.at ? `${e.name || e.by === 'auto' || label ? ' · ' : ''}+${UI.mmss(prev.at, e.at)}` : ''}</small>` : '<span class="faint">–</span>');
+    const row = (o) => {
+      const st = D.stages(o), ck = clockOf(o), k = D.stageOf(o), dine = D.isDine(o);
+      const nowCell = k === 'served' ? chip('', doneWord(o)) : k === 'cancelled' ? chip('bad', st.cancelled && st.cancelled.why ? 'Declined' : 'Cancelled') : `${chip({ waiting: 'new', kitchen: 'info', pass: 'ok', carrying: 'ok' }[k] || '', esc(k === 'carrying' ? `${firstOf(o.run.name) || 'A waiter'} has it` : { waiting: 'To accept', kitchen: 'In the kitchen', pass: dine ? 'At the pass' : o.type === 'delivery' ? 'Out for delivery' : 'To collect' }[k] || ''))} ${tmHtml(ck)}`;
+      return `<tr class="lv-r${flagOf(ck)}${canBill ? ' click' : ''}"${canBill ? ` data-bill="${esc(o.id)}" tabindex="0"` : ''}>
+        <td><div class="lv-tok"><b>${esc(o.token || '–')}</b><span><b>${esc(whereOf(o))}</b><small>${esc(srcOf(o))}</small></span></div></td>
+        <td class="lv-items">${esc((o.items || []).map((l) => `${l.qty}× ${l.name}`).join(', '))}</td>
+        <td>${cell(st.placed, null, o.source === 'portal' ? 'Guest' : '')}</td>
+        <td>${o.source === 'portal' ? cell(st.accepted, st.placed) : '<span class="faint">Not needed</span>'}</td>
+        <td>${cell(st.ready, st.accepted || st.placed)}</td>
+        <td>${dine ? cell(st.picked, st.ready) : '<span class="faint">–</span>'}</td>
+        <td>${cell(st.served, st.picked || st.ready)}</td>
+        <td class="lv-now">${nowCell}</td></tr>`;
+    };
+    const kpi = (l, v, sub) => `<div class="kpi"><small>${l}</small><b>${v}</b><span>${sub}</span></div>`;
+    return head('Live orders', 'Every order today, step by step: when it was placed, accepted, made, picked up and served, and who did each step. Everyone on the team sees the same board.',
+        `<div class="seg" role="group" aria-label="Show">${[['live', 'Live', liveL.length], ['done', 'Done today', doneL.length], ['all', 'All today', today.length]].map(([k, l, n]) => `<button data-lf="${k}" aria-pressed="${lf.show === k}">${l}<small>${n}</small></button>`).join('')}</div>`) +
+      `<div class="kpis k6 lv-k">${kpi('Live now', liveL.length, liveL.length ? `${by('waiting')} to accept · ${by('kitchen')} cooking · ${by('pass') + by('carrying')} ready` : 'Nothing open')}
+        ${kpi('To accept', mm(av.accept), `Average of ${plural(av.n.accept, 'order')} from guests`)}${kpi('In the kitchen', mm(av.cook), `Accepted to ready, ${plural(av.n.cook, 'order')}`)}
+        ${kpi('At the pass', mm(av.pass), `Ready to picked up, ${plural(av.n.pass, 'order')}`)}${kpi('To the table', mm(av.carry), `Picked up to served, ${plural(av.n.carry, 'order')}`)}
+        ${kpi('Order to table', mm(av.total), `Placed to served at tables, to ready for takeaway`)}</div>` +
+      (list.length ? `<div class="s-table"><table class="tbl live"><thead><tr><th>Token</th><th>Dishes</th><th>Placed</th><th>Accepted</th><th>Ready</th><th>Picked up</th><th>Served</th><th>Now</th></tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>`
+        : `<div class="s-box">${emptyBox('timer', lf.show === 'live' ? 'No open orders' : 'No orders yet today', 'Orders appear here the moment they are placed, with each step’s time and who did it.')}</div>`);
   }
 
   /* ---------------- purchasing: what to buy, purchase orders with approval, receiving, transfers and suppliers ---------------- */
@@ -9674,9 +10349,9 @@ const Staff = (() => {
 
   /* ---------------- team: who signs in, their role and branch, shifts, hours and labour cost ---------------- */
   const tf = { show: 'active' };
-  const ROLE_CHIP = { owner: 'gold', region: 'info', manager: 'new', cashier: '', kitchen: 'warn', purchase: 'ok' };
-  // the roles a person may give: the owner any; a region manager branch managers and staff; a branch manager counter, kitchen and purchasing staff
-  const canGive = () => (isOwner() ? D.ROLES.map((r) => r[0]) : role() === 'region' ? ['manager', 'cashier', 'kitchen', 'purchase'] : role() === 'manager' ? ['cashier', 'kitchen', 'purchase'] : []);
+  const ROLE_CHIP = { owner: 'gold', region: 'info', manager: 'new', cashier: '', kitchen: 'warn', waiter: 'info', purchase: 'ok' };
+  // the roles a person may give: the owner any; a region manager branch managers and staff; a branch manager counter, kitchen, waiters and purchasing staff
+  const canGive = () => (isOwner() ? D.ROLES.map((r) => r[0]) : role() === 'region' ? ['manager', 'cashier', 'kitchen', 'waiter', 'purchase'] : role() === 'manager' ? ['cashier', 'kitchen', 'waiter', 'purchase'] : []);
   function canEdit(p) {
     if (!p || !me) return false;
     if (isOwner()) return true;
@@ -9684,7 +10359,7 @@ const Staff = (() => {
     return !!p.branch && scope().includes(p.branch);
   }
   const seesP = (p) => isOwner() || p.id === (me && me.id) || (p.branch ? scope().includes(p.branch) : !!p.region && role() === 'region' && p.region === me.region);
-  const whereP = (p) => (p.role === 'owner' ? 'Every branch' : p.branch ? (D.branchById(p.branch) || { name: 'A closed branch' }).name : p.region ? `${D.regionName(p.region) || 'A'} region` : p.role === 'purchase' ? 'Every branch' : 'No branch');
+  const whereP = (p) => (p.role === 'owner' ? 'Every branch' : p.branch ? (D.branchById(p.branch) || { name: 'A closed branch' }).name + (p.role === 'waiter' && D.tableList(p.tables).length ? ` · tables ${D.tablesText(D.tableList(p.tables))}` : '') : p.region ? `${D.regionName(p.region) || 'A'} region` : p.role === 'purchase' ? 'Every branch' : 'No branch');
   const hrsFmt = (h) => `${Math.round(h * 10) / 10} h`;
   function team() {
     const now = Date.now(), wk = D.startOfDay(now) - 6 * 864e5, sc = scope(), all = (G().staff || []).filter(seesP);
@@ -9729,6 +10404,7 @@ const Staff = (() => {
         <div class="grid2"><label class="field" data-tbw><span>Branch</span><select class="in" data-tbr>${isOwner() ? `<option value="" data-any ${pick === '' ? 'selected' : ''}>Every branch</option>` : ''}${brs.map((b) => `<option value="${esc(b.id)}" ${pick === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
         <label class="field" data-trw><span>Region</span><select class="in" data-treg>${regs.length ? regs.map((r) => `<option value="${esc(r.id)}" ${p && p.region === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('') : '<option value="">Add a region on the Branches page first</option>'}</select></label>
         <label class="field"><span>Mobile number <small>optional</small></span><input class="in" type="tel" inputmode="tel" data-tph value="${esc(p && p.phone ? D.fmtPhone(p.phone) : '')}" placeholder="98765 43210"></label></div>
+        <label class="field" data-ttw><span>Their tables <small>optional, like 1-6, 9. Every waiter still hears every ready order; theirs show first.</small></span><input class="in" data-ttab value="${esc(p && p.tables ? D.tablesText(D.tableList(p.tables)) : '')}" placeholder="1-6, 9" maxlength="60"></label>
         <div class="grid2"><label class="field"><span>${p ? 'New PIN <small>leave empty to keep it</small>' : 'PIN <small>4 digits, their own</small>'}</span><input class="in" inputmode="numeric" maxlength="4" autocomplete="off" data-tpin></label>
         <label class="field"><span>Pay per hour (₹) <small>optional, for labour cost</small></span><input class="in" inputmode="decimal" data-twage value="${p && Number(p.wage) > 0 ? esc(p.wage) : ''}"></label></div>
         <small class="faint">PINs are kept only as a fingerprint, never as digits, and no two people share one, so the activity log always shows who did what.</small>`,
@@ -9753,7 +10429,9 @@ const Staff = (() => {
         if (pin && !/^\d{4}$/.test(pin)) { toast('The PIN needs 4 digits', 'warn'); return false; }
         if (pin && (/^(\d)\1{3}$/.test(pin) || WEAK.includes(pin))) { toast('Pick a PIN that is harder to guess', 'warn'); return false; }
         if (pin && D.pinTaken(pin, p ? p.id : '')) { toast('Someone already uses that PIN. Pick another.', 'warn'); return false; }
-        const rec = Object.assign({}, p || { id: D.rid('st_'), createdAt: Date.now(), addedBy: me.name, active: true }, { name, role: r, branch: br, region: reg, phone: ph, wage });
+        const tabs = r === 'waiter' ? D.tablesText(D.tableList($('[data-ttab]', mm.el).value)) : '';
+        if (r === 'waiter' && $('[data-ttab]', mm.el).value.trim() && !tabs) { toast('Write their tables as numbers, like 1-6, 9', 'warn'); return false; }
+        const rec = Object.assign({}, p || { id: D.rid('st_'), createdAt: Date.now(), addedBy: me.name, active: true }, { name, role: r, branch: br, region: reg, phone: ph, wage, tables: tabs });
         if (pin) rec.pin = D.staffHash(pin);
         try { await D.api.putStaff(rec); } catch (e) { return false; }
         audit('team', p ? `Changed ${name}’s account${p.role !== r ? `: ${D.roleName(p.role)} to ${D.roleName(r)}` : ''}${(p.branch || '') !== br || (p.region || '') !== reg ? `, now ${whereP(rec)}` : ''}${pin ? ', new PIN' : ''}` : `Added ${name} as ${D.roleName(r)}, ${whereP(rec)}`);
@@ -9764,6 +10442,7 @@ const Staff = (() => {
       const r = $('[data-trole]', m.el).value, sel = $('[data-tbr]', m.el), any = $('[data-any]', m.el);
       $('[data-tbw]', m.el).hidden = r === 'owner' || r === 'region';
       $('[data-trw]', m.el).hidden = r !== 'region';
+      $('[data-ttw]', m.el).hidden = r !== 'waiter';
       if (any) { any.hidden = r !== 'purchase'; any.disabled = r !== 'purchase'; if (r !== 'purchase' && sel.value === '') sel.value = brs.some((b) => b.id === curBranch) ? curBranch : (brs[0] || {}).id || ''; }
       $('[data-trnote]', m.el).textContent = (D.ROLES.find((x) => x[0] === r) || [])[2] || '';
     };
@@ -9946,6 +10625,7 @@ const Staff = (() => {
     }
     if (a === 'alerts') { const r = await UI.askNotify(); toast(r === 'granted' ? 'Desktop alerts are on for new orders' : 'Alerts are blocked. Allow notifications for this site in the browser settings.', r === 'granted' ? 'ok' : 'warn', 3600); render(); }
     if (a === 'stock') stockDrawer();
+    if (a === 'wake') { wantAwake = !wakeLock; keepAwake(wantAwake); }
     if (a === 'jump') { const t = $('[data-ticket]', root); if (t) t.scrollIntoView({ behavior: UI.reduceMotion() ? 'auto' : 'smooth', block: 'start' }); }
     if (a === 'pclear') {
       const was = snapBill();
@@ -10030,6 +10710,27 @@ const Staff = (() => {
     if ((el = g('[data-obr]'))) return openBranch(el.dataset.obr, el.dataset.op);
     if ((el = g('[data-ovr]'))) { ovf.range = el.dataset.ovr; return render(); }
     if ((el = g('[data-kst]'))) { kStation = el.dataset.kst; try { localStorage.setItem('km.kds', kStation); } catch (er) { /* ignore */ } return render(); }
+    if ((el = g('[data-accept]'))) return accept(el.dataset.accept);
+    if ((el = g('[data-decline]'))) return decline(el.dataset.decline);
+    if ((el = g('[data-wtab]'))) { wf.tab = el.dataset.wtab; wf.review = false; return render(); }
+    if ((el = g('[data-wmine]'))) { wf.mine = !wf.mine; try { localStorage.setItem('km.w.mine', wf.mine ? '1' : '0'); } catch (er) { /* ignore */ } return render(); }
+    if ((el = g('[data-wpick]'))) return pickUp(el.dataset.wpick);
+    if ((el = g('[data-wlet]'))) return letGo(el.dataset.wlet);
+    if ((el = g('[data-wserve]'))) return serveIt(el.dataset.wserve);
+    if ((el = g('[data-wcallgo]'))) return callGo(el.dataset.wcallgo);
+    if ((el = g('[data-wtbl]'))) return tableSheet(+el.dataset.wtbl);
+    if ((el = g('[data-wneworder]'))) { wo.table = +el.dataset.wneworder; wf.tab = 'order'; wf.review = false; saveWo(); return render(); }
+    if ((el = g('[data-wpickt]'))) { wo.table = +el.dataset.wpickt; wf.review = false; saveWo(); return render(); }
+    if ((el = g('[data-wadd]'))) { if (el.getAttribute('aria-disabled') === 'true') { const d = X().menuById[el.dataset.wadd], s0 = d && status(d); if (s0) toast(`${d.name}: ${s0.label}`, 'warn'); return; } return woAdd(el.dataset.wadd); }
+    if ((el = g('[data-wdecid]'))) { const l = wo.lines.filter((x) => x.id === el.dataset.wdecid).pop(); if (l) woBump(l.key, -1); return; }
+    if ((el = g('[data-winc]'))) return woBump(el.dataset.winc, 1);
+    if ((el = g('[data-wdec]'))) return woBump(el.dataset.wdec, -1);
+    if ((el = g('[data-wedit]'))) return woEdit(el.dataset.wedit);
+    if ((el = g('[data-wcat]'))) { wf.cat = el.dataset.wcat; wf.q = ''; wf.review = false; const i = $('[data-wq]', root); if (i) i.value = ''; $$('[data-wcat]', root).forEach((b) => b.setAttribute('aria-pressed', b === el)); return drawWo(); }
+    if ((el = g('[data-wreview]'))) { wf.review = true; drawWo(); const b = $('[data-wobox]', root); if (b) b.scrollIntoView({ block: 'start', behavior: UI.reduceMotion() ? 'auto' : 'smooth' }); return; }
+    if ((el = g('[data-wback]'))) { wf.review = false; return drawWo(); }
+    if ((el = g('[data-wsend]'))) return woSend();
+    if ((el = g('[data-lf]'))) { lf.show = el.dataset.lf; return render(); }
     if ((el = g('[data-kbump]'))) return kBump(el.dataset.kbump, +el.dataset.ki);
     if ((el = g('[data-kdone]'))) return kDone(el.dataset.kdone);
     if ((el = g('[data-krecall]'))) return kRecall(el.dataset.krecall);
@@ -10097,6 +10798,8 @@ const Staff = (() => {
     const t = e.target;
     if (t.matches('[data-pq]')) { pos.q = t.value; posHiId = ''; const g = $('[data-tiles]', root); if (g) g.innerHTML = tilesHtml(); $$('[data-pc]', root).forEach((b) => b.setAttribute('aria-pressed', b.dataset.pc === pos.cat && !pos.q.trim())); return; }
     if (t.matches('[data-pdisc]')) { pos.disc = t.value; savePos(); refreshTotals(); return; }
+    if (t.matches('[data-wq]')) { wf.q = t.value; wf.review = false; $$('[data-wcat]', root).forEach((b) => b.setAttribute('aria-pressed', b.dataset.wcat === wf.cat && !wf.q.trim())); return drawWo(); }
+    if (t.matches('[data-wname]')) { wo.name = t.value; saveWo(); return; }
     if (t.matches('[data-pname]')) { pos.name = t.value; savePos(); return; }
     if (t.matches('[data-paddr]')) { const had = !!pos.addr.trim(); pos.addr = t.value; savePos(); if (had !== !!pos.addr.trim() && posCustomer()) refreshPos(); return; }
     if (t.matches('[data-precv]')) { if (posPay) { posPay.recv = t.value; const c = $('[data-pchange]', root), a = posBill().total, r = recvOf(a); if (c) { c.innerHTML = changeHtml(r, a); c.classList.toggle('short', r < a); } } return; }
@@ -10155,33 +10858,64 @@ const Staff = (() => {
   document.addEventListener('keydown', onKey);
 
   /* ---------------- alerts: new orders, UPI claims ---------------- */
+  const itemsLine = (o) => (o.items || []).map((l) => `${l.qty}× ${l.name}`).join(', ');
+  const goTo = (p) => (page === p || !allowed(p) ? null : { label: 'View', onClick: () => { location.hash = href(p).slice(1); } });
+  // the counter: an order from the app or a table waits to be accepted
   function newOrderAlert(o) {
-    const t = `New order · token ${o.token || ''} · ${whereOf(o)}`, to = allowed('orders') ? 'orders' : 'kitchen';
-    toast(`${t} · ${D.money(o.total)}`, 'info', 6000, page === to || page === 'kitchen' ? null : { label: 'View', onClick: () => { location.hash = href(to).slice(1); } });
+    const t = `New order · token ${o.token || ''} · ${whereOf(o)}`;
+    toast(`${t} · ${D.money(o.total)}${o.source === 'waiter' && o.by ? ` · from ${firstOf(o.by)}` : ''}`, 'info', 6000, goTo('orders'));
     if (soundOn) UI.chime('new');
-    UI.sysNotify(t, (o.items || []).map((l) => `${l.qty}× ${l.name}`).join(', '), 'order-' + o.id);
+    UI.sysNotify(t, `${itemsLine(o)}. Accept it to send it to the kitchen.`, 'order-' + o.id);
     UI.flashTitle(t);
+  }
+  // the kitchen: an accepted order (or one billed at the counter or taken by a waiter) to cook, or one sent back
+  function kitchenAlert(o, recall) {
+    const t = recall ? `Recalled · token ${o.token || ''} · ${whereOf(o)}` : `New ticket · token ${o.token || ''} · ${whereOf(o)}`;
+    toast(t, recall ? 'warn' : 'info', 6000, goTo('kitchen'));
+    if (soundOn) UI.chime('new');
+    UI.sysNotify(t, itemsLine(o), 'kot-' + o.id);
+    UI.flashTitle(t);
+  }
+  // the waiters: a ready dine-in order at the pass. Every waiter hears it; the table's own waiter is told it is theirs.
+  function readyAlert(o, again) {
+    const mine = myTables().includes(Number(o.table)), t = `${again ? 'Still at the pass' : 'Ready'} · token ${o.token || ''} · ${whereOf(o)}`;
+    toast(`${t}${mine ? ' · your table' : ''}`, again ? 'warn' : 'ok', 8000, o.run ? null : { label: 'Pick up', onClick: () => pickUp(o.id) });
+    if (soundOn) UI.chime('ready');
+    UI.vibrate([180, 90, 180]);
+    UI.sysNotify(t, `${itemsLine(o)}. Pick it up from the pass.`, 'ready-' + o.id);
+    UI.flashTitle(t);
+  }
+  // the counter: a takeaway order is ready to hand over
+  function handOverAlert(o) {
+    const t = o.type === 'delivery' ? `Token ${o.token || ''} is out for delivery` : `Token ${o.token || ''} is ready to hand over`;
+    toast(t, 'ok', 5000, goTo('orders'));
+    if (soundOn) UI.chime('ready');
   }
   function callAlert(c) {
-    const t = callTxt(c);
-    toast(t, 'warn', 9000, page === 'orders' ? null : { label: 'View', onClick: () => { location.hash = 'staff'; } });
+    const t = callTxt(c), w = devMode() === 'waiter', mine = myTables().includes(Number(c.table));
+    toast(`${t}${w && mine ? ' · your table' : ''}`, 'warn', 9000, w ? { label: 'On my way', onClick: () => callGo(c.id) } : goTo('orders'));
     if (soundOn) UI.chime('new');
-    UI.sysNotify(t, 'Press Done on the Orders screen once someone is on the way.', 'call-' + c.id);
+    UI.vibrate([120, 60, 120]);
+    UI.sysNotify(t, w ? 'Tap On my way so the others know you have it.' : 'Press Done on the Orders screen once someone is on the way.', 'call-' + c.id);
     UI.flashTitle(t);
   }
+  /* who hears what: the counter hears orders waiting to be accepted, takeaway orders ready to hand over, payment claims
+     and calls; the kitchen hears every order it should start (accepted, billed at the counter, taken by a waiter) and
+     recalls; waiters hear ready dine-in orders and calls. A device on the kitchen or waiter page hears what that page does. */
   function watch() {
     const list = G().orders;
-    if (!primed) { if (G().ready && (G().mode !== 'cloud' || G().synced)) { for (const o of list) { seen.add(o.id); payWas.set(o.id, o.pay && o.pay.status); } for (const c of G().calls) seenCalls.add(c.id); primed = true; } return; }
-    const here = unlocked && document.body.classList.contains('s-mode'), mine = (x) => D.bOf(x) === curBranch;
-    // the kitchen hears every new ticket; the counter hears orders from the app and table QR codes
-    const cook = role() === 'kitchen' || page === 'kitchen';
+    if (!primed) { if (G().ready && (G().mode !== 'cloud' || G().synced)) { for (const o of list) { seen.add(o.id); payWas.set(o.id, o.pay && o.pay.status); stWas.set(o.id, o.status); } for (const c of G().calls) seenCalls.add(c.id); primed = true; } return; }
+    const here = unlocked && document.body.classList.contains('s-mode'), mine = (x) => D.bOf(x) === curBranch, mode = here ? devMode() : '', now = Date.now();
     for (const o of list) {
-      const ps = o.pay && o.pay.status;
-      if (!seen.has(o.id)) {
-        seen.add(o.id); payWas.set(o.id, ps);
-        if (here && mine(o) && (o.source === 'portal' || cook) && o.status === 'new' && Date.now() - o.createdAt < 5 * 60000) newOrderAlert(o);
-        continue;
+      const ps = o.pay && o.pay.status, was = seen.has(o.id) ? stWas.get(o.id) : null;
+      seen.add(o.id); stWas.set(o.id, o.status);
+      if (was !== o.status && here && mine(o) && now - D.stageSince(o) < 5 * 60000) {
+        if (o.status === 'new' && was == null && mode === 'counter') newOrderAlert(o);
+        else if (o.status === 'preparing' && mode === 'kitchen') kitchenAlert(o, was === 'ready');
+        else if (o.status === 'ready' && was && D.isDine(o) && mode === 'waiter') readyAlert(o);
+        else if (o.status === 'ready' && was && !D.isDine(o) && mode === 'counter') handOverAlert(o);
       }
+      if (!payWas.has(o.id)) { payWas.set(o.id, ps); continue; }
       if (payWas.get(o.id) !== ps) {
         payWas.set(o.id, ps);
         if (here && mine(o) && allowed('orders') && ps === 'pending' && o.pay.claimed) { toast(`Token ${o.token || o.id} says they paid ${D.money(o.total)} by UPI. Confirm it.`, 'info', 7000, { label: 'Confirm', onClick: () => collect(o.id) }); if (soundOn) UI.chime('new'); }
@@ -10190,7 +10924,7 @@ const Staff = (() => {
     for (const c of D.openCalls(G().calls)) {
       if (seenCalls.has(c.id)) continue;
       seenCalls.add(c.id);
-      if (here && mine(c) && allowed('orders') && Date.now() - c.at < 5 * 60000) callAlert(c);
+      if (here && mine(c) && (allowed('orders') || devMode() === 'waiter') && Date.now() - c.at < 5 * 60000) callAlert(c);
     }
   }
 
@@ -10213,6 +10947,7 @@ const Staff = (() => {
     if (!root || !document.body.classList.contains('s-mode')) return;
     if (drawer) drawer.draw();
     if (cdlg) cdlg.draw();
+    if (tsDraw) tsDraw();
     if (!unlocked) return;
     if (page === 'pos' && $('.pos', root)) { refreshPos(); updateShell(); return; }
     const a = document.activeElement;

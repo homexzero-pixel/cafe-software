@@ -1,6 +1,6 @@
 /* Service worker: makes the café app installable and lets it open without a connection, with the last page it loaded.
    The build stamps a new cache name into this file whenever index.html changes. */
-const CACHE = 'km-221b8be44e';
+const CACHE = 'km-6bd741d619';
 const PHOTOS = 'km-photos-1a5c013b83'; // dish photos keep their own cache, so a new page version does not download them again
 const CORE = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 

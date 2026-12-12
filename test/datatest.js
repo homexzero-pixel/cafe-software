@@ -285,4 +285,25 @@ assert(sx.length > 40 && sx.every((x) => x.demo && x.at < T(9, 0) && x.amount > 
   const soi = D.sampleOrders(menu, D.eff('ind'), 1000, 7, 1, 0.5);
   assert(soi.length > 0 && soi.every((o) => o.branch === 'ind' && /^IND-\d+$/.test(o.id) && /^IND\/\d\d-\d\d\/\d{4}$/.test(o.inv) && (o.table == null || o.table <= 6)), 'sample sales for a branch use its series and tables');
   assert(D.stationOf('Coffee') === 'drinks' && D.stationOf('Desserts') === 'bakery' && D.stationOf('Mains') === 'kitchen', 'kitchen stations by category');
+
+  // the order flow: placed, accepted by the counter, ready from the kitchen, taken by a waiter, served
+  const fo = { id: 'f1', createdAt: 1000, source: 'portal', type: 'dine-in', table: 4, status: 'served', run: { by: 'w1', name: 'Ravi', at: 631000 },
+    log: [{ s: 'new', at: 1000 }, { s: 'preparing', at: 61000, by: 'c1', name: 'Asha' }, { s: 'ready', at: 601000, by: 'k1', name: 'Kiran' }, { s: 'served', at: 661000, by: 'w1', name: 'Ravi' }] };
+  const fst = D.stages(fo), ft = D.flowTimes(fo);
+  assert(fst.accepted.name === 'Asha' && fst.ready.name === 'Kiran' && fst.picked.name === 'Ravi' && fst.served.at === 661000 && fst.placed.at === 1000, 'each step of an order with who did it');
+  assert(ft.accept === 60000 && ft.cook === 540000 && ft.pass === 30000 && ft.carry === 30000 && ft.total === 660000, 'time to accept, cook, wait at the pass, carry and in all: ' + JSON.stringify(ft));
+  const at4 = (o) => [D.stageOf(o), D.stageSince(o)];
+  assert(at4(Object.assign({}, fo, { status: 'new', log: [{ s: 'new', at: 1000 }], run: null }))[0] === 'waiting' && at4(Object.assign({}, fo, { status: 'preparing', run: null }))[1] === 61000
+    && at4(Object.assign({}, fo, { status: 'ready', run: null })).join() === 'pass,601000' && at4(Object.assign({}, fo, { status: 'ready' })).join() === 'carrying,631000' && at4(fo).join() === 'served,661000', 'where an order stands and since when');
+  const rec = Object.assign({}, fo, { status: 'preparing', run: null, log: fo.log.slice(0, 3).concat([{ s: 'preparing', at: 700000, recall: true }]) });
+  assert(!D.stages(rec).ready && D.stages(rec).accepted.at === 61000 && D.stageSince(rec) === 700000, 'a recall sends it back to the kitchen and keeps the first acceptance');
+  const cnt = { id: 'f2', createdAt: 0, source: 'pos', type: 'takeaway', status: 'served', by: 'Asha', log: [{ s: 'new', at: 0 }, { s: 'preparing', at: 0, by: 'c1', name: 'Asha' }, { s: 'ready', at: 300000 }, { s: 'served', at: 900000 }] };
+  const fav = D.flowAverages([fo, cnt, Object.assign({}, fo, { status: 'cancelled' })]);
+  assert(fav.accept === 60000 && fav.n.accept === 1 && fav.cook === 420000 && fav.pass === 30000 && fav.n.pass === 1 && fav.total === (660000 + 300000) / 2 && D.stages(cnt).placed.name === 'Asha', 'averages skip cancelled orders; only guests’ orders wait to be accepted');
+  const dec = { createdAt: 0, status: 'cancelled', log: [{ s: 'new', at: 0 }, { s: 'cancelled', at: 5, by: 'c1', name: 'Asha', why: 'A dish has run out' }] };
+  assert(D.stages(dec).cancelled.why === 'A dish has run out' && D.stageOf(dec) === 'cancelled' && D.DECLINE.length >= 3, 'a declined order keeps its reason');
+  assert(D.tableList('1-4, 9; 12–10').join() === '1,2,3,4,9,10,11,12' && D.tableList('').length === 0 && D.tableList('x, 0, 3') + '' === '3' && D.tablesText([9, 1, 2, 3, 4]) === '1-4, 9', 'a waiter’s tables');
+  await D.api.putStaff({ id: 'w1', name: 'Ravi', role: 'waiter', branch: 'ind', tables: '1-6', pin: D.staffHash('7531'), active: true });
+  assert(D.waitersFor(4, 'ind').map((x) => x.name).join() === 'Ravi' && !D.waitersFor(7, 'ind').length && !D.waitersFor(4, 'main').length && D.scopeOf(D.findStaff('7531')).join() === 'ind' && D.roleName('waiter') === 'Waiter', 'waiters and their tables');
+  assert(D.SETTINGS.acceptMode === 'counter' && D.SETTINGS.waiterDirect === true && D.autoAccept({ acceptMode: 'auto' }) && !D.autoAccept(D.SETTINGS) && D.isDine({ table: 3 }) && !D.isDine({ type: 'takeaway', table: 3 }), 'the counter accepts guests’ orders unless set to go straight to the kitchen');
 })();
