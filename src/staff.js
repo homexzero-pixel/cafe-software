@@ -34,6 +34,7 @@ const Staff = (() => {
   let me = null, curBranch = D.MAIN, clockMode = false, teamUnwatch = null, teamAdapter = null, posDiscBy = null;
   try { const raw = sessionStorage.getItem('km.staff'); me = raw === '1' ? { id: 'owner', name: 'Owner', role: 'owner' } : raw ? JSON.parse(raw) : null; } catch (e) { me = null; }
   try { curBranch = localStorage.getItem('km.branch') || D.MAIN; } catch (e) { curBranch = D.MAIN; }
+  let wantBranch = curBranch; // the branch this device last chose: it comes back once the branches have loaded
   unlocked = !!(me && me.role);
   try { soundOn = localStorage.getItem('km.staff.sound') !== '0'; } catch (e) { soundOn = true; }
   try { const p0 = JSON.parse(sessionStorage.getItem('km.pos') || 'null'); if (p0 && Array.isArray(p0.lines)) Object.assign(pos, p0, { q: '' }); } catch (e) { /* ignore */ }
@@ -101,12 +102,18 @@ const Staff = (() => {
   const pinDots = (n) => [0, 1, 2, 3].map((i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('');
   const pinKeys = (attr) => `${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button type="button" ${attr}="${n}">${n}</button>`).join('')}<button type="button" ${attr}="clr" aria-label="Clear">${icon('x')}</button><button type="button" ${attr}="0">0</button><button type="button" ${attr}="del" aria-label="Delete">${icon('back')}</button>`;
   const initials = (n) => String(n || '?').trim().split(/\s+/).slice(0, 2).map((w) => w.charAt(0).toUpperCase()).join('') || '?';
-  // the page's branch stays inside the person's branches; this device remembers the last one
-  function fixBranch() { const sc = scope(); if (sc.length && !sc.includes(curBranch)) curBranch = sc[0]; }
+  // the page's branch stays inside the person's branches; this device remembers the last one chosen, even when the
+  // page draws before the branches have loaded
+  function rememberBranch(id) { wantBranch = id; try { localStorage.setItem('km.branch', id); } catch (e) { /* ignore */ } }
+  function fixBranch() {
+    const sc = scope(); if (!sc.length) return;
+    if (wantBranch && wantBranch !== curBranch && sc.includes(wantBranch)) curBranch = wantBranch;
+    if (!sc.includes(curBranch)) curBranch = sc[0];
+  }
   function pickBranch(id) {
     if (!scope().includes(id) || id === curBranch) return;
     curBranch = id; posPay = null; posDone = null; kReset();
-    try { localStorage.setItem('km.branch', id); } catch (e) { /* ignore */ }
+    rememberBranch(id);
     if (!allowed(page)) page = landing();
     render();
   }
@@ -138,7 +145,7 @@ const Staff = (() => {
     me = { id: who.id, name: who.name, role: who.role, branch: who.branch || '', region: who.region || '' };
     unlocked = true; clockMode = false;
     try { sessionStorage.setItem('km.staff', JSON.stringify(me)); } catch (e) { /* ignore */ }
-    if (me.branch && scope().includes(me.branch)) { curBranch = me.branch; try { localStorage.setItem('km.branch', me.branch); } catch (e) { /* ignore */ } }
+    if (me.branch && scope().includes(me.branch)) { curBranch = me.branch; rememberBranch(me.branch); }
     fixBranch();
     UI.unlockAudio(); audioOk = true;
     audit('login', 'Signed in');
@@ -863,7 +870,7 @@ const Staff = (() => {
           const same = others.find((x) => x.key === nk);
           const next = same ? others.map((x) => (x === same ? Object.assign({}, x, { qty: x.qty + n }) : x)) : pos.lines.map((x) => (x === l ? merged : x));
           const need = D.consumption(next, X().menuById), sm = X().stockMap;
-          for (const ing in need) if (sm[ing] && sm[ing].qty < need[ing] - 1e-9) { toast('Not enough stock for that', 'warn'); return false; }
+          for (const ing in need) if (sm[ing] && sm[ing].state !== 'new' && sm[ing].qty < need[ing] - 1e-9) { toast('Not enough stock for that', 'warn'); return false; }
           pos.lines = next; savePos(); refreshPos();
         } },
       ],
@@ -1814,21 +1821,23 @@ const Staff = (() => {
 
   /* ---------------- tables and QR codes ---------------- */
   function portalBase() { const s = set(); if (s.portalUrl) return s.portalUrl.replace(/#.*$/, ''); return location.href.replace(/#.*$/, ''); }
+  // the links a branch's QR codes open: the main branch keeps the plain #table-N and #order, other branches add @branch
+  const atBr = () => (curBranch && curBranch !== D.MAIN ? `@${curBranch}` : '');
   function tables() {
-    const s = set(), n = s.tables || 12, base = portalBase();
-    return head('Tables &amp; QR', 'Print a QR card for each table. Guests scan it to open the menu with their table already set. The online app QR opens online ordering, for takeaway or delivery.', `<button class="btn" data-a="qrsheet">${icon('download')}Printable QR sheet</button>`) +
+    const s = set(), n = s.tables || 12, base = portalBase(), at = atBr();
+    return head('Tables &amp; QR', `Print a QR card for each table${s.multi ? ` at ${esc(s.branchName)}` : ''}. Guests scan it to open the menu with their table${s.multi ? ' and branch' : ''} already set. The online app QR opens online ordering, for takeaway or delivery.`, `<button class="btn" data-a="qrsheet">${icon('download')}Printable QR sheet</button>`) +
       `<div class="s-box tq-set"><div class="grid2" style="grid-template-columns:170px 1fr"><label class="field"><span>Number of tables</span><input class="in" inputmode="numeric" value="${n}" data-tn></label>
         <label class="field"><span>Menu link the QR codes open</span><input class="in" value="${esc(s.portalUrl || '')}" placeholder="${esc(base)}" data-tu><small class="faint">Leave empty to use this page’s link. If you host the menu on your own website, paste its address here.</small></label></div>
         <div><button class="btn sm" data-a="tsave">Save</button></div></div>
-      <div class="qrgrid"><div class="qrcard hero"><b>Online ordering app</b><div class="qr">${QR.svg(`${base}#order`, { margin: 1, dark: '#1C1A17', label: 'QR code for the online ordering app' })}</div><span class="faint">For the counter, the window, bags and social media. Opens takeaway ordering.</span><a class="btn xs ghost" href="#order">Open the app</a></div>
-      ${Array.from({ length: n }, (_, i) => { const url = `${base}#table-${i + 1}`; return `<div class="qrcard"><b>Table ${i + 1}</b><div class="qr">${QR.svg(url, { margin: 1, dark: '#1C1A17', label: `QR code for table ${i + 1}` })}</div><span class="faint">Scan to see dishes in 3D and order</span><a class="btn xs ghost" href="#table-${i + 1}">Open as Table ${i + 1}</a></div>`; }).join('')}</div>`;
+      <div class="qrgrid"><div class="qrcard hero"><b>Online ordering app</b><div class="qr">${QR.svg(`${base}#order${at}`, { margin: 1, dark: '#1C1A17', label: 'QR code for the online ordering app' })}</div><span class="faint">For the counter, the window, bags and social media. Opens takeaway ordering${s.multi ? ` from ${esc(s.branchName)}` : ''}.</span><a class="btn xs ghost" href="#order${esc(at)}">Open the app</a></div>
+      ${Array.from({ length: n }, (_, i) => { const url = `${base}#table-${i + 1}${at}`; return `<div class="qrcard"><b>Table ${i + 1}</b><div class="qr">${QR.svg(url, { margin: 1, dark: '#1C1A17', label: `QR code for table ${i + 1}` })}</div><span class="faint">Scan to see dishes in 3D and order</span><a class="btn xs ghost" href="#table-${i + 1}${esc(at)}">Open as Table ${i + 1}</a></div>`; }).join('')}</div>`;
   }
   function qrSheet() {
-    const s = set(), n = s.tables || 12, base = portalBase();
-    const card = (title, sub, url) => `<div class="c"><div class="t">${esc(s.name)}</div><div class="q">${QR.svg(url, { margin: 1, dark: '#1C1A17' })}</div><div class="n">${esc(title)}</div><div class="s">${esc(sub)}</div></div>`;
-    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(s.name)} table QR codes</title><style>@page{size:A4;margin:12mm}body{font-family:system-ui,sans-serif;margin:0;color:#1C1A17}.g{display:grid;grid-template-columns:repeat(3,1fr);gap:8mm}.c{border:1.5px solid #C8B398;border-radius:4mm;padding:6mm;text-align:center;break-inside:avoid;background:#fff}.t{font-family:Georgia,serif;color:#8B7152;font-size:14pt}.q svg{width:42mm;height:42mm}.n{font-size:20pt;font-weight:700}.s{font-size:9pt;color:#6F6A64}</style></head><body><div class="g">
-      ${Array.from({ length: n }, (_, i) => card(`Table ${i + 1}`, 'Scan to see today’s dishes in 3D and order from your table', `${base}#table-${i + 1}`)).join('')}${card('Order online', 'Scan to order takeaway or delivery and follow your token', `${base}#order`)}</div></body></html>`;
-    UI.download('table-qr-codes.html', html, 'text/html');
+    const s = set(), n = s.tables || 12, base = portalBase(), at = atBr(), where = s.multi ? `${s.name} · ${s.branchName}` : s.name;
+    const card = (title, sub, url) => `<div class="c"><div class="t">${esc(where)}</div><div class="q">${QR.svg(url, { margin: 1, dark: '#1C1A17' })}</div><div class="n">${esc(title)}</div><div class="s">${esc(sub)}</div></div>`;
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(where)} table QR codes</title><style>@page{size:A4;margin:12mm}body{font-family:system-ui,sans-serif;margin:0;color:#1C1A17}.g{display:grid;grid-template-columns:repeat(3,1fr);gap:8mm}.c{border:1.5px solid #C8B398;border-radius:4mm;padding:6mm;text-align:center;break-inside:avoid;background:#fff}.t{font-family:Georgia,serif;color:#8B7152;font-size:14pt}.q svg{width:42mm;height:42mm}.n{font-size:20pt;font-weight:700}.s{font-size:9pt;color:#6F6A64}</style></head><body><div class="g">
+      ${Array.from({ length: n }, (_, i) => card(`Table ${i + 1}`, 'Scan to see today’s dishes in 3D and order from your table', `${base}#table-${i + 1}${at}`)).join('')}${card('Order online', 'Scan to order takeaway or delivery and follow your token', `${base}#order${at}`)}</div></body></html>`;
+    UI.download(`table-qr-codes${at ? `-${curBranch}` : ''}.html`, html, 'text/html');
   }
 
   /* ---------------- setup: the café for the owner, the branch for its managers ---------------- */
@@ -1961,7 +1970,7 @@ const Staff = (() => {
   // switch to a branch and open one of its pages
   function openBranch(id, p) {
     if (!scope().includes(id)) return;
-    if (id !== curBranch) { curBranch = id; posPay = null; posDone = null; kReset(); try { localStorage.setItem('km.branch', id); } catch (e) { /* ignore */ } }
+    if (id !== curBranch) { curBranch = id; posPay = null; posDone = null; kReset(); rememberBranch(id); }
     const to = allowed(p || 'today') ? p || 'today' : landing();
     if (to === page) render(); else location.hash = href(to).slice(1);
   }

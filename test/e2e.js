@@ -13,6 +13,10 @@
    5. Installable app: manifest and service worker.
    6. The shared-database adapter (test/mock_runtime.js stands in for the artifact runtime): starter menu, sign-in,
       tokens and the order counter, customers list and PIN reset, calls, expenses and the day close.
+   7. Branches and roles: the owner adds a branch and a team; counter staff, the kitchen, purchasing and the branch manager
+      sign in with their own PINs and see their own pages; a guest orders by the branch's table QR code (its own token and
+      invoice series) and finds the nearest branch online; the kitchen bumps the order ready; a purchase order is raised
+      and received into the branch's stock; the owner sees every branch and the activity log.
    Needs Playwright with Chromium: npm i && npx playwright install chromium (or set CHROME_PATH to an installed Chrome).
    Run: npm run test:e2e. Screenshots land in shots/. */
 const fs = require('fs'), path = require('path'), assert = require('assert');
@@ -633,6 +637,117 @@ async function signIn(page, name) {
     await pg.waitForFunction((d) => Data.state.closes.some((c) => c.day === d), day);
   });
   await c3.close();
+
+  /* ---------- 7. branches and roles ---------- */
+  const c4 = await browser.newContext({ serviceWorkers: 'block', geolocation: HERE, permissions: ['geolocation'] });
+  const own = await c4.newPage(), guest = await c4.newPage();
+  await own.setViewportSize({ width: 1440, height: 900 });
+  await guest.setViewportSize({ width: 390, height: 844 });
+  track(own, 'branches', errors); track(guest, 'branch guest', errors);
+  const pinIn = async (p, pin) => { await p.waitForSelector('.lock .pinpad'); for (const k of pin) await p.click(`.lock [data-pin="${k}"]`); await p.waitForSelector('.sapp'); };
+  const lockUp = async (p) => { await p.click('[data-a=lock]'); await p.waitForSelector('.lock .pinpad'); };
+  const rail = (p) => p.$$eval('.s-links a span', (l) => l.map((x) => x.textContent.trim()));
+  // a dialog focuses its first field just after it opens; wait for that before typing
+  const dlg = (p) => p.waitForSelector('.dialog').then(() => p.waitForTimeout(150));
+  const save = async (p) => { await p.click('.dialog-f .btn:not(.ghost):not(.danger)'); await p.waitForSelector('.dialog', { state: 'detached' }); };
+  let bOrder = null;
+  await step('branches: the owner adds a branch with its own code and FSSAI licence', async () => {
+    await own.goto(URL + '#staff');
+    await pinIn(own, '1234');
+    await own.goto(URL + '#staff-branches');
+    await own.click('[data-a=bnew]'); await dlg(own);
+    await own.fill('[data-bf=name]', 'Indiranagar');
+    await own.fill('[data-bf=prefix]', 'in');
+    await own.fill('[data-bf=fssai]', '11223344556677');
+    await own.fill('[data-bf=address]', '100 Feet Road, Indiranagar, Bengaluru');
+    await save(own);
+    await own.waitForFunction(() => Data.branches().length === 2 && Data.eff('indiranagar').prefix === 'IN' && Data.eff('indiranagar').fssai === '11223344556677');
+  });
+  await step('roles: the owner adds a team, and counter staff sign in with their own PIN to their branch and pages', async () => {
+    await own.goto(URL + '#staff-team');
+    for (const [name, role, pin] of [['Asha Rao', 'cashier', '2580'], ['Kiran', 'kitchen', '4826'], ['Ravi', 'purchase', '5937'], ['Vikram Shah', 'manager', '3691']]) {
+      await own.click('[data-a=tnew]'); await dlg(own);
+      await own.fill('[data-tn]', name);
+      await own.selectOption('[data-trole]', role);
+      await own.selectOption('[data-tbr]', 'indiranagar');
+      await own.fill('[data-tpin]', pin);
+      await save(own);
+    }
+    const team = await own.evaluate(() => Data.state.staff.map((x) => [x.role, x.branch, /^[0-9a-f]{64}$/.test(x.pin)]));
+    assert.strictEqual(team.length, 4, 'four people');
+    assert.ok(team.every(([, b, hashed]) => b === 'indiranagar' && hashed), 'all at Indiranagar, PINs kept only as hashes');
+    await lockUp(own); await pinIn(own, '2580');
+    const r = await rail(own);
+    assert.ok(r.includes('Orders') && r.includes('Billing') && !r.includes('Team') && !r.includes('Reports') && !r.includes('Setup'), 'counter staff pages: ' + r.join(', '));
+    await own.waitForSelector('.s-br:has-text("Indiranagar")');
+  });
+  await step('a guest scanning a table QR code at the branch orders there, with its own token and invoice series', async () => {
+    await guest.goto(URL + '#table-2@indiranagar');
+    await guest.waitForSelector('.h-mode:has-text("Indiranagar · Table 2")');
+    await guest.locator('[data-inc]').first().click();
+    await guest.evaluate(() => { location.hash = 'cart'; });
+    await guest.waitForSelector('.where-row[data-act=branch]:has-text("Indiranagar")');
+    await guest.click('[data-act=place]');
+    await guest.waitForFunction(() => Data.state.orders.some((o) => o.branch === 'indiranagar' && o.source === 'portal'));
+    bOrder = await guest.evaluate(() => Data.state.orders.find((o) => o.branch === 'indiranagar' && o.source === 'portal'));
+    assert.ok(/^IN-\d+$/.test(bOrder.id) && /^IN\/\d\d-\d\d\/\d{4}$/.test(bOrder.inv) && bOrder.token === 1 && bOrder.table === 2, `${bOrder.id} ${bOrder.inv} token ${bOrder.token}`);
+    await own.waitForSelector('.tkt:has-text("Table 2")');
+    assert.strictEqual(await own.evaluate((id) => Data.view('main').orders.some((o) => o.id === id), bOrder.id), false, 'not in the main branch queue');
+    await guest.evaluate(() => UI.closeAll());
+  });
+  await step('online ordering: the guest picks a branch or finds the nearest one', async () => {
+    await own.evaluate(async () => { await Data.api.setSettings({ lat: 12.976, lng: 77.604 }); await Data.setBranchSettings('indiranagar', { lat: 12.9719, lng: 77.6412 }); });
+    await guest.evaluate(() => { location.hash = 'order'; });
+    const sheet = guest.locator('.mode-sheet');
+    await sheet.waitFor();
+    assert.strictEqual(await sheet.locator('.cb-o').count(), 2, 'both branches listed');
+    await sheet.locator('[data-nearest]').click();
+    await guest.waitForSelector('.mode-sheet [data-nst]:has-text("Main branch is the nearest")');
+    assert.strictEqual(await guest.evaluate(() => JSON.parse(localStorage.getItem('km.cart.v3')).branch), 'main');
+    await sheet.locator('.cb-o[data-brp=indiranagar]').click();
+    await guest.waitForSelector('.mode-sheet .cb-o[data-brp=indiranagar][aria-checked=true]');
+    await shot(guest, 'e2e-branch-pick');
+    await guest.evaluate(() => UI.closeAll());
+  });
+  await step('kitchen display: the cook bumps each dish and the order turns ready', async () => {
+    await lockUp(own); await pinIn(own, '4826');
+    await own.waitForFunction(() => location.hash === '#staff-kitchen');
+    assert.deepStrictEqual((await rail(own)).sort(), ['Kitchen', 'Menu'], 'kitchen pages');
+    const card = '.kds-t:has-text("Table 2")';
+    await own.waitForSelector(card);
+    const n = await own.locator(`${card} .kds-l`).count();
+    for (let i = 0; i < n; i++) await own.locator(`${card} .kds-l:not(.done)`).first().click();
+    await own.waitForFunction((id) => Data.state.orders.find((o) => o.id === id).status === 'ready', bOrder.id);
+  });
+  await step('purchasing: a low ingredient goes on a purchase order and the branch manager receives it into stock', async () => {
+    await own.evaluate(() => Data.putIngredient('indiranagar', 'butter', { base: 200, baseAt: Date.now() - 1000 }));
+    await lockUp(own); await pinIn(own, '5937');
+    await own.waitForFunction(() => location.hash === '#staff-buy');
+    assert.deepStrictEqual(await rail(own), ['Stock', 'Purchasing'], 'purchasing pages');
+    await own.click('[data-poraise]'); await dlg(own);
+    await save(own);
+    await own.waitForFunction(() => Data.state.purchases.some((p) => p.branch === 'indiranagar' && p.status === 'approved' && p.lines.some((l) => l.ing === 'butter')));
+    const before = await own.evaluate(() => Data.derived('indiranagar').stockMap.butter.qty);
+    await lockUp(own); await pinIn(own, '3691');
+    await own.goto(URL + '#staff-buy');
+    await own.click('[data-btab=po]');
+    await own.click('[data-porecv]'); await dlg(own);
+    await save(own);
+    await own.waitForFunction(() => Data.state.purchases.some((p) => p.status === 'received'));
+    const after = await own.evaluate(() => Data.derived('indiranagar').stockMap.butter.qty);
+    assert.ok(after > before, `butter at Indiranagar ${before} g, then ${after} g`);
+  });
+  await step('all branches: the owner sees both branches side by side, and the activity log', async () => {
+    await lockUp(own); await pinIn(own, '1234');
+    await own.goto(URL + '#staff-overview');
+    await own.waitForSelector('.tbl.ov .ov-b:has-text("Main branch")');
+    await own.waitForSelector('.tbl.ov .ov-b:has-text("Indiranagar")');
+    await shot(own, 'e2e-all-branches');
+    await own.goto(URL + '#staff-activity');
+    await own.waitForSelector('.tbl.act td:has-text("Added the branch Indiranagar")');
+    await own.waitForSelector('.tbl.act td:has-text("Received PO")');
+  });
+  await c4.close();
   await browser.close();
   srv.close();
 

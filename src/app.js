@@ -1,6 +1,7 @@
 'use strict';
 /* Boot and hash router.
    Customer app: #welcome, #table-N (a table's QR code), #order (online ordering: takeaway or delivery), #home, #search, #menu, #cart, #orders, #account, #saved.
+   A branch other than the main one adds its id: #table-N@branch and #order@branch.
    Billing software: #staff (online and QR orders), #staff-pos (counter billing), #staff-bills, #staff-menu, #staff-stock, #staff-customers,
    #staff-reports, #staff-tables, #staff-setup, #staff-today. */
 (() => {
@@ -35,8 +36,8 @@
     const h = decodeURIComponent((location.hash || '').slice(1));
     if (how !== KEEP) UI.closeAll();
     let m;
-    if ((m = /^table-(\d{1,3})$/.exec(h))) { go('cust'); Cust.show('home', { table: +m[1] }); return; }
-    if (h === 'order') { go('cust'); Cust.show('home', { online: true }); return; }
+    if ((m = /^table-(\d{1,3})(?:@([\w-]{1,40}))?$/.exec(h))) { go('cust'); Cust.show('home', { table: +m[1], branch: m[2] || Data.MAIN }); return; }
+    if ((m = /^order(?:@([\w-]{1,40}))?$/.exec(h))) { go('cust'); Cust.show('home', { online: true, branch: m[1] || '' }); return; }
     if (CUST.includes(h) || ['bills', 'ar', 'vr'].includes(h)) { go('cust'); Cust.show(h === 'bills' ? 'orders' : CUST.includes(h) ? h : 'home'); return; }
     if (h === 'staff' || h.startsWith('staff-')) { go('staff'); Staff.show(h === 'staff' ? 'orders' : h.slice(6)); return; }
     go('welcome'); welcome();

@@ -829,6 +829,19 @@ a.rowlink:hover,button.rowlink:hover{background:var(--foam)}
 .mode-cards.three .mode-c{padding:14px 12px;border-radius:22px}
 .mode-cards.three .mode-c b{font-size:15px}
 .mode-cards.three .mode-c small{font-size:11.5px;line-height:1.3}
+/* which branch the order goes to, when the café has several */
+.cb-sec{margin-top:16px}
+.cb-list{display:grid;gap:8px;margin-bottom:10px}
+.cb-o{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border-radius:20px;background:var(--cream);box-shadow:var(--pill-sh);color:var(--ink);text-align:left;transition:box-shadow .15s}
+.cb-o>.ic:first-child{flex:none;color:var(--brown-t)}
+.cb-o b{display:block;font-size:15px}
+.cb-o small{display:block;margin-top:1px;font-size:12.5px;line-height:1.35;color:var(--ink-2)}
+.cb-km{flex:none;font-size:13px;font-weight:600;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.cb-tick{display:none;flex:none;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:var(--ink);color:#fff}
+.cb-o[aria-checked=true]{box-shadow:inset 0 0 0 2px var(--ink)}
+.cb-o[aria-checked=true] .cb-tick{display:inline-flex}
+.cb-sec .loc-btn{margin-bottom:6px;background:#fff;color:var(--ink);box-shadow:inset 0 0 0 1px var(--line-2)}
+.cb-sec .loc-btn small{color:var(--ink-2)}
 /* the café's pages on the delivery apps */
 .plat{margin-top:18px}
 .plat-t{display:block;margin-bottom:8px;font-size:13px;font-weight:600;color:var(--ink-2)}

@@ -1,7 +1,8 @@
 'use strict';
 /* Screenshots for the README, written to docs/screenshots/. Run after a build: npm run screenshots
    The counter and tablet shots use two weeks of sample sales plus a few live orders in every state of the queue.
-   The phone's location and the OpenStreetMap answer for the delivery address are mocked: no real request is made. */
+   The phone's location and the OpenStreetMap answer for the delivery address are mocked: no real request is made.
+   The last shots add two more branches in one region, their sales and a team. */
 const fs = require('fs'), path = require('path');
 const serve = require('./_serve');
 const { chromium } = require('playwright');
@@ -9,6 +10,18 @@ const OUT = path.resolve(__dirname, '..', 'docs', 'screenshots');
 const wait = (p, ms) => p.waitForTimeout(ms);
 const jpg = (page, name, q = 80) => wait(page, 500).then(() => page.screenshot({ path: path.join(OUT, name + '.jpg'), type: 'jpeg', quality: q }));
 const OSM = { display_name: '14, Church Street, Shanthala Nagar, Bengaluru, Karnataka, 560001, India', address: { house_number: '14', road: 'Church Street', suburb: 'Shanthala Nagar', city: 'Bengaluru', postcode: '560001' } };
+
+// two more branches in a Bengaluru region; the main branch sits near Church Street
+const BRANCHES = [
+  { id: 'indiranagar', name: 'Indiranagar', region: 'blr', active: true, prefix: 'IN', address: '100 Feet Road, Indiranagar, Bengaluru 560038', phone: '+91 90000 11111', fssai: '11223344556677', tables: 10, lat: 12.9719, lng: 77.6412 },
+  { id: 'whitefield', name: 'Whitefield', region: 'blr', active: true, prefix: 'WF', address: 'ITPL Main Road, Whitefield, Bengaluru 560066', phone: '+91 90000 22222', fssai: '22334455667788', tables: 8, lat: 12.9698, lng: 77.75 },
+];
+const addBranches = (page) => page.evaluate(async (list) => {
+  const D = Data, now = Date.now();
+  await D.api.setSettings({ regions: [{ id: 'blr', name: 'Bengaluru' }], lat: 12.9757, lng: 77.6011 });
+  await D.api.putBranch(Object.assign(D.rawBranch(D.MAIN), { region: 'blr' }));
+  for (const [i, b] of list.entries()) await D.api.putBranch(Object.assign({ createdAt: now + i }, b));
+}, BRANCHES);
 
 // live orders for the queue, made the way the apps make them
 async function liveOrders(page) {
@@ -111,6 +124,36 @@ async function liveOrders(page) {
   for (const id of ['pancakes', 'croissant', 'cheesecake']) await t.click(`[data-inc="${id}"] >> nth=0`);
   await wait(t, 1500);
   await jpg(t, 'tablet-order');
+  await t.close();
+
+  /* branches and the team: two more branches with two weeks of sales, and people with their own PINs */
+  await addBranches(s);
+  await s.evaluate(async () => {
+    const D = Data, now = Date.now(), h = 36e5;
+    for (const [id, seed, scale] of [['indiranagar', 97, 0.8], ['whitefield', 211, 0.6]]) await D.api.putOrders(D.sampleOrders(D.state.menu, D.eff(id), 1000, 30, seed, scale).filter((o) => o.createdAt < D.startOfDay()));
+    const team = [['Asha Rao', 'cashier', 'main', '2580', 120], ['Kiran', 'kitchen', 'main', '4826', 140], ['Ravi', 'purchase', '', '5937', 150], ['Vikram Shah', 'manager', 'indiranagar', '3691', 260], ['Neha Iyer', 'region', '', '7412', 380], ['Imran', 'cashier', 'whitefield', '8203', 120]];
+    for (const [i, [name, role, branch, pin, wage]] of team.entries()) {
+      const id = 'st_' + i;
+      await D.api.putStaff({ id, name, role, branch, region: role === 'region' ? 'blr' : '', phone: '', pin: D.staffHash(pin), wage, active: true, createdAt: now - 30 * 864e5, addedBy: 'Owner' });
+      // the last week's shifts, and today's for the people at work now
+      for (let d = 7; d >= 1; d--) await D.api.putShift({ id: `sh_${i}_${d}`, staff: id, name, role, branch: branch || 'main', in: D.startOfDay(now - d * 864e5) + 9 * h, out: D.startOfDay(now - d * 864e5) + 17 * h });
+      if (i < 4) await D.api.putShift({ id: `sh_${i}_0`, staff: id, name, role, branch: branch || 'main', in: now - (5 - i) * h });
+    }
+  });
+  await s.goto(URL + '#staff-overview');
+  await s.click('[data-ovr="7d"]');
+  await wait(s, 600);
+  await s.evaluate(() => document.querySelectorAll('#toasts > *').forEach((x) => x.remove()));
+  await jpg(s, 'staff-branches');
+  await s.goto(URL + '#staff-kitchen');
+  await wait(s, 600);
+  await jpg(s, 'staff-kitchen');
+  await s.goto(URL + '#staff-buy');
+  await wait(s, 600);
+  await jpg(s, 'staff-purchasing');
+  await s.goto(URL + '#staff-team');
+  await wait(s, 600);
+  await jpg(s, 'staff-team');
   await a.close();
 
   /* guest phone, at 2x */
@@ -186,6 +229,14 @@ async function liveOrders(page) {
   await p.fill('.addr-sheet [name=flat]', 'Flat 4B, Rose Apartments');
   await p.evaluate(() => document.activeElement.blur());
   await jpg(p, 'phone-address', 72);
+  // several branches: the order sheet lists them and finds the nearest
+  await p.evaluate(() => UI.closeAll());
+  await addBranches(p);
+  await p.click('.h-top [data-act=mode]');
+  await p.click('.mode-sheet [data-mt=takeaway]');
+  await p.click('.mode-sheet [data-nearest]');
+  await p.waitForSelector('.mode-sheet [data-nst]:has-text("is the nearest")');
+  await jpg(p, 'phone-branch', 72);
   await b.close();
   await browser.close();
   srv.close();

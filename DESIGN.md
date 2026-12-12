@@ -86,6 +86,10 @@ The home follows the coffee app reference, the order panel and the dock follow t
 - Counter billing: dish tiles with photos on the left, the bill on the right, big Cash (green), UPI (blue) and Card (black) buttons. The tile the search will add has a blue ring and a "+2" badge for a quantity. Payment opens inside the bill panel, not a dialog: the amount to collect, the method as a segment, the cash received with quick amounts, and the change in a green band (red while the cash is short). Once paid, a white card with the black token block, the change, and Print bill, Kitchen ticket and WhatsApp bill buttons takes its place. Held bills are pale yellow pills above the lines, each with a cross to drop it.
 - Delivery tickets show the address in a pale blue box with a map button.
 - Charts: near-black bars on light grey grids; UPI blue, card black, cash green.
+- Branches and roles reuse the same parts, so every page looks like the first: a white KPI row, white tables with a black left edge on the branch being viewed, status chips (green good, amber low or waiting, red out or short), and black pills for the one action. The branch picker sits in the top bar as a white pill; a person with one branch sees it as a plain label. The signed-in person is a small avatar at the foot of the rail with Clock in and Lock under it.
+- Kitchen display: one white card per order, the black token block and the timer on top, each dish a full-width row to tap; a bumped dish is struck through in green. Station tabs are a segment above the cards, with a strip of what is still to make across all orders.
+- Manager approval is a small PIN pad dialog with a shield icon saying what needs approving; nothing else on the page moves.
+- In the guest app, "Order from" lists the branches as soft rows in the order sheet, the chosen one ringed in black with a tick, distances on the right once the guest's location is known.
 
 ## Principles
 

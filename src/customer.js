@@ -51,7 +51,7 @@ const Cust = (() => {
   const items = (o) => (o.items || []).reduce((s, l) => s + l.qty, 0);
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
   const when = (t) => (D.startOfDay() === D.startOfDay(t) ? `Today ${D.time12(t)}` : `${D.dateShort(t)}, ${D.time12(t)}`);
-  const whereOf = (o) => (o.type === 'delivery' ? 'Delivery' : o.table ? `Table ${o.table}` : 'Takeaway');
+  const whereOf = (o) => { const w = o.type === 'delivery' ? 'Delivery' : o.table ? `Table ${o.table}` : 'Takeaway'; return multi() ? `${brName(D.bOf(o))} · ${w}` : w; };
   // delivery: offered by the café; the address in a few words
   const delOn = () => set().delivery !== false;
   const addrShort = (a) => (a && (a.flat || a.line) ? [a.flat, a.line].filter(Boolean).join(', ') : '');
@@ -313,7 +313,7 @@ const Cust = (() => {
     const call = atTable() ? `<button class="h-btn" data-act="call" aria-label="${tableCalls().length ? 'Staff are on the way. See your requests' : `Call staff to Table ${esc(cart.table)}`}" title="Call staff">${icon('phone')}${tableCalls().length ? '<i class="h-dot"></i>' : ''}</button>`
       : callNo() ? `<a class="h-btn" href="tel:${esc(callNo())}" aria-label="Call ${esc(set().name)}" title="Call us">${icon('phone')}</a>` : '';
     return `<header class="h-head">${av}
-      <div class="h-who"><button class="h-mode" data-act="mode" aria-label="Order type: ${esc(whereLabel())}. Change"><span>${esc(greeting())} · ${esc(modeText())}</span>${icon('chevD', 'sm')}</button>
+      <div class="h-who"><button class="h-mode" data-act="mode" aria-label="Order type: ${esc(whereLabel())}. Change"><span>${esc(multi() ? brName(B()) : greeting())} · ${esc(modeText())}</span>${icon('chevD', 'sm')}</button>
         <b class="h-name"><span>${esc(me ? me.name : set().name)}</span>${me ? `<i class="h-tick" title="Signed in">${icon('check')}</i>` : ''}</b></div>
       <a class="h-btn" href="#orders" aria-label="Your orders${dot ? ', something new' : ''}" title="Your orders">${icon('bell')}${dot ? '<i class="h-dot"></i>' : ''}</a>${call}
     </header>`;
@@ -475,7 +475,7 @@ const Cust = (() => {
     <div class="tot"><span>To pay</span><span>${D.money(b.total)}</span></div>`;
   const PAYNOTE = { counter: 'Pay with cash, UPI or card at the counter when your order is ready.', upi: 'Pay now with any UPI app. The staff confirm it.', card: 'Card payments run in test mode for now.', delivery: 'Pay with cash or UPI when your order arrives.' };
   const pm = (k, ic, t) => `<button class="pm" role="radio" aria-checked="${payMethod === k}" data-pm="${k}">${icon(ic)}<span>${t}</span></button>`;
-  const fmtKm = (km) => `${km < 10 ? (Math.round(km * 10) / 10).toFixed(1) : Math.round(km)} km`;
+  const fmtKm = (km) => `${km < 10 ? Math.max(0.1, Math.round(km * 10) / 10).toFixed(1) : Math.round(km)} km`;
   // the line under the delivery address: how far, the charge and when it is free
   function delLine(b, r) {
     const s = set(), free = Number(s.deliveryFree) || 0, parts = [];
@@ -497,6 +497,7 @@ const Cust = (() => {
     const noDel = del && !delOn(), r = del ? D.reach(s, cart.addr) : null, far = !!(r && !r.ok);
     const min = del ? D.deliveryMin(s) : 0, short = del && b.sub < min;
     const top = `<div class="seg full" role="group" aria-label="Order type"><button data-type="dine-in" aria-pressed="${cart.type === 'dine-in'}">${icon('dine', 'sm')}Dine-in</button><button data-type="takeaway" aria-pressed="${cart.type === 'takeaway'}">${icon('takeaway', 'sm')}Takeaway</button>${delOn() || del ? `<button data-type="delivery" aria-pressed="${del}">${icon('scooter', 'sm')}Delivery</button>` : ''}</div>
+      ${multi() ? `<button class="where-row" data-act="branch">${icon('store')}<span class="grow"><b>${esc(brName(B()))}</b><small>${esc(shortAddr(s.address) || 'Your order goes to this branch')}</small></span><span class="link">Change</span></button>` : ''}
       ${cart.type === 'dine-in' ? `<button class="where-row" data-act="table">${icon('table')}<span class="grow"><b>${cart.table ? `Table ${esc(cart.table)}` : 'Choose your table'}</b><small>We bring the order to your table</small></span><span class="link">Change</span></button>`
         : del ? `<button class="where-row" data-act="addr">${icon('pin')}<span class="grow"><b>${D.addrOk(cart.addr) ? esc(addrShort(cart.addr)) : 'Add your delivery address'}</b><small>${esc(delLine(b, r))}</small></span><span class="link">${D.addrOk(cart.addr) ? 'Change' : 'Add'}</span></button>${far ? platformLinks('in-cart') : ''}`
         : `<label class="where-row">${icon('clock')}<span class="grow"><b>Pick up at the counter</b><small>We alert you when it’s ready</small></span><select class="in sm" data-pickup aria-label="Pick-up time">${[0, 15, 30, 45, 60].map((m) => `<option value="${m}" ${+cart.pickup === m ? 'selected' : ''}>${m ? `In ${m} min` : 'When ready'}</option>`).join('')}</select></label>`}`;
@@ -507,7 +508,7 @@ const Cust = (() => {
       ${paused ? `<p class="cl-bad">${closed ? `${esc(D.openLabel(s))}. ${what} orders open again then.` : `${what} orders are paused right now.`}</p>` : ''}
       ${noDel ? '<p class="cl-bad">We are not delivering right now. Choose takeaway instead.</p>' : ''}
       ${short && !noDel ? `<p class="cl-bad">Delivery starts at ${D.money(min)} of dishes. Add ${D.money(min - b.sub)} more.</p>` : ''}
-      ${far && !noDel ? `<p class="cl-bad">You are about ${fmtKm(r.km)} away. We deliver within ${fmtKm(r.max)}.</p>` : ''}
+      ${far && !noDel ? `<p class="cl-bad">You are about ${fmtKm(r.km)} away. We deliver within ${fmtKm(r.max)}.</p>${(() => { const alt = deliversTo(cart.addr); return alt ? `<button class="btn sm ghost block" data-brp="${esc(alt.id)}">${icon('store', 'sm')}Order from ${esc(alt.name)}, it delivers to you</button>` : ''; })()}` : ''}
       <button class="btn lg block place" data-act="place" ${bad || paused || noDel || short || far ? 'disabled' : ''}>${bad ? 'Remove unavailable dishes' : `<span>Place order</span><b>${D.money(b.total)}</b>`}</button>`;
     return { top, list: lines.map(cline).join(''), loyal, bill, bottom: loyal + bill };
   }
@@ -565,6 +566,7 @@ const Cust = (() => {
     return `<div class="rows">
       ${row('href="#orders"', 'receipt', 'Your orders', 'Tokens, live status and bills')}
       ${row('href="#saved"', 'heart', 'Saved dishes', saved.length ? plural(saved.length, 'dish', 'dishes') : 'Tap the heart on any dish')}
+      ${multi() ? row('data-act="branch"', 'store', 'Branch', esc(`${brName(B())}${set().address ? ` · ${shortAddr(set().address)}` : ''}`)) : ''}
       ${row('data-act="mode"', modeIc(), 'Order type', esc(whereLabel()))}
       ${inst !== 'installed' ? row('data-act="install"', 'install', 'Install the app', 'Order ahead from your home screen') : ''}
       ${ns !== 'unsupported' ? row('data-act="notify"', 'bell', 'Order alerts', ns === 'granted' ? 'On for this phone' : ns === 'denied' ? 'Blocked in your browser settings' : 'Get an alert when your order is ready') : ''}
@@ -708,26 +710,83 @@ const Cust = (() => {
   }
   // the delivery address in the order type sheet
   const delBox = () => { const a = cart.addr, ok = D.addrOk(a), r = D.reach(set(), a); return `<button class="where-row" data-addr>${icon('pin')}<span class="grow"><b>${ok ? esc(addrShort(a)) : 'Add your delivery address'}</b><small>${esc(ok ? delLine(cartBill(), r) : 'Detect your location or type it in')}</small></span><span class="link">${ok ? 'Change' : 'Add'}</span></button>${r.ok ? '' : `<p class="cl-bad">You are about ${fmtKm(r.km)} away. We deliver within ${fmtKm(r.max)}.</p>`}`; };
+  /* ---------- branches: which one the order goes to ---------- */
+  let here = null; // the phone's point from Find the nearest branch, for this visit only
+  const shortAddr = (a) => String(a || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 2).join(', ');
+  const locate = () => new Promise((ok, no) => navigator.geolocation.getCurrentPosition((p) => ok({ lat: p.coords.latitude, lng: p.coords.longitude }), no, { enableHighAccuracy: false, timeout: 15000, maximumAge: 300000 }));
+  // the branches a guest can order from, nearest first once their point is known (found here, or the delivery address)
+  function branchRows() {
+    const pt = here || (D.hasPoint(cart.addr) ? cart.addr : null);
+    const list = D.liveBranches().map((b) => { const s = D.eff(b.id); return { b, s, km: pt && D.hasPoint(s) ? D.distKm(s, pt) : null }; });
+    if (pt) list.sort((x, y) => (x.km == null) - (y.km == null) || (x.km || 0) - (y.km || 0));
+    return list;
+  }
+  function branchBox() {
+    const online = cart.type !== 'dine-in';
+    return `<div class="cb-list" role="radiogroup" aria-label="Branch">${branchRows().map(({ b, s, km }) => {
+      const st = online ? (s.takeaway === false ? 'Online orders paused' : D.openLabel(s)) : '', sub = [shortAddr(s.address), st].filter(Boolean).join(' · ');
+      return `<button type="button" class="cb-o" role="radio" data-brp="${esc(b.id)}" aria-checked="${b.id === B()}">${icon('store')}<span class="grow"><b>${esc(b.name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${km != null ? `<span class="cb-km">${esc(fmtKm(km))}</span>` : ''}<i class="cb-tick">${icon('check', 'sm')}</i></button>`;
+    }).join('')}</div>
+    <button type="button" class="loc-btn" data-nearest>${icon('locate')}<span class="grow"><b>Find the nearest branch</b><small data-nst role="status">${here ? 'Sorted by distance from you' : 'Uses your phone’s location once'}</small></span></button>`;
+  }
+  // order from another branch: the menu, stock, hours and delivery follow it. A table number belongs to its branch, so it is forgotten.
+  function pickBranch(id) {
+    const b = D.branchById(id);
+    if (!b || b.active === false || b.id === B()) return false;
+    cart.branch = b.id; cart.table = null; cart.tableAt = 0;
+    saveCart(); refresh();
+    return true;
+  }
+  // the nearest other branch that delivers to a point, for when this one is too far
+  function deliversTo(p) {
+    if (!multi() || !D.hasPoint(p)) return null;
+    let best = null;
+    for (const b of D.liveBranches()) {
+      const s = D.eff(b.id);
+      if (b.id === B() || s.delivery === false || s.takeaway === false || !D.hasPoint(s) || !D.reach(s, p).ok) continue;
+      const km = D.distKm(s, p); if (!best || km < best.km) best = { b, km };
+    }
+    return best ? best.b : null;
+  }
   function modeSheet() {
-    const n = set().tables || 12, dOn = delOn() || cart.type === 'delivery', mc = (k, ic, t, sub) => `<button class="mode-c" data-mt="${k}" aria-pressed="${cart.type === k}">${icon(ic, 'lg')}<b>${t}</b><small>${sub}</small></button>`;
-    const m = modal({
-      title: 'How would you like your order?', sheet: sheetish(), back: true, foot: false, cls: 'mode-sheet',
-      body: `<div class="mode-cards${dOn ? ' three' : ''}">${mc('dine-in', 'dine', 'Dine-in', 'We bring it to your table')}${mc('takeaway', 'takeaway', 'Takeaway', 'Collect it at the counter')}${dOn ? mc('delivery', 'scooter', 'Delivery', 'We bring it to your door') : ''}</div>
+    const mc = (k, ic, t, sub) => `<button class="mode-c" data-mt="${k}" aria-pressed="${cart.type === k}">${icon(ic, 'lg')}<b>${t}</b><small>${sub}</small></button>`;
+    // the tables, delivery and delivery apps are the branch's own, so choosing another branch draws the sheet again
+    const body = () => {
+      const n = set().tables || 12, dOn = delOn() || cart.type === 'delivery';
+      return `<div class="mode-cards${dOn ? ' three' : ''}">${mc('dine-in', 'dine', 'Dine-in', 'We bring it to your table')}${mc('takeaway', 'takeaway', 'Takeaway', 'Collect it at the counter')}${dOn ? mc('delivery', 'scooter', 'Delivery', 'We bring it to your door') : ''}</div>
+        ${multi() ? `<div class="cb-sec"><h3 class="sheet-sub">Order from</h3><div data-brbox>${branchBox()}</div></div>` : ''}
         <div data-tables ${cart.type === 'dine-in' ? '' : 'hidden'}><h3 class="sheet-sub">Your table</h3><div class="tgrid">${Array.from({ length: n }, (_, i) => `<button data-t="${i + 1}" aria-pressed="${+cart.table === i + 1}">${i + 1}</button>`).join('')}</div><p class="fine">The number is on the QR card on your table.</p></div>
         <div data-pick ${cart.type === 'takeaway' ? '' : 'hidden'}><h3 class="sheet-sub">Pick up</h3><div class="pills">${[0, 15, 30, 45, 60].map((mm) => `<button class="pill" data-pk="${mm}" aria-pressed="${+cart.pickup === mm}">${mm ? `In ${mm} min` : 'When ready'}</button>`).join('')}</div><button class="btn block" data-done style="margin-top:18px">Done</button></div>
         <div data-del ${cart.type === 'delivery' ? '' : 'hidden'}><h3 class="sheet-sub">Deliver to</h3><div data-delbox>${delBox()}</div><button class="btn block" data-done style="margin-top:18px">Done</button></div>
-        ${platformLinks('in-sheet')}`,
-    });
+        ${platformLinks('in-sheet')}`;
+    };
+    const m = modal({ title: 'How would you like your order?', sheet: sheetish(), back: true, foot: false, cls: 'mode-sheet', body: `<div data-msb>${body()}</div>` });
+    const redraw = () => { const x = $('[data-msb]', m.el); if (x) x.innerHTML = body(); };
+    const say = (txt) => { const st = $('[data-nst]', m.el); if (st) st.textContent = txt; };
+    let finding = false;
+    async function nearestBranch() {
+      if (finding) return;
+      if (!navigator.geolocation || window.isSecureContext === false) { say('This browser can’t share your location. Pick a branch above.'); return; }
+      finding = true; say('Finding you…');
+      try { here = await locate(); } catch (er) { finding = false; say(er && er.code === 1 ? 'Location is off for this site. Pick a branch above.' : 'Couldn’t find your location. Pick a branch above.'); return; }
+      finding = false;
+      const pts = D.liveBranches().map((b) => { const s = D.eff(b.id); return { id: b.id, name: b.name, lat: s.lat, lng: s.lng }; }), nb = D.nearest(pts, here);
+      if (nb) pickBranch(nb.b.id);
+      if (m.el.isConnected) { redraw(); say(nb ? `${nb.b.name} is the nearest, about ${fmtKm(nb.km)} away` : 'No branch has its location set yet. Pick one above.'); }
+    }
     m.el.addEventListener('click', (e) => {
-      const mt = e.target.closest('[data-mt]'), t = e.target.closest('[data-t]'), pk = e.target.closest('[data-pk]');
+      const mt = e.target.closest('[data-mt]'), t = e.target.closest('[data-t]'), pk = e.target.closest('[data-pk]'), bp = e.target.closest('[data-brp]');
+      if (bp) { if (pickBranch(bp.dataset.brp)) { redraw(); toast(`Ordering from ${brName(B())}`); } return; }
+      if (e.target.closest('[data-nearest]')) { nearestBranch(); return; }
       if (e.target.closest('[data-addr]')) { addrSheet(() => { const bx = $('[data-delbox]', m.el); if (bx) bx.innerHTML = delBox(); }); return; }
       if (mt) {
         cart.type = mt.dataset.mt; saveCart(); $$('[data-mt]', m.el).forEach((b) => b.setAttribute('aria-pressed', b === mt));
         $('[data-tables]', m.el).hidden = cart.type !== 'dine-in'; $('[data-pick]', m.el).hidden = cart.type !== 'takeaway'; $('[data-del]', m.el).hidden = cart.type !== 'delivery';
+        const bb = $('[data-brbox]', m.el); if (bb) bb.innerHTML = branchBox();
         if (cart.type === 'delivery') { const bx = $('[data-delbox]', m.el); if (bx) bx.innerHTML = delBox(); if (!D.addrOk(cart.addr)) addrSheet(() => { const b2 = $('[data-delbox]', m.el); if (b2) b2.innerHTML = delBox(); }); }
         refresh();
       }
-      if (t) { cart.table = +t.dataset.t; cart.type = 'dine-in'; cart.tableAt = Date.now(); saveCart(); m.close(); refresh(); toast(`Ordering to Table ${cart.table}`); }
+      if (t) { cart.table = +t.dataset.t; cart.type = 'dine-in'; cart.tableAt = Date.now(); saveCart(); m.close(); refresh(); toast(`Ordering to Table ${cart.table}${multi() ? ` at ${brName(B())}` : ''}`); }
       if (pk) { cart.pickup = +pk.dataset.pk; saveCart(); $$('[data-pk]', m.el).forEach((b) => b.setAttribute('aria-pressed', b === pk)); refresh(); }
       if (e.target.closest('[data-done]')) m.close();
     });
@@ -793,8 +852,10 @@ const Cust = (() => {
       if (v('name').length < 2) return bad('name', 'Add the name to ask for at the door.');
       if (!D.cleanPhone(v('phone'))) return bad('phone', 'Enter a 10-digit mobile number, so the rider can call.');
       cart.addr = Object.assign(D.cleanAddr(Object.assign({ flat: v('flat'), line: v('line'), landmark: v('landmark'), name: v('name'), phone: v('phone') }, pt || {})), src ? { src } : {});
-      saveCart(); m.close(); refresh();
-      const r = D.reach(s, cart.addr);
+      saveCart(); m.close();
+      const r = D.reach(s, cart.addr), alt = r.ok ? null : deliversTo(cart.addr);
+      if (alt) { pickBranch(alt.id); toast(`${alt.name} delivers to you, so your order goes there`, 'ok', 5000); return; }
+      refresh();
       if (!r.ok) toast(`You are about ${fmtKm(r.km)} away. We deliver within ${fmtKm(r.max)}.`, 'warn', 5000);
       else if (then) then();
     });
@@ -844,12 +905,12 @@ const Cust = (() => {
     // signed-in guests continue in the online ordering app, takeaway by default; a sign-in from the cart or the
     // account page stays there, so a guest checking out keeps their order type and table
     if (signStay) { signStay = false; UI.closeAll(); refresh(); }
-    else if (location.hash === '#order') { UI.closeAll(); show('home', { online: true }); } else location.hash = 'order';
+    else if (/^#order(@|$)/.test(location.hash)) { UI.closeAll(); show('home', { online: true }); } else location.hash = 'order';
   }
   function aboutSheet() {
     const s = set();
     modal({
-      title: s.name, sheet: sheetish(), back: true, foot: false,
+      title: multi() ? `${s.name} · ${brName(B())}` : s.name, sheet: sheetish(), back: true, foot: false,
       body: `<div class="rows">
         <div class="rowlink">${icon('store')}<span class="grow"><b>Address</b><small>${esc(s.address)}</small></span></div>
         <a class="rowlink" href="tel:${esc(String(s.phone || '').replace(/[^\d+]/g, ''))}">${icon('phone')}<span class="grow"><b>Call us</b><small>${esc(s.phone)}</small></span>${icon('chevR', 'sm')}</a>
@@ -904,11 +965,12 @@ const Cust = (() => {
       if (!delOn()) { toast('We are not delivering right now', 'warn'); return false; }
       if (!D.addrOk(cart.addr)) { addrSheet(() => place()); return false; }
       const min = D.deliveryMin(set()); if (cartBill().sub < min) { toast(`Delivery starts at ${D.money(min)} of dishes`, 'warn'); return false; }
-      const r = D.reach(set(), cart.addr); if (!r.ok) { toast(`We deliver within ${fmtKm(r.max)}`, 'warn'); return false; }
+      const r = D.reach(set(), cart.addr);
+      if (!r.ok) { const alt = deliversTo(cart.addr); if (alt) { pickBranch(alt.id); toast(`${alt.name} delivers to you, so your order now goes there. Check it and pay.`, 'ok', 5000); } else toast(`We deliver within ${fmtKm(r.max)}`, 'warn'); return false; }
     }
     for (const l of lines) { const st = status(X().menuById[l.id]); if (!st.ok) { toast(`${l.name}: ${st.label}`, 'warn'); refresh(); return false; } }
     const need = D.consumption(cart.lines, X().menuById), sm = X().stockMap;
-    for (const ing in need) if (sm[ing] && sm[ing].qty < need[ing] - 1e-9) { toast('Some dishes just ran out. Please check your cart.', 'warn'); refresh(); return false; }
+    for (const ing in need) if (sm[ing] && sm[ing].state !== 'new' && sm[ing].qty < need[ing] - 1e-9) { toast('Some dishes just ran out. Please check your cart.', 'warn'); refresh(); return false; }
     return true;
   }
   async function place(btn) {
@@ -1149,6 +1211,7 @@ const Cust = (() => {
     let el;
     if (view === 'search' && q.trim() && g('[data-inc],[data-open]')) remember(q);
     if ((el = g('[data-inc]'))) { add(X().menuById[el.dataset.inc], 1); return; }
+    if ((el = g('[data-brp]'))) { if (pickBranch(el.dataset.brp)) toast(`Ordering from ${brName(B())}`); return; }
     if ((el = g('[data-dec]'))) { add(X().menuById[el.dataset.dec], -1); return; }
     if ((el = g('[data-linc]'))) return bumpLine(el.dataset.linc, 1);
     if ((el = g('[data-ldec]'))) return bumpLine(el.dataset.ldec, -1);
@@ -1180,7 +1243,7 @@ const Cust = (() => {
     if (a === 'search') { searchFrom = location.hash || '#home'; location.hash = 'search'; }
     else if (a === 'search-cancel') leaveSearch();
     else if (a === 'recent-clear') { forget(); setQuery(q); }
-    else if (a === 'mode' || a === 'table') modeSheet();
+    else if (a === 'mode' || a === 'table' || a === 'branch') modeSheet();
     else if (a === 'addr') addrSheet();
     else if (a === 'filter') filterSheet();
     else if (a === 'veg') { vegOnly = !vegOnly; refresh(); }
@@ -1231,7 +1294,9 @@ const Cust = (() => {
     document.body.classList.add('c-mode');
     root.onclick = onClick; root.oninput = onInput; root.onchange = onChange; root.onsubmit = onSubmit; root.onkeydown = onKey;
     if (!root.dataset.hsOn) { root.dataset.hsOn = '1'; root.addEventListener('scroll', onScroll, true); }
-    if (opts.table) { cart.table = opts.table; cart.type = 'dine-in'; cart.tableAt = Date.now(); cart.scan = { table: opts.table, at: Date.now() }; saveCart(); }
+    // a table's QR code names its branch (the main branch when it names none); an online link may name one too
+    if (opts.table) { const br = opts.branch || D.MAIN; cart.table = opts.table; cart.type = 'dine-in'; cart.tableAt = Date.now(); cart.branch = br; cart.scan = { table: opts.table, at: Date.now(), branch: br }; saveCart(); }
+    else if (opts.online && opts.branch) { cart.branch = opts.branch; saveCart(); }
     if (opts.online && (cart.type === 'dine-in' || (cart.type === 'delivery' && !delOn()))) { cart.type = 'takeaway'; saveCart(); }
     if (VR.isOpen()) VR.close();
     const was = view;
