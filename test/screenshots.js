@@ -131,13 +131,16 @@ async function liveOrders(page) {
   await s.evaluate(async () => {
     const D = Data, now = Date.now(), h = 36e5;
     for (const [id, seed, scale] of [['indiranagar', 97, 0.8], ['whitefield', 211, 0.6]]) await D.api.putOrders(D.sampleOrders(D.state.menu, D.eff(id), 1000, 30, seed, scale).filter((o) => o.createdAt < D.startOfDay()));
-    const team = [['Asha Rao', 'cashier', 'main', '2580', 120], ['Kiran', 'kitchen', 'main', '4826', 140], ['Ravi', 'purchase', '', '5937', 150], ['Vikram Shah', 'manager', 'indiranagar', '3691', 260], ['Neha Iyer', 'region', '', '7412', 380], ['Imran', 'cashier', 'whitefield', '8203', 120]];
-    for (const [i, [name, role, branch, pin, wage]] of team.entries()) {
-      const id = 'st_' + i;
+    // name, role, branch, PIN, pay per hour, and the usual shift in hours of the day (none: no clocking in)
+    const team = [['Asha Rao', 'cashier', 'main', '2580', 120, [9, 14]], ['Kiran', 'kitchen', 'main', '4826', 140, [8, 12]], ['Ravi', 'purchase', '', '5937', 150, [9, 11]],
+      ['Vikram Shah', 'manager', 'indiranagar', '3691', 260, [10, 13]], ['Neha Iyer', 'region', '', '7412', 380, null], ['Imran', 'cashier', 'whitefield', '8203', 120, [11, 16]]];
+    for (const [i, [name, role, branch, pin, wage, sh]] of team.entries()) {
+      const id = 'st_' + i, at = branch || 'main';
       await D.api.putStaff({ id, name, role, branch, region: role === 'region' ? 'blr' : '', phone: '', pin: D.staffHash(pin), wage, active: true, createdAt: now - 30 * 864e5, addedBy: 'Owner' });
-      // the last week's shifts, and today's for the people at work now
-      for (let d = 7; d >= 1; d--) await D.api.putShift({ id: `sh_${i}_${d}`, staff: id, name, role, branch: branch || 'main', in: D.startOfDay(now - d * 864e5) + 9 * h, out: D.startOfDay(now - d * 864e5) + 17 * h });
-      if (i < 4) await D.api.putShift({ id: `sh_${i}_0`, staff: id, name, role, branch: branch || 'main', in: now - (5 - i) * h });
+      if (!sh) continue;
+      // the last week's shifts (purchasing comes in three days a week), and today's for the morning people
+      for (let d = 7; d >= 1; d--) if (role !== 'purchase' || d % 2 === 0) await D.api.putShift({ id: `sh_${i}_${d}`, staff: id, name, role, branch: at, in: D.startOfDay(now - d * 864e5) + sh[0] * h, out: D.startOfDay(now - d * 864e5) + sh[1] * h });
+      if (i < 4) await D.api.putShift({ id: `sh_${i}_0`, staff: id, name, role, branch: at, in: Math.min(now - (i + 1) * 9e5, D.startOfDay(now) + sh[0] * h) });
     }
   });
   await s.goto(URL + '#staff-overview');

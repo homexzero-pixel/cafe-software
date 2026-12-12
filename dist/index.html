@@ -9318,7 +9318,7 @@ const Staff = (() => {
       <div class="kpi"><small>Sales</small><b class="money">${D.money(gross)}</b><span class="${dg == null ? '' : dg >= 0 ? 'up' : 'down'}">${dg == null ? 'Nothing to compare with' : `${dg >= 0 ? '+' : ''}${dg}% ${vs}`}</span></div>
       <div class="kpi"><small>Bills</small><b>${n}</b><span>Average ${avg(gross, n)}</span></div>
       <div class="kpi"><small>Food cost</small><b>${fc == null ? '–' : fc + '%'}</b><span>Of net sales, from recipes</span></div>
-      <div class="kpi"><small>Labour</small><b>${lab.cost && lp != null ? lp + '%' : lab.hrs ? `${lab.hrs} h` : '–'}</b><span>${lab.cost ? `${D.money(lab.cost)} for ${lab.hrs} hours` : lab.hrs ? 'Add pay per hour on the Team page' : 'From clock-ins'}</span></div>
+      <div class="kpi"><small>Labour</small><b>${lab.cost && lp != null ? lp + '%' : lab.hrs ? `${lab.hrs} h` : '–'}</b><span>${lab.cost ? `${D.money(lab.cost, false)} for ${lab.hrs} hours` : lab.hrs ? 'Add pay per hour on the Team page' : 'From clock-ins'}</span></div>
       <div class="kpi"><small>In the kitchen now</small><b>${tot((x) => x.q)}</b><span>${plural(tot((x) => x.shift), 'person', 'people')} on shift</span></div>
       <div class="kpi"><small>To collect</small><b class="money">${D.money(tot((x) => x.due))}</b><span>Unpaid bills in the queues</span></div></div>`;
     const regs = D.regions().filter((g) => rows.some((x) => x.b.region === g.id)), loose = rows.filter((x) => !regs.some((g) => g.id === x.b.region));
@@ -9707,7 +9707,7 @@ const Staff = (() => {
       `<div class="kpis"><div class="kpi"><small>People</small><b>${all.filter((p) => p.active !== false).length + (isOwner() ? 1 : 0)}</b><span>${offN ? `${offN} switched off` : 'All active'}</span></div>
         <div class="kpi"><small>On shift now</small><b>${open.length}</b><span>${open.length ? esc(open.slice(0, 3).map((x) => firstName(x.name)).join(', ')) + (open.length > 3 ? ` and ${open.length - 3} more` : '') : 'Nobody clocked in'}</span></div>
         <div class="kpi"><small>Hours, last 7 days</small><b>${lab.hrs}</b><span>From clocking in and out</span></div>
-        <div class="kpi"><small>Labour cost, last 7 days</small><b class="money">${lab.cost ? D.money(lab.cost) : '–'}</b><span>${lab.cost && lp != null ? `${lp}% of net sales` : 'Add pay per hour to see it'}</span></div></div>
+        <div class="kpi"><small>Labour cost, last 7 days</small><b class="money">${lab.cost ? D.money(lab.cost, false) : '–'}</b><span>${lab.cost && lp != null ? `${lp}% of net sales` : 'Add pay per hour to see it'}</span></div></div>
       <div class="s-filters"><div class="pills"><button class="pill" data-tshow="active" aria-pressed="${tf.show !== 'off'}">Active</button><button class="pill" data-tshow="off" aria-pressed="${tf.show === 'off'}">Switched off <small>${offN}</small></button></div></div>
       <div class="s-table"><table class="tbl team"><thead><tr><th>Person</th><th>Role</th><th>Works at</th><th>On shift</th><th class="r">Hours, 7 days</th><th class="r">Pay</th><th></th></tr></thead><tbody>
         ${ownerRow}${people.map(row).join('') || (tf.show === 'off' ? '<tr><td colspan="7"><p class="muted">Nobody is switched off.</p></td></tr>' : `<tr><td colspan="7">${emptyBox('badge', 'Nobody added yet', 'Add the people who work here, each with their own role and PIN.')}</td></tr>`)}</tbody></table></div>
